@@ -23,7 +23,7 @@ button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulati
 .badge svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .who{flex:1}.who b{font:800 19px/1.1 var(--serif);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who small{font-size:14px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.25}
-.titlebtn{color:var(--cream);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;padding:4px 0;margin:-4px 0}.titlebtn:hover{text-decoration:underline}
+.titlebtn{color:var(--cream);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;padding:11px 0;margin:-11px 0}.titlebtn:hover{text-decoration:underline}
 .bar{display:block;height:11px;border-radius:9px;background:var(--deep);overflow:hidden;margin-top:3px;box-shadow:0 0 0 1px #6d5a86}
 .bar i{display:block;height:100%;border-radius:9px;background:var(--c,#4f9dff);box-shadow:inset 0 3px 0 #ffffff50,inset 0 -3px 0 #0000002e;transition:width .7s cubic-bezier(.2,.8,.2,1)}
 .purse{display:flex;align-items:center;gap:7px;background:var(--deep);border:1px solid var(--hair);border-radius:99px;padding:6px 13px 6px 8px;font-weight:800;font-size:18px}

@@ -16,11 +16,11 @@ Then open http://localhost:8080.
 
 ## How it plays
 
-- **Rewards** follow effort: Quick 2 coins, Easy 5, Moderate 10, Demanding 15, Heroic 20, Grand goal 50. XP is about double.
+- **Rewards** follow effort: Quick 2 coins, Easy 5, Moderate 10, Demanding 15, Heroic 20, Grand goal 50. The hero and the activity's stat each gain the same amount of XP.
 - **Schedules:** daily (resets at local midnight), weekly (resets Monday), repeatable (cooldown plus a daily reward limit), one time.
-- **Honest play:** 250 activity coins a day at most. Anything beyond a limit is still recorded in your history, without a reward.
+- **Honest play:** each category has its own daily coin limit (40 to 60). Anything beyond a limit is still recorded in your history, without a reward.
 - **Undo:** the latest activity can be undone for 10 minutes, unless its coins are spent.
-- **Stats and titles:** each category trains a stat, and your two strongest stats earn titles. They never change your rewards.
+- **Stats and titles:** each category trains a stat. Stat levels unlock titles and items that are never sold.
 - **Days off** cost nothing. There are no streaks to break.
 
 ## Where things live
@@ -29,14 +29,24 @@ Then open http://localhost:8080.
 | --- | --- |
 | `js/data/config.js` | Rewards, limits, XP curve, weekly goals |
 | `js/data/activities.js` | Categories and starter activities |
-| `js/data/cosmetics.js` | Shop catalogue, prices, rarities, appearance options |
+| `js/data/cosmetics.js` | Shop catalogue, prices, rarities |
+| `js/data/character.js` | Free character options |
+| `js/data/artwork.js` | How each picture file fits the hero |
 | `js/data/progression.js` | Titles and achievements |
 | `js/core/game.js` | The rules, as pure functions |
 | `js/core/save.js` | Save format, validation, storage |
-| `js/core/art.js` | Layered SVG hero, items and scenes |
+| `js/core/avatar.js` | Stacks the pixel layers into a hero |
+| `js/core/art.js` | Painted backgrounds |
+| `js/ui/heroes.js` | Loads the artwork and animates heroes |
+| `js/social/` | Demo Fellowship, and the only code allowed to share anything |
+| `assets/pixel/` | One transparent PNG per item and per feature |
 | `js/ui/` | Screens, dialogs and effects |
 
-To add a cosmetic, add a line to `cosmetics.js` and its drawing under the same id in `art.js`. The tests fail if either half is missing. Never rename an id that has shipped, because saves refer to it.
+### Artwork
+
+Every cosmetic is a separate layer, never a finished character. To replace one, save a new PNG over the old file: same name, same size (160 x 304, or 256 x 304 for wide items), fully opaque or fully clear pixels. Positions are in `art-tests/template-v2/template.json`.
+
+To add a cosmetic, add a line to `cosmetics.js` and its picture at `assets/pixel/items/<slot>/<id>.png`. The tests fail if either half is missing. Never rename an id that has shipped, because saves refer to it.
 
 A backend can later replace the `localStorage` object passed to `createStore()`, though the store would need to become asynchronous.
 
@@ -62,6 +72,10 @@ npm i --no-save playwright && npx playwright install chromium
 npm run test:browser
 ```
 
+They split into `play`, `wardrobe` and `layout`, for example `node tests/browser.mjs wardrobe`.
+
+`node tools/build-preview.mjs <folder>` makes a copy for hosting elsewhere. Add `showcase` to unlock everything in it.
+
 ## Deploy to GitHub Pages
 
 1. Push to `main`.
@@ -72,4 +86,4 @@ All paths are relative, so it works under `/I-R-L/`. `.nojekyll` tells Pages to 
 
 ## Credits
 
-Artwork is original. Fonts are Grenze Gotisch and Alegreya Sans, under the SIL Open Font License (see `assets/fonts`).
+Artwork is original. Fonts are Alegreya and Alegreya Sans, under the SIL Open Font License (see `assets/fonts`).
