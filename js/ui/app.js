@@ -3,11 +3,14 @@ import { SAVE_KEY, LIMITS } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
 import { CATALOG_BY_ID } from '../data/catalog.js';
 import { BY_ID } from '../data/cosmetics.js';
+import { JOURNEY } from '../data/journeys.js';
 import { TRAITS, PRESETS, DEFAULT_LOOK, allows, cleanLook, randomLook } from '../data/character.js';
+import { cloudReady, currentUser, lastAccount, openAccount, retireGuest, signIn, call } from '../cloud/account.js';
+import { createLiveSocial } from '../social/live.js';
 import { createStore, cleanActivity, parseSave, newSave } from '../core/save.js';
 import * as game from '../core/game.js';
 import * as quests from '../core/quests.js';
-import { claim } from '../core/journey.js';
+import { claim, journeyStatus } from '../core/journey.js';
 import { icon, ACTIVITY_ICONS } from '../core/icons.js';
 import { dayKey } from '../core/time.js';
 import * as view from './screens.js';
@@ -19,8 +22,9 @@ import { $, esc, openSheet, closeSheet, sheetOpen, toast, coinBurst, countUp, cl
 
 let storage;
 try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storage = { getItem() { throw 0; }, setItem() { throw 0; } }; }
-const store = createStore(storage);
-const social = createDemoSocial(storage); // swap this line for a live service
+// A guest's save lives on this device. A signed-in player's store is the account's copy, kept in step by cloud/account.js.
+let guest = createStore(storage), store = guest, account = null;
+const demo = createDemoSocial(storage), live = createLiveSocial(call); let social = demo;
 const ui = { cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false }, make: null, shop: 'all', rarity: 'all', shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, fel: 'feed', query: '', results: [] };
 let fellows = null; // latest social snapshot
 const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
@@ -28,19 +32,21 @@ const ROUTES = [...TABS.map(t => t[0]), 'journey']; // journey opens from Home
 const tab = () => ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
 let draft = null, pending = null, shown = { coins: store.state.coins }, today = dayKey(Date.now());
 
+const landing = () => !account && !store.state.onboarded && !ui.local && !lastAccount(storage);
 function render() {
   const s = store.state, now = Date.now(), t = tab(), f = document.activeElement, main = $('#main');
   const inMain = main.contains(f), key = inMain && f.dataset.act ? `[data-act="${f.dataset.act}"][data-id="${CSS.escape(f.dataset.id ?? '')}"]${f.dataset.key ? `[data-key="${f.dataset.key}"]` : ''}` : inMain && f.id ? `#${f.id}` : null;
-  document.body.dataset.tab = t;
+  document.body.dataset.tab = landing() ? 'landing' : t;
   document.documentElement.classList.toggle('calm', s.settings.calm);
-  main.innerHTML = t === 'fellowship' ? fel.fellowship(s, ui, now, fellows) : view[t](...(t === 'home' ? [s, now] : t === 'avatar' || t === 'shop' ? [s, ui] : [s, ui, now]));
+  if (landing()) { if (!$('.landing', main)) main.innerHTML = view.landing(cloudReady()); $('#nav').innerHTML = $('#top').innerHTML = ''; return; }
+  main.innerHTML = t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username) : view[t](...(t === 'home' ? [s, now] : t === 'avatar' || t === 'shop' ? [s, ui] : [s, ui, now]));
   if (inMain) ((key && $(key, main)) || main).focus({ preventScroll: true });
   $('#nav').innerHTML = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + TABS.map(([id, n, i]) => `<a href="#${id}" ${id === t || (id === 'home' && t === 'journey') ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${id === 'fellowship' && fellows?.incoming.length ? `<i class="dot">${fellows.incoming.length}<span class="sr"> friend requests</span></i>` : ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}Check In</button>` + view.sideArt;
   drawTop();
 }
 function drawTop() {
   const s = store.state, old = $('#top .bar i')?.style.width;
-  $('#top').innerHTML = view.topbar(s);
+  $('#top').innerHTML = view.topbar(s, account?.status);
   const fill = $('#top .bar i'), goal = fill.style.width;
   if (old && old !== goal) { fill.style.width = parseFloat(old) > parseFloat(goal) ? '0%' : old; fill.offsetWidth; fill.style.width = goal; }
   if (shown.coins !== s.coins) { countUp($('#coins'), shown.coins, s.coins); if (s.coins > shown.coins) $('.purse').classList.add('bump'); shown.coins = s.coins; }
@@ -49,6 +55,7 @@ const warnIfUnsaved = () => { if (!store.saved) toast('Progress is not being sav
 // Runs a rule against the save, shows any error, redraws.
 function act(fn) {
   const r = store.change(fn);
+  if (r?.ok !== false) account?.soon();
   render();
   if (r?.ok === false) toast(r.error); else warnIfUnsaved();
   return r;
@@ -111,7 +118,7 @@ function commitDraft(s) { s.look = cleanLook(ui.make.look); for (const slot of [
 const openWelcome = () => { ui.make = newDraft(store.state); openSheet(view.welcome(store.state, ui.make, store.state.name === 'Hero' ? '' : store.state.name)); };
 function saveOutfitForm(form) {
   const id = form.dataset.id || null, name = $('#outfit-name').value, keep = id && !$('#outfit-replace').checked;
-  const r = store.change(s => { const old = s.outfits.find(o => o.id === id), worn = old && { ...old.equipped }, x = game.saveOutfit(s, name, id); if (x.ok && keep && old) old.equipped = worn; return x; });
+  const r = store.change(s => { const old = s.outfits.find(o => o.id === id), worn = old && { ...old.equipped }, x = game.saveOutfit(s, name, id); if (x.ok && keep && old) old.equipped = worn; return x; }); if (r.ok) account?.soon();
   if (!r.ok) { $('#outfit-err').textContent = r.error; $('#outfit-name').focus(); return; }
   closeSheet(); render(); toast('Outfit saved', name.trim(), null, 3000); warnIfUnsaved();
 }
@@ -155,7 +162,7 @@ function review(str) {
   try { pending = parseSave(str); } catch (e) { $('#import-err').textContent = e.message; return; }
   openSheet(view.confirmSheet('Restore this save?', `It holds ${view.saveSummary(pending)}. It will replace ${view.saveSummary(store.state)}. You can bring the old one back from Settings.`, 'Restore save', 'import-yes'));
 }
-function adopt(next, message) { store.replace(next); shown.coins = next.coins; closeSheet(); render(); toast(message); warnIfUnsaved(); ui.make = null; if (!next.onboarded) openWelcome(); }
+function adopt(next, message) { ui.local = true; store.replace(next); shown.coins = next.coins; closeSheet(); render(); toast(message); warnIfUnsaved(); ui.make = null; if (!next.onboarded) openWelcome(); }
 
 const actions = {
   close: closeSheet,
@@ -192,10 +199,20 @@ const actions = {
   cat: d => { ui.cat = d.id; ui.actQ = ''; ui.actMax = 20; render(); }, slot: d => { ui.slot = d.id; ui.shopMax = 48; render(); }, shopslot: d => { ui.shop = d.id; ui.shopMax = 48; render(); }, rarity: d => { ui.rarity = d.id; ui.shopMax = 48; render(); },
   shopmore: () => { ui.shopMax += 48; render(); }, actmore: () => { ui.actMax += 40; refreshActs(); }, logmore: () => { ui.logMax += 40; const y = $('#sheet').scrollTop; refreshLog(); $('#sheet').scrollTop = y; },
   fav: d => { const r = act(s => quests.toggleFavorite(s, d.id, LIMITS.favorites)); if (sheetOpen()) { const y = $('#sheet').scrollTop; refreshLog(); $('#sheet').scrollTop = y; $(`#log-list [data-act=fav][data-id="${d.id}"]`)?.focus({ preventScroll: true }); } if (r.ok) toast(r.on ? 'Added to favorites' : 'Removed from favorites', '', null, 2000); },
-  claim: () => {
-    const r = act(s => claim(s, Date.now()));
-    if (r.ok) openSheet(view.claimed(store.state, r));
+  claim: async () => {
+    if (!account) { const r = act(s => claim(s, Date.now())); if (r.ok) openSheet(view.claimed(store.state, r)); return; }
+    if (ui.busy) return; ui.busy = true; const at = journeyStatus(store.state, Date.now()), r = await account.claim(); ui.busy = false; render(); // the server's clock decides
+    if (!r.ok) return toast(r.error); openSheet(view.claimed(store.state, { item: JOURNEY[r.journey].items[r.day - 1] ?? at.next, day: r.day, complete: r.complete }));
   },
+  signin: async () => { if (!cloudReady()) return toast('Google sign-in is not switched on yet', 'You can play right now. Your progress is saved on this device and can move to an account later.', null, 6000); try { await signIn(); } catch { toast('Could not reach Google sign-in', 'Check your connection and try again. Your progress is safe.'); } },
+  local: () => { ui.local = true; render(); openWelcome(); },
+  cast: d => { ui.cast = Number(d.id); castHero(); },
+  'move-yes': () => settle(async () => { await joining.start(guest.state); retireGuest(storage, SAVE_KEY); guest = createStore(storage); toast('Your progress now follows you', 'Sign in on any device to continue.'); }),
+  'move-no': () => settle(async () => { await joining.start(newSave()); }),
+  'join-yes': () => settle(async () => {}), 'join-no': async () => { const a = joining; joining = null; await a?.signOut(); closeSheet(); render(); },
+  signout: async () => { const a = account; if (!a) return; const clean = await a.sync() && !a.dirty(); if (!clean && !ui.sure) { ui.sure = true; return openSheet(view.confirmSheet('Sign out while offline?', 'Your latest changes have not reached your account. They stay on this device and will upload the next time you sign in here.', 'Sign out', 'signout')); } ui.sure = false; await a.signOut(); closeSheet(); leave(); toast('Signed out', 'Your progress is safe in your account.'); },
+  syncnow: async () => { const ok = await account?.sync(); toast(ok ? 'Everything is saved' : 'Still offline', ok ? '' : 'Your changes are safe on this device.', null, 2500); },
+  username: async () => { const r = await account.rename($('#username').value).catch(() => ({ error: 'You are offline. Try again in a moment.' })); $('#username-err').textContent = r.error ?? ''; if (r.username) { toast(`You are now @${r.username}`, '', null, 2500); render(); } },
   quests: () => openSheet(view.questSheet(store.state)),
   interest: d => retune(s => { s.interests = s.interests.includes(d.id) ? s.interests.filter(x => x !== d.id) : [...s.interests, d.id]; }, d),
   questcount: d => retune(s => { s.quests[d.key] = Number(d.id); }, d),
@@ -211,8 +228,12 @@ const actions = {
   delete: d => CATALOG_BY_ID[d.id] ? actions['delete-yes'](d) : openSheet(view.confirmSheet('Delete this activity?', `${esc(draft.name)} will leave your list. Everything you earned from it stays.`, 'Delete activity', 'delete-yes', `data-id="${d.id}"`)),
   'delete-yes': d => { act(s => { s.activities = s.activities.filter(a => a.id !== d.id); }); closeSheet(); toast(CATALOG_BY_ID[d.id] ? 'Back to the original' : 'Activity deleted'); },
   view: d => openSheet(view.itemSheet(store.state, d.id)),
-  buy: d => {
-    const r = act(s => { const b = game.buy(s, d.id, Date.now()); if (b.ok) game.wear(s, b.item.id); return b; });
+  buy: async d => {
+    let r;
+    if (account) {
+      if (ui.busy) return; ui.busy = true; r = await account.buy(d.id); ui.busy = false; render(); if (!r.ok) return toast(r.error);
+      r = act(s => { const ach = game.award(s, Date.now()); game.wear(s, d.id); return { ok: true, item: BY_ID[d.id], ach }; });
+    } else r = act(s => { const b = game.buy(s, d.id, Date.now()); if (b.ok) game.wear(s, b.item.id); return b; });
     if (!r.ok) return;
     closeSheet(); toast(`${r.item.name} is yours`, r.ach.length ? `Achievement: ${r.ach.map(a => a.name).join(', ')}` : 'Your hero is wearing it now.'); $('.stage .hero')?.classList.add('cheer');
   },
@@ -224,7 +245,7 @@ const actions = {
   begin: () => { const name = $('#hero-name').value.trim().slice(0, LIMITS.playerNameLength) || 'Hero'; act(s => { commitDraft(s); s.name = name; s.onboarded = true; }); ui.make = null; closeSheet(); render(); },
   rename: () => openSheet(`<div class="head"><h2 id="sheet-title">Rename your hero</h2></div><label class="f">Name<input type="text" id="new-name" maxlength="${LIMITS.playerNameLength}" value="${esc(store.state.name)}" autocomplete="off"></label><div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="rename-yes">Save name</button></div>`),
   'rename-yes': () => { const n = $('#new-name').value.trim(); if (n) act(s => { s.name = n.slice(0, LIMITS.playerNameLength); }); closeSheet(); },
-  settings: () => openSheet(view.settings(store.state, store.saved, !!store.backup())),
+  settings: () => openSheet(view.settings(store.state, store.saved, !!store.backup(), account && { status: account.status, username: account.username })),
   export: () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(store.state)], { type: 'application/json' }));
     a.download = `irl-save-${dayKey(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -232,9 +253,9 @@ const actions = {
   },
   copy: async () => { const str = JSON.stringify(store.state); try { await navigator.clipboard.writeText(str); toast('Save copied', 'Paste it somewhere safe.'); } catch { const t = $('#import-text'); t.value = str; t.focus(); t.select(); toast('Copy was blocked', 'Your save is in the text box, ready to copy.'); } },
   import: () => review($('#import-text').value),
-  'import-yes': () => adopt(pending, 'Save restored'),
+  'import-yes': () => account || adopt(pending, 'Save restored'),
   restore: () => { const b = store.backup(); if (b) adopt(b, 'Earlier save restored'); },
-  reset: () => openSheet(view.confirmSheet('Start over?', `This clears ${view.saveSummary(store.state)}. You can bring it back once from Settings.`, 'Start over', 'reset-yes')),
+  reset: () => account || openSheet(view.confirmSheet('Start over?', `This clears ${view.saveSummary(store.state)}. You can bring it back once from Settings.`, 'Start over', 'reset-yes')),
   'reset-yes': () => adopt(newSave(), 'A new story begins'),
 };
 document.addEventListener('click', e => {
@@ -261,13 +282,38 @@ document.addEventListener('change', async e => {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'new-name') actions['rename-yes'](); if (e.key === 'Enter' && e.target.id === 'log-q') { e.preventDefault(); $('#log-free [data-act=free]')?.focus(); $('#log-free')?.scrollIntoView({ block: 'nearest' }); } });
 addEventListener('hashchange', () => { if (tab() === 'fellowship') sync(); render(); scrollTo(0, 0); });
 // Another tab changed the save.
-addEventListener('storage', e => { if (e.key === SAVE_KEY || e.key === null) { store.load(); shown.coins = store.state.coins; render(); } });
+addEventListener('storage', e => { if (e.key === (account?.key ?? SAVE_KEY) || e.key === null) { store.load(); shown.coins = store.state.coins; render(); } });
 // Keep cooldowns and the midnight reset current.
 const tick = () => { if (document.hidden) return; const d = dayKey(Date.now()), t = tab(); if (d !== today || (t !== 'avatar' && t !== 'shop')) { today = d; if (t === 'fellowship') { if (document.activeElement?.id !== 'friend-q') sync(); } else if (document.activeElement?.id !== 'act-q') render(); if (sheetOpen()) refreshLog(); } };
 setInterval(tick, 30000);
 document.addEventListener('visibilitychange', tick);
 
+// ---- accounts
+let joining = null; // an account that still needs an answer from the player
+function castHero() { const box = $('#cast'); if (box) box.innerHTML = view.castFigure(ui.cast ??= 0); }
+setInterval(() => { if (document.hidden || !$('#cast') || matchMedia('(prefers-reduced-motion: reduce)').matches) return; ui.cast = ((ui.cast ?? 0) + 1) % view.CAST.length; castHero(); }, 4500);
+// The cloud copy changed, or the connection did. Never redraws under someone who is typing.
+function cloudChanged() { if (!account || document.activeElement?.matches('input,textarea')) return; render(); if (sheetOpen()) refreshLog(); }
+function use(a) { account = a; store = a.store; social = live; fellows = null; ui.local = false; shown.coins = store.state.coins; closeSheet(); render(); sync(); if (!store.state.onboarded) openWelcome(); }
+function leave() { account = null; store = guest; store.load(); social = demo; fellows = null; shown.coins = store.state.coins; if (location.hash && location.hash !== '#home') history.replaceState(null, '', location.pathname); render(); sync(); }
+async function settle(work) { if (!joining || ui.busy) return; ui.busy = true; try { await work(); const a = joining; joining = null; a.choose(); use(a); } catch { toast('Could not reach your account', 'Nothing was changed. Try again in a moment.'); } finally { ui.busy = false; } }
+async function enter(uid) {
+  const a = openAccount(storage, uid, cloudChanged);
+  if (a.known()) { use(a); a.sync(); return; }
+  try {
+    const cloud = await a.look(), played = guest.state.onboarded; joining = a;
+    if (!cloud.state) { if (played) openSheet(view.moveSheet(guest.state)); else await settle(() => a.start(newSave())); return; }
+    await a.sync(); if (!a.loaded()) throw 0;
+    if (played) openSheet(view.joinSheet(a.store.state, guest.state)); else await settle(async () => {});
+  } catch { a.close(); joining = null; try { storage.removeItem('irl.account'); } catch { /* blocked */ } render(); toast('Could not reach your account', 'Reload to try again. Nothing on this device was changed.'); }
+}
+async function boot() {
+  const last = cloudReady() && lastAccount(storage); if (last) { const a = openAccount(storage, last, cloudChanged); if (a.known()) use(a); else a.close(); }
+  let uid; try { uid = await currentUser(storage); } catch (e) { if (!account) { toast('Sign-in is out of reach', e.message.startsWith('Google') ? e.message : 'Your progress on this device is safe.'); if (!store.state.onboarded) { try { storage.removeItem('irl.account'); } catch { /* blocked */ } render(); } } else account.sync(); return; }
+  if (uid && uid !== account?.uid) { if (account) { account.close(); leave(); } await enter(uid); } else if (uid) account.sync(); else if (account) { account.close(); try { storage.removeItem('irl.account'); } catch { /* blocked */ } leave(); toast('You were signed out', 'Sign in again to continue with your account.'); }
+}
+
 startHeroes();
 render();
-sync();
-if (!store.state.onboarded) openWelcome();
+if (!landing()) sync();
+boot();

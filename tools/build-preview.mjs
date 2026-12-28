@@ -1,12 +1,13 @@
 // Copies the app into a folder that can be hosted anywhere, with the artwork packed into one script.
 //   node tools/build-preview.mjs out            the game as it is
-//   node tools/build-preview.mjs out showcase   everything unlocked and eight mixed outfits, in its own save
+//   node tools/build-preview.mjs out showcase   everything unlocked and nine mixed outfits, in its own save
 import { cpSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { COSMETICS, DEFAULT_EQUIP } from '../js/data/cosmetics.js';
 import { ACHIEVEMENTS } from '../js/data/progression.js';
 import { PRESETS } from '../js/data/character.js';
 import { newSave } from '../js/core/save.js';
+import { JOURNEYS } from '../js/data/journeys.js';
 const root = new URL('..', import.meta.url).pathname, [out, mode] = process.argv.slice(2);
 if (!out) throw new Error('Name an output folder.');
 mkdirSync(out, { recursive: true });
@@ -19,7 +20,9 @@ if (mode === 'showcase') {
   const s = newSave(), mix = (name, eq) => ({ id: 'mix-' + name.toLowerCase().replace(/\W+/g, '-'), name, equipped: { ...DEFAULT_EQUIP, ...eq } });
   Object.assign(s, { name: 'Showcase', onboarded: true, coins: 5000, xp: 2e4, look: PRESETS.alien.look, purchased: COSMETICS.filter(c => c.price).map(c => c.id), achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, s.createdAt])) });
   for (const k in s.catXp) s.catXp[k] = 5000;
+  for (const j of JOURNEYS) s.journeys[j.id] = j.items.map((_, i) => { const d = new Date(s.createdAt - (j.items.length - i) * 864e5); return { day: d.toISOString().slice(0, 10), t: +d }; });
   s.outfits = [
+    mix('Keeper of the flame', { jacket: 'jacket-titan', pants: 'pants-squire', shoes: 'shoes-tall', held: 'journey-inferno', back: 'journey-cape', background: 'bg-stars' }),
     mix('Moonlit gala, legs out', { jacket: 'jacket-tux', hat: 'hat-wizard', pants: 'pants-shorts', shoes: 'shoes-gold', back: 'back-hope' }),
     mix('Dragon gardener', { shirt: 'shirt-scale', pants: 'pants-skirt', shoes: 'shoes-tall', hat: 'hat-straw', held: 'acc-sword', pet: 'pet-cat' }),
     mix('Royal barkeep', { shirt: 'shirt-apron', pants: 'pants-tux', shoes: 'shoes-wing', hat: 'hat-dragon', held: 'acc-tankard', gloves: 'gloves-silk' }),

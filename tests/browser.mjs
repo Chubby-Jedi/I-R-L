@@ -25,7 +25,7 @@ const step = async (name, fn) => { if (!story) return console.log('skip ' + name
 const open = async (viewport, extra = {}) => {
   const c = await browser.newContext({ viewport, ...extra }); c.setDefaultTimeout(5000); const p = await c.newPage();
   p.on('pageerror', e => problems.push('page error: ' + e.message)); p.on('console', m => ['error', 'warning'].includes(m.type()) && problems.push('console: ' + m.text())); p.on('response', r => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
-  await p.goto(url); return p;
+  await p.goto(url); if (await p.locator('.landing').count()) await p.locator('[data-act=local]').click(); return p;
 };
 const save = p => p.evaluate(() => JSON.parse(localStorage.getItem('irl.save')));
 const patch = async (p, o) => { await p.evaluate(o => localStorage.setItem('irl.save', JSON.stringify({ ...JSON.parse(localStorage.getItem('irl.save')), ...o })), o); await p.reload(); await drawn(p); };
@@ -89,7 +89,7 @@ if (part === 'all' || part === 'play') {
 
 if (part === 'all' || part === 'journey') {
   story = true; const c = await browser.newContext({ viewport: PHONE }); c.setDefaultTimeout(5000); const p = await c.newPage(); p.on('pageerror', e => problems.push('page error: ' + e.message));
-  await p.clock.install({ time: new Date(2026, 5, 1, 9) }); await p.goto(url); await p.getByRole('button', { name: 'Begin the journey' }).click(); await patch(p, { settings: { calm: true, private: false } });
+  await p.clock.install({ time: new Date(2026, 5, 1, 9) }); await p.goto(url); await p.locator('[data-act=local]').click(); await p.getByRole('button', { name: 'Begin the journey' }).click(); await patch(p, { settings: { calm: true, private: false } });
   await step('Home announces the reward, and claiming reveals it with Equip now', async () => {
     await p.getByText('Your day 1 reward is here').waitFor(); await shot(p, 'journey-home'); await p.locator('.gift [data-act=claim]').click(); await drawn(p); await shot(p, 'journey-reveal'); await p.getByRole('button', { name: 'Equip now' }).click(); const s = await save(p); assert.equal(s.equipped.hat, 'journey-cap'); assert.equal(s.journeys.adventurer.length, 1);
   });

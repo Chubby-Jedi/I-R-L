@@ -196,3 +196,20 @@ dialog .cats{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}dialog .cats 
 @keyframes arrive{from{transform:scale(.1) rotate(-14deg);opacity:0}}@keyframes flash{0%{opacity:0;transform:scale(.1)}25%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.6)}}
 @media(max-width:420px){.gift{flex-wrap:wrap}.gift .btn{width:100%}}
 @media(max-width:480px){.filters .chip{font-size:15px;padding:4px 10px;min-height:40px}.filters .chips{gap:6px}.rows .row{gap:8px}.rows .row .emblem{width:38px;height:44px}}
+
+/* welcome page and account */
+body[data-tab=landing] #top,body[data-tab=landing] #nav{display:none}body[data-tab=landing] #main{padding:0;margin:0;max-width:none}body[data-tab=landing]{display:block;padding:0}
+.landing{min-height:100dvh;display:grid;grid-template-rows:minmax(330px,1fr) auto;background:var(--bg)}
+.view{position:relative;overflow:hidden}.vista{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:52% 88%}
+.view::after{content:"";position:absolute;inset:auto 0 0;height:70px;background:linear-gradient(transparent,var(--bg))}
+.mast{position:absolute;z-index:2;inset:max(18px,env(safe-area-inset-top)) 0 auto;text-align:center;text-shadow:0 2px 0 #1a1140,0 0 22px #1a1140}.mast h1{font:900 clamp(60px,17vw,84px)/.85 var(--serif);letter-spacing:.02em;margin:0;color:transparent;background:linear-gradient(#fff3c4,#ffc95a 55%,#c9812c);-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 3px 0 #1a1140) drop-shadow(0 0 14px #1a1140)}.mast p{font:700 21px/1.2 var(--serif);margin:8px 0 0;color:#fff}
+.cast{position:absolute;z-index:1;inset:112px 0 0;display:flex;justify-content:center;align-items:flex-end}.cast .hero{height:min(100%,460px);margin-bottom:26px;filter:drop-shadow(0 6px 8px #0a062099);animation:castin .5s ease-out}@keyframes castin{from{opacity:0;transform:translateY(8px)}}
+.cast .who{position:absolute;z-index:3;bottom:2px;left:0;right:0;max-width:none;display:grid;justify-items:center;gap:0;text-shadow:0 1px 3px #000}.dots{display:flex}.dots button{width:44px;height:44px;display:grid;place-items:center;margin:-8px 0}.dots button::before{content:"";width:11px;height:11px;border-radius:50%;background:#ffffff70;border:1px solid #0008}.dots button[aria-pressed=true]::before{background:var(--gold)}
+.gate{position:relative;z-index:2;display:grid;gap:10px;justify-items:center;text-align:center;padding:12px 22px max(20px,env(safe-area-inset-bottom));width:100%;max-width:440px;margin:0 auto}.gate p{margin:0;font-size:17px}.gate small{color:var(--soft);font-size:15px}.gate .btn{width:100%}
+.google{width:100%;min-height:54px;display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#1f1f1f;border-radius:12px;font:700 19px/1 "Alegreya Sans",system-ui,sans-serif;box-shadow:0 3px 0 #9aa0c0,0 6px 18px #0006}.google:active{transform:translateY(2px)}
+.save{display:flex;align-items:center;gap:12px}.save .face{width:62px;height:62px;flex:none}.save small{display:block;color:var(--soft)}
+.cloud{display:grid;color:var(--good)}.cloud.saving{color:var(--soft)}.cloud.offline{color:var(--bad)}.cloud .i{width:22px;height:22px}
+@media(min-width:900px){.landing{display:block;position:relative;height:100dvh;min-height:560px;overflow:hidden}.view{position:absolute;inset:0}.vista{object-position:50% 80%}.view::after{height:30%;background:linear-gradient(transparent,#0e113099)}
+ .mast{inset:7vh auto auto 0;width:62%}.mast h1{font-size:clamp(90px,10vw,150px)}.mast p{font-size:clamp(24px,2.2vw,32px)}.cast{inset:32vh 38% 3vh 0}.cast .hero{height:100%}.cast .who{bottom:0}
+ .gate{position:absolute;right:max(4vw,28px);top:50%;transform:translateY(-50%);width:32%;min-width:320px;padding:30px;gap:16px;background:#0e1130e6;border:1px solid var(--hair);border-radius:20px;box-shadow:0 20px 60px #0009,inset 0 0 0 4px #0e1130,inset 0 0 0 5px #a97c3a55}}
+@media(max-height:520px) and (max-width:899px){.landing{grid-template-columns:1fr 1fr;grid-template-rows:auto;min-height:100dvh}.gate{align-self:center}.mast h1{font-size:44px}.mast p{font-size:16px}.cast{inset:88px 0 0}}

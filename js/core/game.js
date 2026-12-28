@@ -76,7 +76,7 @@ export function grantTitles(s) {
 }
 export const titleOf = s => TITLE[s.title ?? s.titles.at(-1)].name;
 
-function award(s, now) {
+export function award(s, now) {
   const sum = summarize(s), ach = ACHIEVEMENTS.filter(a => !s.achievements[a.id] && a.value(sum) >= a.target);
   for (const a of ach) { s.achievements[a.id] = now; s.coins += a.coins; }
   return ach;

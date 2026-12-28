@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { painter, W, H } from './backgrounds/kit.mjs';
 import { PAINTINGS } from './backgrounds/scenes.mjs';
 import { PIXEL_SCENES } from '../js/data/artwork.js';
-const folder = id => process.env.OUT ?? new URL(PIXEL_SCENES.includes(id) ? '../assets/pixel/scenes' : '../art-tests/backgrounds', import.meta.url).pathname;
+const folder = id => process.env.OUT ?? new URL(id === 'welcome' ? '../assets/pixel/ui' : PIXEL_SCENES.includes(id) ? '../assets/pixel/scenes' : '../art-tests/backgrounds', import.meta.url).pathname;
 const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(data.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([n, b, c]); };
 function png({ index, palette }) {
   const head = Buffer.alloc(13); head.writeUInt32BE(W); head.writeUInt32BE(H, 4); head.set([8, 3, 0, 0, 0], 8);

@@ -1,0 +1,18 @@
+// Writes supabase/2-catalog.sql, so the server's prices and names always match the game's.
+// Run it after changing items, achievements, activities or journeys, then run the file in the Supabase SQL Editor.
+import { writeFileSync } from 'node:fs';
+import { COSMETICS } from '../js/data/cosmetics.js';
+import { ACHIEVEMENTS } from '../js/data/progression.js';
+import { WEEKLY_GOALS } from '../js/data/config.js';
+import { JOURNEYS } from '../js/data/journeys.js';
+import { STARTER_ACTIVITIES } from '../js/data/activities.js';
+import { CATALOG } from '../js/data/catalog.js';
+const q = v => typeof v === 'number' || typeof v === 'boolean' ? String(v) : Array.isArray(v) ? `'{${v.join(',')}}'` : `'${v.replaceAll("'", "''")}'`;
+const fill = (table, cols, rows) => `insert into public.${table} (${cols.join(', ')}) values\n${rows.map(r => `  (${r.map(q).join(', ')})`).join(',\n')}\non conflict (${cols[0]}) do update set ${cols.slice(1).map(c => `${c} = excluded.${c}`).join(', ')};\n`;
+writeFileSync(new URL('../supabase/2-catalog.sql', import.meta.url), `-- Made by tools/build-catalog-sql.mjs. Do not edit by hand. Safe to run again after every update.\nbegin;\n${[
+  fill('items', ['id', 'slot', 'price', 'level', 'earned', 'pieces'], COSMETICS.map(c => [c.id, c.slot ?? 'set', c.price, c.level ?? 1, !!c.reward, c.pieces ?? []])),
+  fill('achievements', ['id', 'coins'], ACHIEVEMENTS.map(a => [a.id, a.coins ?? 0])),
+  fill('weekly_goals', ['id', 'coins'], WEEKLY_GOALS.map(g => [g.id, g.coins])),
+  fill('journeys', ['id', 'position', 'days'], JOURNEYS.map((j, i) => [j.id, i + 1, j.items.length])),
+  'delete from public.activity_names;\n' + fill('activity_names', ['id', 'name'], [...STARTER_ACTIVITIES, ...CATALOG].filter(a => !a.private).map(a => [a.id, a.name])),
+].join('\n')}commit;\n`);

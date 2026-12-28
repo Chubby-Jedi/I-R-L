@@ -1,0 +1,87 @@
+// Google sign-in and cloud saves in real browsers, against the stand-in in cloud-server.mjs. SHOTS=folder saves screenshots.
+//   node tests/cloud-browser.mjs welcome | accounts     (no argument: both)
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import assert from 'node:assert/strict';
+import { startCloud } from './cloud-server.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = new URL('..', import.meta.url).pathname, shots = process.env.SHOTS, cloud = await startCloud(); if (shots) await mkdir(shots, { recursive: true });
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const server = createServer(async (q, r) => {
+  const path = new URL(q.url, 'http://x').pathname.replace(/^\/i-r-l/, '');
+  if (path === '/js/data/cloud.js') return r.writeHead(200, { 'content-type': 'text/javascript' }).end(`export const CLOUD = { url: '${cloud.url}', key: 'public-test-key' };`);
+  try { const b = await readFile(join(root, normalize(path === '/' ? '/index.html' : path))); r.writeHead(200, { 'content-type': types[extname(path)] ?? 'text/html' }).end(b); } catch { r.writeHead(404).end(); }
+}).listen(0); await new Promise(r => server.once('listening', r));
+const url = `http://localhost:${server.address().port}/i-r-l/`, browser = await chromium.launch(), problems = []; let passed = 0;
+let story = true; const part = process.argv[2] ?? 'all', step = async (name, fn) => { if (!story) return console.log('skip ' + name); try { await fn(); passed++; console.log('ok   ' + name); } catch (e) { story = false; problems.push(name); console.log('FAIL ' + name + '\n     ' + e.message.split('\n').slice(0, 5).join('\n     ')); } };
+const PHONE = { width: 390, height: 844 };
+const device = async (viewport = PHONE) => { const x = await browser.newContext({ viewport }); x.setDefaultTimeout(4000); const p = await x.newPage(); p.on('pageerror', e => problems.push('page error: ' + e.message)); await p.goto(url); return p; };
+const shot = async (p, n) => { if (shots) { await p.waitForTimeout(700); await p.screenshot({ path: `${shots}/${n}.png` }); } };
+const local = p => p.evaluate(() => { const id = localStorage.getItem('irl.account'); return JSON.parse(localStorage.getItem(id ? 'irl.save.' + id : 'irl.save')); });
+const remote = async who => (await cloud.rpc(await cloud.user(who), 'my_account')).state;
+const signIn = async (p, who) => { cloud.state.next = who; await p.locator('.google:visible').first().click(); await p.waitForFunction(() => !location.search && document.querySelector('.google') === null || document.querySelector('dialog[open]')); };
+const calm = p => p.waitForSelector('#top .cloud.saved', { state: 'attached' });
+const begin = async (p, name) => { await p.fill('#hero-name', name); await p.click('[data-act=begin]'); };
+const settled = async (p, who, test) => { for (let i = 0; i < 60; i++) { if (test(await remote(who))) return; await p.waitForTimeout(150); } throw new Error('the cloud never caught up'); };
+const log = async (p, k = 0) => { await p.locator('button[data-act=log]:visible').first().click(); await p.locator('#log-cats [data-id=home]').click(); await p.locator('#log-list [data-act=complete]').nth(k).click(); await p.evaluate(() => document.querySelector('#sheet').close()); };
+const settings = async p => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.locator('[data-act=settings]').click(); };
+
+let a, b;
+if (part !== 'accounts') {
+await step('the welcome page fits phones and desktops', async () => {
+  for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
+    const p = await device({ width: w, height: h }); await p.waitForSelector('.landing canvas.hero[data-ready=""]'); await shot(p, `welcome-${w}`);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll at ' + w); const g = await p.locator('.google').boundingBox(); assert.ok(g.x >= 0 && g.x + g.width <= w && g.y + g.height <= h, `sign-in button on screen at ${w}: ${JSON.stringify(g)}`);
+    if (w === 390) { const was = await p.locator('.cast b').textContent(); await p.locator('.dots button').nth(2).click(); assert.notEqual(await p.locator('.cast b').textContent(), was); await p.waitForFunction(x => document.querySelector('.cast b').textContent !== x, 'Alien, black tie'); }
+    await p.context().close();
+  }
+});
+await step('a guest never contacts the cloud', async () => { const p = await device(), seen = []; p.on('request', r => { if (r.url().startsWith(cloud.url) || r.url().includes('vendor/')) seen.push(r.url()); }); await p.reload(); await p.click('[data-act=local]'); await begin(p, 'Guest'); await log(p); await p.reload(); await p.waitForSelector('#top .badge'); assert.deepEqual(seen, []); await p.context().close(); });
+await step('cancelling at Google changes nothing', async () => { const p = await device(); cloud.state.next = null; await p.click('.google'); await p.getByText('Sign-in is out of reach').waitFor(); assert.equal(await p.locator('.landing').count(), 1); assert.equal(new URL(p.url()).search, ''); await p.context().close(); });
+}
+if (part !== 'welcome') {
+await step('local progress moves into a new account once', async () => {
+  a = await device(); await a.click('[data-act=local]'); await begin(a, 'Rhea'); await log(a); await log(a, 1); await a.locator('[data-act=claim]').first().click(); await a.waitForSelector('.reveal'); const was = await local(a);
+  await settings(a); await signIn(a, 'ada'); await a.getByText('Bring your progress along?').waitFor(); await shot(a, 'move'); await a.click('[data-act=move-yes]'); await calm(a);
+  const now = await remote('ada'); for (const k of ['coins', 'xp', 'name']) assert.equal(now[k], was[k], k); assert.equal(now.history.length, was.history.length); assert.equal(Object.values(now.journeys)[0].length, 1); assert.equal(await a.evaluate(() => localStorage.getItem('irl.save')), null, 'the guest copy is set aside'); assert.ok(await a.evaluate(() => localStorage.getItem('irl.save.moved')));
+});
+await step('a second device sees the same hero', async () => { b = await device({ width: 1280, height: 800 }); await signIn(b, 'ada'); await calm(b); const s = await local(b), r = await remote('ada'); assert.equal(s.name, 'Rhea'); assert.equal(s.coins, r.coins); assert.equal(s.history.length, r.history.length); await shot(b, 'second-device'); });
+await step('the reward claimed on one device cannot be claimed on the other', async () => {
+  const id = await cloud.user('ada'); await cloud.db.query('update public.journey_claims set day = day - 3 where user_id = $1', [id]); await cloud.db.query('update public.saves set state = (select irl.settle(user_id, state, extra_coins, extra_xp, old_spent)), revision = revision + 1 where user_id = $1', [id]);
+  for (const p of [a, b]) { await p.reload(); await calm(p); await p.waitForSelector('[data-act=claim]'); }
+  await Promise.all([a, b].map(p => p.evaluate(() => { const x = document.querySelector('[data-act=claim]'); x.click(); x.click(); }))); await a.waitForTimeout(1500);
+  assert.equal(Number((await cloud.db.query('select count(*) from public.journey_claims where user_id = $1', [id])).rows[0].count), 2); assert.equal((await a.locator('.reveal').count()) + (await b.locator('.reveal').count()), 1); for (const p of [a, b]) await p.evaluate(() => document.querySelector('#sheet').close());
+});
+await step('a purchase and the new outfit reach the other device', async () => {
+  const id = await cloud.user('ada'); await cloud.db.query(`update public.saves set extra_coins = extra_coins + 400, state = state || jsonb_build_object('coins', (state ->> 'coins')::int + 400), revision = revision + 1 where user_id = $1`, [id]);
+  await a.reload(); await calm(a); await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); await a.locator('.item [data-act=view][data-id=hat-tophat], [data-act=shopslot][data-id=headwear], [data-act=shopslot][data-id=hat]').first().click();
+  if (!await a.locator('dialog[open]').count()) await a.locator('.item [data-act=view][data-id=hat-tophat]').first().click(); const before = (await remote('ada')).coins; await a.evaluate(() => { const x = document.querySelector('dialog [data-act=buy]'); if (!x) throw new Error(document.querySelector('dialog').innerText); x.click(); x.click(); }); await a.getByText('is yours').waitFor(); await settled(a, 'ada', s => s.equipped.hat === 'hat-tophat');
+  const now = await remote('ada'); assert.ok(now.purchased.includes('hat-tophat')); assert.ok(now.coins >= before - 150 && now.coins < before); await b.reload(); await calm(b); const s = await local(b); assert.equal(s.equipped.hat, 'hat-tophat'); assert.equal(s.coins, now.coins);
+});
+await step('deeds done offline survive and upload later, and work from both devices is kept', async () => {
+  const start = (await remote('ada')).history.length; cloud.state.down = true; await log(a, 3); await a.waitForSelector('#top .cloud.offline', { state: 'attached' }); await shot(a, 'offline'); await a.reload(); await a.waitForSelector('#top .badge'); assert.equal((await local(a)).history.length, start + 1, 'kept through a reload');
+  await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); const coins = (await local(a)).coins; await a.locator('.item [data-act=view]').first().click(); const buy = a.locator('dialog [data-act=buy]'); if (await buy.count() && await buy.isEnabled()) { await buy.click(); await a.getByText('Your progress is safe here').waitFor(); assert.equal((await local(a)).coins, coins); }
+  cloud.state.down = false; await log(b, 5); await settled(b, 'ada', s => s.history.length === start + 1); await a.evaluate(() => dispatchEvent(new Event('online'))); await settled(a, 'ada', s => s.history.length === start + 2); await calm(a);
+  const s = await remote('ada'); assert.equal(new Set(s.history.map(e => e.id)).size, s.history.length); assert.equal(s.coins, (await local(a)).coins);
+});
+await step('signing out hides the account, and another person gets their own save', async () => {
+  await settings(b); await b.click('[data-act=signout]'); await b.waitForSelector('.landing'); await signIn(b, 'grace'); await b.waitForSelector('#hero-name'); await begin(b, 'Grace'); await settled(b, 'grace', s => s?.name === 'Grace'); const g = await remote('grace'); assert.equal(g.coins, 0); assert.equal(g.history.length, 0); assert.equal((await remote('ada')).name, 'Rhea');
+});
+await step('signing out offline keeps unsent work here and really signs out', async () => {
+  const p = await device(); await signIn(p, 'linus'); await p.waitForSelector('#hero-name'); await begin(p, 'Linus'); await calm(p); cloud.state.down = true; await log(p); await p.waitForSelector('#top .cloud.offline', { state: 'attached' }); await settings(p); await p.click('[data-act=signout]'); await p.getByText('Sign out while offline?').waitFor(); await p.click('dialog [data-act=signout]'); await p.waitForSelector('.landing', { timeout: 9000 }); cloud.state.down = false;
+  await p.reload(); await p.waitForSelector('.landing'); await p.waitForTimeout(500); assert.equal(await p.locator('.landing').count(), 1); await signIn(p, 'linus'); await settled(p, 'linus', s => s.history.length === 1); await p.context().close();
+});
+await step('friends: request, accept, feed', async () => {
+  await a.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); location.hash = 'fellowship'; }); await a.locator('[data-act=feltab][data-id=me]').click(); await a.fill('#username', 'Rhea.Oak'); await a.click('[data-act=username]'); await a.getByText('You are now @rhea.oak').waitFor(); await b.locator('#nav').getByRole('link', { name: 'Fellowship' }).click(); await b.locator('[data-act=feltab][data-id=friends]').click(); assert.equal(await b.getByText('Everyone here is fictional').count(), 0, 'no demo players for real accounts'); await b.fill('#friend-q', 'rhea'); await b.locator('#friend-results [data-act=request]').click();
+  await a.reload(); await a.locator('[data-act=feltab][data-id=friends]'); await a.locator('[data-act=feltab][data-id=friends]').click(); await a.locator('[data-act=accept]').click(); await a.getByText('joined your fellowship').waitFor(); await a.locator('[data-act=feltab][data-id=me]').click(); assert.equal(await a.inputValue('#username'), 'rhea.oak'); await shot(a, 'my-profile');
+  await b.reload(); await b.locator('[data-act=feltab][data-id=friends]').click(); await b.locator('.person [data-act=profile]').last().click(); await b.waitForSelector('dialog .preview canvas.hero[data-ready=""]'); assert.equal(await b.locator('dialog').getByText('@example.test').count(), 0);
+});
+await step('a device with its own hero is asked, and nothing is replaced', async () => {
+  const p = await device(); await p.click('[data-act=local]'); await begin(p, 'Other'); await log(p); const was = await local(p); await settings(p); await signIn(p, 'ada'); await p.getByText('Two heroes found').waitFor(); await shot(p, 'two-heroes'); await p.click('[data-act=join-no]'); await p.waitForFunction(() => !document.querySelector('dialog[open]')); const now = await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save'))); assert.equal(now.name, 'Other'); assert.equal(now.coins, was.coins);
+  await settings(p); await signIn(p, 'ada'); await p.click('[data-act=join-yes]'); await calm(p); assert.equal((await local(p)).name, 'Rhea'); assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save')))).name, 'Other', 'the guest hero is still there'); await p.context().close();
+});
+}
+await browser.close(); server.close(); await cloud.stop();
+console.log(problems.length ? '\nProblems:\n' + [...new Set(problems)].join('\n') : `\n${passed} parts passed, no page errors`); process.exit(problems.length ? 1 : 0);

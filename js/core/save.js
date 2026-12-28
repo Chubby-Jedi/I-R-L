@@ -1,5 +1,5 @@
 // Creates, checks, loads and stores the save. Nothing here touches the page.
-import { SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS, QUEST_DEFAULTS } from '../data/config.js';
+import { SAVE_KEY as GUEST_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS, QUEST_DEFAULTS } from '../data/config.js';
 import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLE, oldTitleId } from '../data/progression.js';
 import { BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../data/cosmetics.js';
@@ -130,7 +130,7 @@ export function parseSave(str) {
 }
 
 // Storage wrapper. Every change re-reads first, so two open tabs cannot pay twice.
-export function createStore(storage) {
+export function createStore(storage, SAVE_KEY = GUEST_KEY) {
   let state, saved = true;
   const read = () => { try { return storage.getItem(SAVE_KEY); } catch { return null; } };
   const write = () => { try { storage.setItem(SAVE_KEY, JSON.stringify(state)); saved = true; } catch { saved = false; } return saved; };
@@ -147,6 +147,7 @@ export function createStore(storage) {
   return {
     get state() { return state; }, get saved() { return saved; }, load,
     change(fn) { if (saved) load(); const r = fn(state); if (r?.ok !== false) write(); return r; },
+    set(next) { state = next; return write(); },
     replace(next) {
       try { storage.setItem(SAVE_KEY + '.backup', JSON.stringify(state)); } catch { /* backup is best effort */ }
       state = next; return write();

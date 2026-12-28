@@ -38,11 +38,11 @@ function relation(f, p) {
 }
 export const searchResults = (f, ui) => !ui.query.trim() ? '' : ui.results.length ? `<ul class="list">${ui.results.map(p => person(p, relation(f, p))).join('')}</ul>` : `<p class="empty">No player has that username.</p>`;
 
-export function fellowship(s, ui, now, f) {
+export function fellowship(s, ui, now, f, username) {
   const tabs = [['feed', 'Feed'], ['friends', `Friends${f?.incoming.length ? ` (${f.incoming.length} new)` : ''}`], ['me', 'My profile']];
   const head = `<div class="head"><h1>Fellowship</h1></div>${f?.demo ? `<p class="demo"><b>Demo.</b> Everyone here is fictional and lives only on this device. Nothing you do is sent to anyone.</p>` : ''}<div class="chips" role="group" aria-label="Fellowship sections">${tabs.map(([k, n]) => `<button class="chip" data-act="feltab" data-id="${k}" ${pressed(ui.fel === k)}>${n}</button>`).join('')}</div>`;
   if (!f) return `<div class="page">${head}<p class="panel empty">Gathering the fellowship…</p></div>`;
-  return `<div class="page narrow">${head}${ui.fel === 'feed' ? feed(f, now) : ui.fel === 'friends' ? friends(f, ui) : me(s, now)}</div>`;
+  return `<div class="page narrow">${head}${ui.fel === 'feed' ? feed(f, now) : ui.fel === 'friends' ? friends(f, ui) : me(s, now, username)}</div>`;
 }
 const feed = (f, now) => f.feed.length ? `<ul class="list">${f.feed.map(e => post(f.friends.find(p => p.id === e.who), e, now)).join('')}</ul>` : `<p class="panel empty">${f.friends.length ? 'All quiet for now.' : 'Add a friend and their good news will show up here.'}</p>`;
 const friends = (f, ui) => `<section class="panel"><h2>Find a player</h2><input type="search" id="friend-q" aria-label="Search by username" placeholder="Search by username" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(ui.query)}">${f.demo ? '<p class="soft">Try "lark", "priya", "finn" or "yuki". Demo players accept after a few seconds.</p>' : ''}<div id="friend-results">${searchResults(f, ui)}</div></section>
@@ -62,9 +62,9 @@ export const profileSheet = (f, p, now) => `${sheetHead('Profile')}${p.demo ? '<
 export const removeSheet = p => confirmSheet('Remove friend?', `${esc(p.name)} will leave your feed. They are not told, and you can add them again later.`, 'Remove friend', 'unfriend-yes', `data-id="${esc(p.id)}"`);
 export const blockSheet = p => confirmSheet('Block this player?', `${esc(p.name)} will not be able to find you or see anything you share. They are not told.`, 'Block player', 'block-yes', `data-id="${esc(p.id)}"`);
 
-function me(s, now) {
+function me(s, now, username) {
   const got = ACHIEVEMENTS.filter(a => s.achievements[a.id]), v = s.privacy;
-  return `<div class="duo"><section class="panel"><h2>What friends can see</h2><p class="soft">This is your whole public profile.</p>${profileBody(publicProfile(s), now)}</section>
+  return `<div class="duo"><section class="panel"><h2>What friends can see</h2><p class="soft">This is your whole public profile.${username ? ' Someone who searches your username sees only your hero, name, title and level.' : ''}</p>${username ? `<label class="f" for="username">Username<input type="text" id="username" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(username)}"></label><p class="err" id="username-err" role="alert"></p><button class="btn" data-act="username">Save username</button>` : ''}${profileBody(publicProfile(s), now)}</section>
   <section class="panel"><h2>Privacy</h2><p class="soft">Private activities earn full rewards. Names you type, coin totals and your save are never shared.</p>
   <label class="switch"><input type="checkbox" id="pv-all" ${s.settings.private ? 'checked' : ''}>Keep all new check-ins private</label>
   <fieldset><legend>Share activities from</legend>${Object.entries(CATEGORIES).map(([k, c]) => `<label class="switch"><input type="checkbox" data-share="${k}" ${v.share[k] ? 'checked' : ''}>${emblem(k)}<span>${c.name}${c.shared ? '' : '<small>Private unless you turn it on</small>'}</span></label>`).join('')}<p class="soft">Turning one off also hides what you shared from it before.</p></fieldset>
