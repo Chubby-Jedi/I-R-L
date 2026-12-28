@@ -1,0 +1,148 @@
+{
+  "name": "I-R-L avatar template v2",
+  "status": "test, awaiting approval",
+  "canvas": [
+    160,
+    304
+  ],
+  "origin": "top left",
+  "centreLine": 80,
+  "pixelScale": 1,
+  "transparent": true,
+  "mirrored": "legwear, footwear and body shapes mirror across x=80; light is from the top left",
+  "layers": [
+    {
+      "z": 0,
+      "slot": "body",
+      "perCharacter": true
+    },
+    {
+      "z": 1,
+      "slot": "legwear"
+    },
+    {
+      "z": 2,
+      "slot": "footwear"
+    },
+    {
+      "z": 3,
+      "slot": "top"
+    },
+    {
+      "z": 4,
+      "slot": "head",
+      "perCharacter": true
+    },
+    {
+      "z": 5,
+      "slot": "face",
+      "perCharacter": true
+    },
+    {
+      "z": 6,
+      "slot": "hair",
+      "perCharacter": true
+    },
+    {
+      "z": 7,
+      "slot": "hat"
+    }
+  ],
+  "anchors": {
+    "crown": [
+      80,
+      48
+    ],
+    "browLine": [
+      80,
+      72
+    ],
+    "chin": [
+      80,
+      120
+    ],
+    "neck": [
+      80,
+      122
+    ],
+    "shoulderLeft": [
+      49,
+      135
+    ],
+    "shoulderRight": [
+      111,
+      135
+    ],
+    "waist": [
+      80,
+      185
+    ],
+    "handLeft": [
+      34,
+      199
+    ],
+    "handRight": [
+      126,
+      199
+    ],
+    "crotch": [
+      80,
+      208
+    ],
+    "kneeLeft": [
+      64,
+      239
+    ],
+    "kneeRight": [
+      96,
+      239
+    ],
+    "calfLeft": [
+      63,
+      257
+    ],
+    "calfRight": [
+      97,
+      257
+    ],
+    "ankleLeft": [
+      63,
+      278
+    ],
+    "ankleRight": [
+      97,
+      278
+    ],
+    "ground": [
+      80,
+      295
+    ]
+  },
+  "regions": {
+    "head": [
+      0,
+      121
+    ],
+    "top": [
+      114,
+      205
+    ],
+    "legwear": [
+      180,
+      280
+    ],
+    "footwear": [
+      242,
+      297
+    ]
+  },
+  "hems": {
+    "tunic": 203,
+    "shorts": 238,
+    "trousers": 279,
+    "casualShoesTop": 277,
+    "ankleBootsTop": 260,
+    "tallBootsTop": 242
+  },
+  "fromV1": "heads, faces and hair keep their v1 position, so v1 hats fit at offset [0,0]; other v1 clothes do not fit"
+}

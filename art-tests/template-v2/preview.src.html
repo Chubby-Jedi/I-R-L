@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Taller template test</title>
+<meta name="claude:search" content="Interactive art test for I-R-L, a fantasy character progression game. Dress a taller pixel art human and green alien in trousers or shorts with casual shoes, ankle boots or tall boots, see all six combinations on both, compare with the earlier shorter bodies, and view the shared template's attachment points. Navy and gold look, like a paper doll or character creator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+Sans:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b2150;--deep:#141940;--ink:#fdf6e3;--soft:#c5cbee;--gold:#ffcb4e;--line:#4a5398}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Alegreya,Georgia,serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:clamp(26px,3.6vw,34px)}h3{font-size:21px;text-align:center}p{margin:8px 0 0;max-width:66ch;color:var(--soft)}
+section{padding:clamp(24px,4vw,52px) max(4vw,16px)}section>*{max-width:1120px;margin-inline:auto}
+.deep{background:var(--deep)}
+canvas{image-rendering:pixelated;display:block;width:100%;height:auto}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,3vw,40px);margin-top:20px}
+.stage{max-width:320px;margin:auto;background:radial-gradient(48% 5% at 50% 96.500%,#0d1130 0 60%,transparent 62%)}
+.kit{max-width:460px;margin:14px auto 0;display:grid;gap:12px}
+fieldset{border:0;padding:0;margin:0}legend{padding:0 0 4px;font-size:15px;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:700 15px/1.1 "Alegreya Sans",system-ui,sans-serif;color:var(--ink);background:#2a3170;border:2px solid var(--line);border-radius:9px;min-height:44px;padding:6px 10px;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);border-color:#fff3c4;color:#2a1638}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px 8px;margin-top:20px}
+figure{margin:0;text-align:center}figcaption{font-size:15px;line-height:1.25;padding-top:6px;color:var(--soft)}
+.size{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,3vw,40px);margin-top:20px}
+.size>figure>div{display:grid;grid-template-columns:1fr 1fr;align-items:end;border-bottom:3px solid var(--gold)}
+.size figcaption{color:var(--ink);font-weight:700;font-size:17px}
+.map{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:clamp(16px,4vw,48px);align-items:center;margin-top:20px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}li{background:#2a3170;padding:8px 14px;border-radius:7px;display:flex;justify-content:space-between;gap:12px}li span{color:var(--soft)}
+@media(max-width:760px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.map{grid-template-columns:minmax(0,1fr)}button{padding:6px 9px}}
+</style></head><body>
+<section><h1>Taller heroes, separate legs</h1>
+<p>Trousers, shorts and footwear are now their own pieces. Each one is a single drawing used on both characters.</p>
+<div class="pair" id="pair"></div></section>
+<section class="deep"><h2>Every combination on both</h2><p>Shorts show whatever legs are underneath, so the alien stays green with no extra artwork.</p><div class="grid" id="grid"></div></section>
+<section><h2>Before and after</h2><p>The human goes from 200 to 261 pixels tall. The heads are identical, so all of the extra height is body, and the head drops from 38% of the total to 29%.</p>
+<div class="size"><figure><div><canvas id="o-human" width="160" height="304" role="img" aria-label="Earlier short human"></canvas><canvas id="n-human" width="160" height="304" role="img" aria-label="New taller human"></canvas></div><figcaption>Human, old and new</figcaption></figure>
+<figure><div><canvas id="o-alien" width="160" height="304" role="img" aria-label="Earlier short alien"></canvas><canvas id="n-alien" width="160" height="304" role="img" aria-label="New taller alien"></canvas></div><figcaption>Green alien, old and new</figcaption></figure></div></section>
+<section class="deep"><h2>The shared template</h2><p>Every piece is drawn on the same 160 by 304 canvas, so nothing needs positioning in code. Dots mark the attachment points.</p>
+<div class="map"><svg id="map" viewBox="-46 0 252 304" role="img" aria-label="Body with labelled attachment points"></svg>
+<div><h3 style="text-align:left;margin-bottom:10px">Layer order, front to back</h3><ol><li>Hat<span>shared</span></li><li>Hair<span>per character</span></li><li>Face<span>per character</span></li><li>Head<span>per character</span></li><li>Top<span>shared</span></li><li>Footwear<span>shared</span></li><li>Legwear<span>shared</span></li><li>Body<span>per character</span></li></ol></div></div></section>
+<script>
+const A=/*ASSETS*/{},T=/*TEMPLATE*/{};
+{
+const $=i=>document.getElementById(i),I={};
+const S={legs:[['trousers','Trousers'],['shorts','Shorts'],['','None']],feet:[['casual-shoes','Casual shoes'],['ankle-boots','Ankle boots'],['tall-boots','Tall boots'],['','Barefoot']],hat:[['','None'],['wizard','Wizard'],['horned-helm','Horned helm'],['ranger','Ranger'],['crown','Crown'],['straw','Straw']]};
+const L={legs:'Legs',feet:'Feet',hat:'Hat'},who={human:{name:'Human',legs:'trousers',feet:'ankle-boots',hat:''},alien:{name:'Green alien',legs:'shorts',feet:'casual-shoes',hat:''}};
+const draw=(cv,w,s)=>{const x=cv.getContext('2d');x.clearRect(0,0,160,304);for(const n of[w+'-body',s.legs,s.feet,'tunic',w+'-head',w+'-face',w+'-hair',s.hat])if(n&&I[n])x.drawImage(I[n],0,0)};
+$('pair').innerHTML=Object.entries(who).map(([w,s])=>`<div><div class="stage"><canvas id="c-${w}" width="160" height="304" role="img" aria-label="${s.name}"></canvas></div><div class="kit"><h3>${s.name}</h3>${Object.keys(S).map(k=>`<fieldset><legend>${L[k]}</legend><div class="row">${S[k].map(([v,l])=>`<button data-w="${w}" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div></fieldset>`).join('')}</div></div>`).join('');
+const sync=()=>{for(const w in who)draw($('c-'+w),w,who[w]);for(const b of document.querySelectorAll('[data-w]'))b.setAttribute('aria-pressed',who[b.dataset.w][b.dataset.k]===b.dataset.v)};
+const combos=['human','alien'].flatMap(w=>S.legs.slice(0,2).flatMap(l=>S.feet.slice(0,3).map(f=>[w,l,f])));
+$('grid').innerHTML=combos.map(([w,l,f],i)=>`<figure><canvas id="g${i}" width="160" height="304" role="img" aria-label="${who[w].name} in ${l[1]} and ${f[1]}"></canvas><figcaption>${l[1]}, ${f[1].toLowerCase()}</figcaption></figure>`).join('');
+Promise.all(Object.keys(A).map(k=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{I[k]=i;ok()};i.onerror=no;i.src=A[k]}))).then(()=>{
+sync();$('pair').onclick=e=>{const b=e.target.closest('[data-w]');if(b){who[b.dataset.w][b.dataset.k]=b.dataset.v;sync()}};
+combos.forEach(([w,l,f],i)=>draw($('g'+i),w,{legs:l[0],feet:f[0]}));
+for(const w of['human','alien']){draw($('n-'+w),w,{legs:'trousers',feet:'ankle-boots'});$('o-'+w).getContext('2d').drawImage(I['old-'+w],0,61)}
+const a=T.anchors,nm={crown:'Crown',neck:'Neck',shoulderRight:'Shoulder',waist:'Waist',handLeft:'Hand',kneeRight:'Knee',calfLeft:'Calf',ankleRight:'Ankle',ground:'Ground',chin:'Chin'},right=new Set(['crown','shoulderRight','waist','kneeRight','ankleRight','neck']);
+$('map').innerHTML=['body','head','face'].map(n=>`<image href="${A['alien-'+n]}" width="160" height="304" style="image-rendering:pixelated"/>`).join('')+Object.entries(a).map(([k,[x,y]])=>`<circle cx="${x}" cy="${y}" r="2.600" fill="#ff5b6e" stroke="#fff" stroke-width="1"/>`).join('')+Object.entries(nm).map(([k,l])=>{const[x,y]=a[k],r=right.has(k),d=k==='neck'?6:k==='shoulderRight'?6:0;return`<path d="M${x+(r?3:-3)} ${y}L${r?150:10} ${y+d}" stroke="#fff" stroke-width=".7" opacity=".7"/><text x="${r?153:7}" y="${y+d+3.500}" text-anchor="${r?'start':'end'}" fill="#fdf6e3" font-size="11">${l}</text>`}).join('');
+document.body.dataset.ready=1});
+}
+</script></body></html>

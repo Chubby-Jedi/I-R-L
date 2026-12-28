@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Pixelwright art test</title>
+<meta name="claude:search" content="Interactive art test for I-R-L, a fantasy character progression game. Dress a pixel art human and a green alien with interchangeable hats, clothes and colours, play a coin reward and a level-up effect, view three activity shields, and compare the pixel style with the current smooth style. Navy and gold storybook look, like a paper doll or character creator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+Sans:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b2150;--deep:#141940;--ink:#fdf6e3;--soft:#c5cbee;--gold:#ffcb4e;--line:#4a5398}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Alegreya,Georgia,serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:clamp(26px,3.6vw,34px)}h3{font-size:21px}p{margin:8px 0 0;max-width:66ch;color:var(--soft)}
+section{padding:clamp(24px,4vw,52px) max(4vw,16px)}section>*{max-width:1120px;margin-inline:auto}
+.deep{background:var(--deep)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,3vw,40px);margin-top:20px}
+.stage{position:relative;aspect-ratio:2/3;max-width:320px;margin:auto;border-radius:10px 10px 0 0}
+.floor{border-radius:0;background:radial-gradient(50% 6% at 50% 96%,#0d1130 0 60%,transparent 62%)}
+canvas,.px{image-rendering:pixelated;display:block}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.kit{max-width:460px;margin:14px auto 0;display:grid;gap:12px}
+.kit h3{text-align:center}
+fieldset{border:0;padding:0;margin:0}legend{padding:0 0 4px;font-size:15px;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:700 15px/1.1 "Alegreya Sans",system-ui,sans-serif;color:var(--ink);background:#2a3170;border:2px solid var(--line);border-radius:9px;min-height:44px;padding:6px 11px;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);border-color:#fff3c4;color:#2a1638}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.sw{width:44px;padding:0;border-radius:50%;border:3px solid var(--line)}.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px var(--gold);background:var(--c)}
+.go{background:var(--gold);color:#2a1638;border-color:#fff3c4;font-size:17px;padding:10px 18px}
+.all{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:22px}
+.fx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,4vw,48px);margin-top:18px;align-items:end}
+.fx>div{display:grid;justify-items:center;gap:12px;text-align:center}
+.fx canvas{width:min(100%,288px);height:auto}
+.scroll{overflow-x:auto;margin-top:20px;background:var(--bg);border-radius:10px}.scroll img{height:96px;width:auto;max-width:none}
+.icons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px;text-align:center}
+.icons img{width:min(100%,192px);margin:auto}.icons small{display:block;font-size:15px;color:var(--soft)}
+.vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,3vw,40px);margin-top:18px}
+figure{margin:0;background:var(--bg);border-radius:12px;padding:12px;text-align:center}figure div{display:grid;grid-template-columns:1fr 1fr;align-items:end}
+figure canvas,figure img{width:100%;height:auto;display:block}figcaption{padding-top:8px;font-weight:700}
+@media(max-width:560px){.icons{gap:8px}button{padding:6px 9px}}
+</style></head><body>
+<section><h1>Same hats, two very different heads</h1>
+<p>Each character is dressed separately. Hats, clothes and colours are all their own layers, so changing one leaves everything else alone.</p>
+<div class="pair" id="pair"></div>
+<div class="all"><button class="go" id="levelup">Play level up</button><button id="shuffle">Shuffle both</button></div></section>
+<section class="deep"><h2>Reward effects</h2><p>Sixteen frames each. The level-up effect is split in two, so the light sits behind the character and the rings pass in front.</p>
+<div class="fx"><div><canvas id="coin" width="96" height="96" role="img" aria-label="Spinning gold coin"></canvas><button class="go" id="coinplay">Play coin</button></div>
+<div><canvas id="lv" width="160" height="240" role="img" aria-label="Level-up light and rings around the alien" style="width:min(100%,240px)"></canvas><button class="go" id="lvplay">Play effect</button></div></div>
+<div class="scroll" tabindex="0" role="region" aria-label="All coin frames"><img class="px" id="sheet" alt="The sixteen coin frames in order"></div></section>
+<section><h2>Activity shields</h2><div class="icons" id="icons"></div></section>
+<section class="deep"><h2>Pixel art beside the current style</h2><p>Same characters, same wizard hat. On the left is what the app draws today as placeholder art. On the right is Pixelwright at the largest size used in this test. Look at the edges: pixels are the medium, so more detail makes finer pixels, never a smooth painted line.</p>
+<div class="vs"><figure><div><img id="ch" alt="Current smooth human in a wizard hat"><img id="ca" alt="Current smooth alien in a wizard hat"></div><figcaption>Current app art</figcaption></figure>
+<figure><div><canvas id="ph" width="160" height="240" role="img" aria-label="Pixel human in a wizard hat"></canvas><canvas id="pa" width="160" height="240" role="img" aria-label="Pixel alien in a wizard hat"></canvas></div><figcaption>Pixelwright</figcaption></figure></div></section>
+<script>
+const A=/*ASSETS*/{};
+{
+const $=i=>document.getElementById(i),R={
+skin:'7a3a3e a85a4a cf7f5a e8a274 f6bf92 ffd6ae ffe9cc',alien:'1f5a4a 2f7f4c 4aa448 6cc34a 93d95a bdec7c e4f9b0',hair:'2c1420 47222a 673630 8a4c36 ad6840 cf8c50 edb873',blue:'1a1f5c 24378c 2f56b8 3f7cda 5ea4f0 90caf9 caeaff',violet:'25124a 3d1f78 5a31a6 7a4bcc 9b6ee6 c09af6 e4ccff',red:'4e1030 7e1a3a b02a40 d84648 f06e5c fb9c80 ffd0b4',green:'12382e 1b5638 2a7842 429a4c 6aba5c 9ad67a d0f0a8',
+deep:'2c1420 47222a 673630 8a4c36 a5603e c27c50 dc9c6c',blonde:'6a3a20 955a28 bd8036 dca44a efc468 fbdf92 fff4c8',silver:'2c3050 465078 6876a0 8f9fc4 b6c4de d9e4f2 f8fcff',teal:'123a5a 1b5c78 23849a 36adb4 62d0c4 9cebd6 d8fbec'};
+const hats=[['wizard','Wizard'],['horned-helm','Horned helm'],['ranger','Ranger'],['crown','Crown'],['straw','Straw'],['','None']];
+const who={human:{name:'Human',hat:'wizard',skins:['skin','deep','teal'],skin:'skin',hair:'hair',cloth:'blue',on:{shirt:1,pants:1,boots:1}},alien:{name:'Green alien',hat:'straw',skins:['alien','violet','teal'],skin:'alien',cloth:'blue',on:{shirt:1,pants:1,boots:1}}};
+const names={skin:'Fair',deep:'Deep brown',teal:'Teal',alien:'Green',violet:'Violet',hair:'Brown',blonde:'Blonde',silver:'Silver',blue:'Blue',red:'Red',green:'Green'};
+const I={},load=k=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{I[k]=i;ok()};i.onerror=no;i.src=A[k]});
+const memo={},rgb=h=>parseInt(h,16);
+const tint=(k,from,to)=>{if(from===to)return I[k];const id=k+from+to;if(memo[id])return memo[id];const c=document.createElement('canvas');c.width=160;c.height=240;const x=c.getContext('2d');x.drawImage(I[k],0,0);const d=x.getImageData(0,0,160,240),p=d.data,m=new Map(R[from].split(' ').map((h,i)=>[rgb(h),rgb(R[to].split(' ')[i])]));
+for(let i=0;i<p.length;i+=4){const t=m.get(p[i]<<16|p[i+1]<<8|p[i+2]);if(t!==undefined&&p[i+3]){p[i]=t>>16;p[i+1]=t>>8&255;p[i+2]=t&255}}x.putImageData(d,0,0);return memo[id]=c};
+const draw=(cv,k,s,f=-1)=>{const x=cv.getContext('2d'),base=k==='human'?'skin':'alien';x.clearRect(0,0,160,240);const fx=n=>f>=0&&f<16&&x.drawImage(I[n],f*160,0,160,240,0,0,160,240);fx('behind');
+x.drawImage(tint(k+'-body',base,s.skin),0,0);for(const c of['pants','boots','shirt'])if(s.on[c])x.drawImage(c==='shirt'?tint(c,'blue',s.cloth):I[c],0,0);
+x.drawImage(tint(k+'-head',base,s.skin),0,0);x.drawImage(k==='human'?tint('human-face','skin',s.skin):I['alien-face'],0,0);if(k==='human')x.drawImage(tint('human-hair','hair',s.hair),0,0);if(s.hat)x.drawImage(I[s.hat],0,0);fx('front')};
+const opt=(k,f,v,l,on)=>`<button data-w="${k}" data-f="${f}" data-v="${v}" aria-pressed="${on}">${l}</button>`;
+const sw=(k,f,l,on)=>l.map(v=>`<button class="sw" data-w="${k}" data-f="${f}" data-v="${v}" aria-pressed="${on===v}" aria-label="${names[v]}" title="${names[v]}" style="--c:#${R[v].split(' ')[4]};background:var(--c)"></button>`).join('');
+$('pair').innerHTML=Object.entries(who).map(([k,s])=>`<div><div class="stage floor"><canvas id="c-${k}" width="160" height="240" role="img" aria-label="${s.name}"></canvas></div><div class="kit"><h3>${s.name}</h3>
+<fieldset><legend>Hat</legend><div class="row">${hats.map(([v,l])=>opt(k,'hat',v,l,s.hat===v)).join('')}</div></fieldset>
+<fieldset><legend>Wear</legend><div class="row">${['shirt','pants','boots'].map(c=>opt(k,'on',c,{shirt:'Tunic',pants:'Trousers',boots:'Boots'}[c],true)).join('')}</div></fieldset>
+<fieldset><legend>Skin</legend><div class="row">${sw(k,'skin',s.skins,s.skin)}</div></fieldset>
+<fieldset><legend>Tunic colour</legend><div class="row">${sw(k,'cloth',['blue','red','green','violet'],s.cloth)}</div></fieldset>
+${k==='human'?`<fieldset><legend>Hair</legend><div class="row">${sw(k,'hair',['hair','blonde','silver'],s.hair)}</div></fieldset>`:''}</div></div>`).join('');
+const sync=()=>{for(const k in who)draw($('c-'+k),k,who[k]);for(const b of document.querySelectorAll('[data-w]')){const s=who[b.dataset.w],{f,v}=b.dataset;b.setAttribute('aria-pressed',f==='on'?!!s.on[v]:s[f]===v)}};
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+const play=(n,ms,step,end)=>{let id=0;return()=>{cancelAnimationFrame(id);if(calm.matches){step(9);id=requestAnimationFrame(function w(t){play.t??=t;if(t-play.t<900)id=requestAnimationFrame(w);else{play.t=undefined;end()}});return}let t0;id=requestAnimationFrame(function go(t){t0??=t;const f=(t-t0)/ms|0;if(f<n){step(f);id=requestAnimationFrame(go)}else end()})}};
+const coin=f=>{const x=$('coin').getContext('2d');x.clearRect(0,0,96,96);x.drawImage(I.coin,f*96,0,96,96,0,0,96,96)};
+const fix={skin:'alien',cloth:'blue',hat:'',on:{shirt:1,pants:1,boots:1}};
+Promise.all(Object.keys(A).map(load)).then(()=>{sync();coin(9);draw($('lv'),'alien',fix,7);
+$('pair').onclick=e=>{const b=e.target.closest('[data-w]');if(!b)return;const s=who[b.dataset.w],{f,v}=b.dataset;f==='on'?s.on[v]=!s.on[v]:s[f]=v;sync()};
+$('levelup').onclick=play(16,80,f=>{for(const k in who)draw($('c-'+k),k,who[k],f)},sync);
+$('coinplay').onclick=play(16,60,coin,()=>coin(9));$('lvplay').onclick=play(16,80,f=>draw($('lv'),'alien',fix,f),()=>draw($('lv'),'alien',fix,7));
+$('shuffle').onclick=()=>{const r=l=>l[Math.random()*l.length|0];for(const k in who){const s=who[k];s.hat=r(hats)[0];s.skin=r(s.skins);s.cloth=r(['blue','red','green','violet']);if(s.hair)s.hair=r(['hair','blonde','silver'])}sync()};
+$('sheet').src=A.coin;$('ch').src=A['current-human'];$('ca').src=A['current-alien'];
+draw($('ph'),'human',{skin:'skin',hair:'hair',cloth:'blue',hat:'wizard',on:fix.on});draw($('pa'),'alien',{...fix,hat:'wizard'});
+$('icons').innerHTML=[['stewardship','Home chores'],['wisdom','Personal growth'],['vigor','Health and exercise']].map(([k,t])=>`<div><img class="px" src="${A[k]}" alt="${t} shield"><h3>${k[0].toUpperCase()+k.slice(1)}</h3><small>${t}</small></div>`).join('');document.body.dataset.ready=1});
+}
+</script></body></html>
