@@ -1,4 +1,4 @@
-"""Rebuild preview.html (one self-contained file) from the PNGs in this folder."""
+"""Rebuild template-preview.html (one self-contained file) from the PNGs in this folder."""
 import base64, io, json, pathlib
 from PIL import Image
 D = pathlib.Path(__file__).parent
@@ -14,6 +14,6 @@ for w in ("human", "alien"):
     for p in parts:
         old.alpha_composite(Image.open(p).convert("RGBA"))
     buf = io.BytesIO(); old.save(buf, "PNG"); assets["old-" + w] = uri(buf.getvalue())
-html = (D / "preview.src.html").read_text().replace("/*ASSETS*/{}", json.dumps(assets, indent=0)).replace("/*TEMPLATE*/{}", (D / "template.json").read_text())
-(D / "preview.html").write_text(html)
+html = (D / "template-preview.src.html").read_text().replace("/*ASSETS*/{}", json.dumps(assets, indent=0)).replace("/*TEMPLATE*/{}", (D / "template.json").read_text())
+(D / "template-preview.html").write_text(html)
 print(len(html) // 1024, "KB,", len(assets), "images")

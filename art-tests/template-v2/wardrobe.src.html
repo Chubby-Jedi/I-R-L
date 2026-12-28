@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>I-R-L pixel wardrobe</title>
+<meta name="claude:search" content="Interactive wardrobe for I-R-L, a fantasy character progression game. Dress a pixel art human and green alien in the same 75 converted hats, shirts, coats, armor, trousers, boots, capes, wings, held items, pets and auras, try ready-made outfits, and play the level-up effect. Navy and gold paper doll look.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+Sans:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b2150;--deep:#141940;--ink:#fdf6e3;--soft:#c5cbee;--gold:#ffcb4e;--line:#4a5398}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Alegreya,Georgia,serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.6vw,44px)}h2{font-size:clamp(24px,3.4vw,32px)}p{margin:8px 0 0;max-width:66ch;color:var(--soft)}
+section{padding:clamp(20px,3vw,40px) max(4vw,16px)}section>*{max-width:1180px;margin-inline:auto}
+.deep{background:var(--deep)}
+canvas{image-rendering:pixelated;display:block;width:100%;height:auto}
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);margin-top:18px;align-items:start}
+.stage{position:sticky;top:0;background:var(--bg);padding-block:8px;z-index:1}
+.pair{display:grid;grid-template-columns:1fr 1fr}
+.row{display:flex;flex-wrap:wrap;gap:6px}.stage .row{justify-content:center;margin-top:10px}
+button{font:700 15px/1.15 "Alegreya Sans",system-ui,sans-serif;color:var(--ink);background:#2a3170;border:2px solid var(--line);border-radius:9px;min-height:44px;padding:6px 11px;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);border-color:#fff3c4;color:#2a1638}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:14px}
+.items button{display:grid;grid-template-rows:84px auto;gap:6px;align-items:center;padding:8px 6px;text-align:center}
+.items canvas{width:84px;height:84px;margin:auto}
+.sets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.sets button{background:none;border-color:transparent;padding:4px}.sets button:hover{border-color:var(--line)}
+@media(max-width:760px){.work{grid-template-columns:minmax(0,1fr)}.pair{max-width:360px;margin:auto}.stage{border-bottom:2px solid var(--line)}.stage .row{margin-top:4px}.items{grid-template-columns:repeat(3,minmax(0,1fr))}.sets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body>
+<section><h1>The pixel wardrobe</h1><p>All 75 wearable items, redrawn for the taller bodies. Both heroes always wear the same pieces, so you can see each one fit.</p>
+<div class="work"><div class="stage"><div class="pair"><canvas id="human" width="256" height="304" role="img" aria-label="Human wearing the chosen outfit"></canvas><canvas id="alien" width="256" height="304" role="img" aria-label="Green alien wearing the chosen outfit"></canvas></div>
+<div class="row"><button id="lv">Play level-up</button><button id="rnd">Randomize</button><button id="rst">Starter outfit</button></div></div>
+<div><div class="row" id="tabs"></div><div class="items" id="items"></div></div></div></section>
+<section class="deep"><h2>Outfits to try</h2><p>Tap one to put it on both heroes.</p><div class="sets" id="sets"></div></section>
+<script>
+const A=/*ASSETS*/{},IT=/*ITEMS*/{};
+{
+const $=i=>document.getElementById(i),I={},ids=Object.keys(IT);
+const SL={hat:'Hats',shirt:'Shirts',jacket:'Jackets',costume:'Costume',pants:'Pants',shoes:'Shoes',back:'Back',held:'Held',neck:'Neck',face:'Glasses',pet:'Pets',aura:'Auras'},must=new Set(['shirt','pants','shoes']);
+const start={shirt:'shirt-linen',pants:'pants-brown',shoes:'shoes-worn'};
+const sets=[['Oracle','human',{jacket:'jacket-oracle',hat:'hat-dawn',held:'acc-beacon',back:'back-hope'}],['Dragon knight','alien',{jacket:'jacket-titan',pants:'pants-moon',shoes:'shoes-gold',hat:'hat-dragon',held:'acc-sword',back:'back-cape'}],['Ranger','human',{jacket:'jacket-ranger',pants:'pants-moss',shoes:'shoes-strider',hat:'hat-feather',held:'acc-staff',back:'back-pack'}],['Stargazer','alien',{shirt:'shirt-rune',shoes:'shoes-wing',hat:'hat-wizard',held:'acc-broom',back:'back-raven',pet:'pet-cat'}],['Tavern baron','human',{costume:'costume-tux',hat:'hat-vault',face:'face-monocle',held:'acc-tankard'}],['Archsage','alien',{jacket:'jacket-sage',hat:'hat-scholar',face:'acc-specs',held:'acc-brush',aura:'aura-dreams'}],['Night walker','human',{jacket:'jacket-star',pants:'pants-skirt',shoes:'shoes-sandal',neck:'acc-scarf',held:'acc-lantern',aura:'aura-fireflies'}],['Winter court','alien',{jacket:'jacket-royal',shoes:'shoes-felt',back:'back-mantle',neck:'neck-moon',held:'acc-shield'}]];
+let on={...start},tab='hat',lv=-1;
+const draw=(cv,w,o,f=-1)=>{const x=cv.getContext('2d');x.clearRect(0,0,256,304);const p=n=>{const i=I[n];if(i)x.drawImage(i,(256-i.width)/2,0)};
+p(o.aura);p(o.back);if(f>=0)p('lv-behind-'+f);p(w+'-body');if(o.costume){p(o.shoes);p(o.costume)}else{p(o.pants);p(o.shoes);p(o.shirt);p(o.jacket)}
+p(o.back+'.front');p(o.neck);p(w+'-head');p(w+'-face');p(w+'-hair');p(o.face);p(o.hat);p(o.pet);p(o.held);if(o.held&&IT[o.held][2])p(w+'-grip');if(f>=0)p('lv-front-'+f)};
+const both=()=>{for(const w of['human','alien'])draw($(w),w,on,lv)};
+const thumb=(cv,i)=>{const t=document.createElement('canvas'),m=I[i];t.width=m.width;t.height=304;const x=t.getContext('2d',{willReadFrequently:true});x.drawImage(m,0,0);const d=x.getImageData(0,0,m.width,304).data;let a=999,b=999,c=0,e=0;for(let q=3,n=0;q<d.length;q+=4,n++)if(d[q]){const X=n%m.width,Y=n/m.width|0;a=Math.min(a,X);c=Math.max(c,X);b=Math.min(b,Y);e=Math.max(e,Y)}const w=c-a+1,h=e-b+1,s=Math.min(168/w,168/h),g=cv.getContext('2d');g.imageSmoothingEnabled=s<1;g.drawImage(m,a,b,w,h,(168-w*s)/2,(168-h*s)/2,w*s,h*s)};
+const press=()=>{for(const b of $('items').children)b.setAttribute('aria-pressed',on[tab]===b.dataset.i);both()};
+const list=()=>{for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.t===tab);$('items').innerHTML=ids.filter(i=>IT[i][0]===tab).map(i=>`<button data-i="${i}"><canvas width="168" height="168" aria-hidden="true"></canvas><span>${IT[i][1]}</span></button>`).join('');for(const b of $('items').children)thumb(b.firstChild,b.dataset.i);press()};
+$('tabs').innerHTML=Object.entries(SL).map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
+$('sets').innerHTML=sets.map(([n],i)=>`<button data-s="${i}"><canvas width="256" height="304" aria-hidden="true"></canvas>${n}</button>`).join('');
+Promise.all(Object.keys(A).map(k=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{I[k]=i;ok()};i.onerror=no;i.src=A[k]}))).then(()=>{
+list();[...$('sets').children].forEach((b,i)=>draw(b.firstChild,sets[i][1],{...start,...sets[i][2]}));
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;list()}};
+$('items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=b.dataset.i;if(on[tab]===i){if(!must.has(tab))delete on[tab]}else{on[tab]=i;if(tab==='costume')delete on.jacket;if(['shirt','jacket','pants'].includes(tab))delete on.costume}press()};
+$('sets').onclick=e=>{const b=e.target.closest('button');if(b){on={...start,...sets[b.dataset.s][2]};press();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}};
+$('rst').onclick=()=>{on={...start};press()};
+$('rnd').onclick=()=>{on={};for(const s of Object.keys(SL)){const l=ids.filter(i=>IT[i][0]===s);if(must.has(s)||(s!=='costume'&&Math.random()<.5))on[s]=l[Math.random()*l.length|0]}press()};
+let tm;$('lv').onclick=()=>{clearInterval(tm);lv=0;both();tm=setInterval(()=>{if(++lv>15){lv=-1;clearInterval(tm)}both()},80)};
+window.__state=()=>({on:{...on},lv});document.body.dataset.ready=1});
+}
+</script></body></html>

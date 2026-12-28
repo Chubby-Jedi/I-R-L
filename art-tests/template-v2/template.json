@@ -1,6 +1,6 @@
 {
   "name": "I-R-L avatar template v2",
-  "status": "test, awaiting approval",
+  "status": "approved",
   "canvas": [
     160,
     304
@@ -13,39 +13,85 @@
   "layers": [
     {
       "z": 0,
+      "slot": "aura"
+    },
+    {
+      "z": 1,
+      "slot": "back"
+    },
+    {
+      "z": 2,
       "slot": "body",
       "perCharacter": true
     },
     {
-      "z": 1,
-      "slot": "legwear"
-    },
-    {
-      "z": 2,
-      "slot": "footwear"
-    },
-    {
       "z": 3,
-      "slot": "top"
+      "slot": "pants",
+      "hiddenBy": "costume"
     },
     {
       "z": 4,
+      "slot": "shoes"
+    },
+    {
+      "z": 5,
+      "slot": "shirt",
+      "hiddenBy": "costume"
+    },
+    {
+      "z": 6,
+      "slot": "jacket",
+      "hiddenBy": "costume"
+    },
+    {
+      "z": 7,
+      "slot": "costume"
+    },
+    {
+      "z": 8,
+      "slot": "back front",
+      "note": "straps and clasps"
+    },
+    {
+      "z": 9,
+      "slot": "neck"
+    },
+    {
+      "z": 10,
       "slot": "head",
       "perCharacter": true
     },
     {
-      "z": 5,
-      "slot": "face",
+      "z": 11,
+      "slot": "features",
       "perCharacter": true
     },
     {
-      "z": 6,
+      "z": 12,
       "slot": "hair",
       "perCharacter": true
     },
     {
-      "z": 7,
+      "z": 13,
+      "slot": "face"
+    },
+    {
+      "z": 14,
       "slot": "hat"
+    },
+    {
+      "z": 15,
+      "slot": "pet"
+    },
+    {
+      "z": 16,
+      "slot": "held"
+    },
+    {
+      "z": 17,
+      "slot": "grip",
+      "perCharacter": true,
+      "note": "the hand, drawn over poles and the sword"
     }
   ],
   "anchors": {
@@ -144,5 +190,21 @@
     "ankleBootsTop": 260,
     "tallBootsTop": 242
   },
-  "fromV1": "heads, faces and hair keep their v1 position, so v1 hats fit at offset [0,0]; other v1 clothes do not fit"
+  "fromV1": "heads, faces and hair keep their v1 position, so v1 hats fit at offset [0,0]; other v1 clothes do not fit",
+  "wideCanvas": {
+    "size": [
+      256,
+      304
+    ],
+    "offsetX": -48,
+    "slots": [
+      "back",
+      "held",
+      "face",
+      "neck",
+      "pet",
+      "aura"
+    ],
+    "note": "same pixels and height, 48 px of extra room on each side; draw at x = -48 relative to the body"
+  }
 }
