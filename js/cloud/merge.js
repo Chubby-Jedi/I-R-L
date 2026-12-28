@@ -2,6 +2,7 @@
 // The cloud copy is the starting point. New deeds from this device are played onto it by the normal rules, so a daily
 // done on two devices pays once. Choices, such as the outfit, come from this device only if they were changed here.
 import { complete, findActivity } from '../core/game.js';
+import { deedKey } from '../core/match.js';
 import { validate } from '../core/save.js';
 
 // Text with keys in one fixed order. The database returns object keys in its own order, which means nothing.
@@ -29,13 +30,15 @@ export function merge(base, mine, theirs) {
   for (const e of fresh) {
     const a = findActivity(s, e.aid) ?? findActivity(mine, e.aid) ?? { id: e.aid, cat: e.cat, name: e.name, effort: e.effort, schedule: e.effort === 'grand' ? 'once' : 'repeat', cooldown: 60, max: 3 };
     const later = s.history.filter(x => x.t > e.t); s.history = s.history.filter(x => x.t <= e.t); // judged by what had happened by then
-    const clash = later.some(x => x.aid === e.aid && x.coins + x.xp > 0 && (a.schedule === 'once' || (a.schedule === 'weekly' ? x.week === e.week : x.day === e.day)));
+    const key = deedKey(e.aid, e.name), rule = findActivity(s, key) ?? a, twins = later.filter(x => deedKey(x.aid, x.name) === key && x.coins + x.xp > 0), repeat = rule.schedule === 'repeat';
+    const clash = !repeat && twins.some(x => rule.schedule === 'once' || (rule.schedule === 'weekly' ? x.week === e.week : x.day === e.day));
+    const spent = repeat && (twins.some(x => x.t - e.t < rule.cooldown * 60000) || [...s.history.filter(x => deedKey(x.aid, x.name) === key && x.coins + x.xp > 0), ...twins].filter(x => x.day === e.day).length >= rule.max);
     const r = clash ? { ok: false } : complete(s, { ...a, effort: e.effort }, e.t, { shared: e.shared, again: a.schedule === 'repeat' });
-    if (r.ok) Object.assign(r.entry, { id: e.id, name: e.name, day: e.day, week: e.week, ...(e.coins + e.xp ? {} : strip(s, r.entry)) });
+    if (r.ok) Object.assign(r.entry, { id: e.id, name: e.name, day: e.day, week: e.week, ...(e.coins + e.xp && !spent ? {} : strip(s, r.entry)) });
     s.history.push(...later);
   }
   for (const e of s.history) { const m = mine.history.find(x => x.id === e.id), b = base.history.find(x => x.id === e.id); if (m && b && m.shared !== b.shared) e.shared = m.shared; }
   return validate(s);
 }
-// This device recorded the deed without a reward, so it stays unpaid.
+// Recorded without a reward: this device never paid it, or another device already did.
 function strip(s, e) { s.coins -= e.coins; s.xp -= e.xp; s.catXp[e.cat] -= e.xp; return { coins: 0, xp: 0 }; }

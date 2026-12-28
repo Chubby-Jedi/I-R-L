@@ -28,7 +28,7 @@ export const newSave = (now = Date.now()) => ({
   look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [],
   settings: { calm: false, private: false },
   interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {} }, journeys: {},
-  privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, picks: [] },
+  privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, milestones: false, picks: [] },
 });
 
 export function cleanActivity(a) {
@@ -98,7 +98,9 @@ export function validate(raw) {
   for (const { id } of ACHIEVEMENTS) if (okTime(raw.achievements?.[id])) s.achievements[id] = raw.achievements[id];
   if (isObj(raw.goals)) for (const [w, ids] of Object.entries(raw.goals)) if (/^\d{4,6}-\d\d-\d\d$/.test(w) && Array.isArray(ids)) s.goals[w] = uniq(ids.filter(okId));
   if (Array.isArray(raw.titles)) s.titles = uniq(['newcomer', ...raw.titles.filter(t => has(TITLE, t))]);
-  grantTitles(s); // titles added in a later release reach players who already qualify
+  // Titles added in a later release reach players who already qualify. They slot in behind the newest one,
+  // so nobody's displayed title changes without them choosing it.
+  const top = s.titles.at(-1); if (grantTitles(s).length && s.titles.length > 2 && top !== 'newcomer') s.titles = [...s.titles.filter(t => t !== top), top];
   s.title = s.titles.includes(raw.title) ? raw.title : null;
   s.look = cleanLook(raw.look);
   for (const { id, items } of JOURNEYS) { // one claim per day, days in order, never more than the collection holds
@@ -119,6 +121,7 @@ export function validate(raw) {
   for (const c in CATEGORIES) if (typeof raw.privacy?.share?.[c] === 'boolean') s.privacy.share[c] = raw.privacy.share[c];
   if (typeof raw.privacy?.stats === 'boolean') s.privacy.stats = raw.privacy.stats;
   if (typeof raw.privacy?.achievements === 'boolean') s.privacy.achievements = raw.privacy.achievements;
+  s.privacy.milestones = raw.privacy?.milestones === true;
   if (Array.isArray(raw.privacy?.picks)) s.privacy.picks = uniq(raw.privacy.picks).filter(id => s.achievements[id]).slice(0, LIMITS.showcase);
   return s;
 }

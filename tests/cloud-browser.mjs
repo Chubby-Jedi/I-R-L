@@ -56,7 +56,7 @@ await step('the reward claimed on one device cannot be claimed on the other', as
 });
 await step('a purchase and the new outfit reach the other device', async () => {
   const id = await cloud.user('ada'); await cloud.db.query(`update public.saves set extra_coins = extra_coins + 400, state = state || jsonb_build_object('coins', (state ->> 'coins')::int + 400), revision = revision + 1 where user_id = $1`, [id]);
-  await a.reload(); await calm(a); await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); await a.locator('.item [data-act=view][data-id=hat-tophat], [data-act=shopslot][data-id=headwear], [data-act=shopslot][data-id=hat]').first().click();
+  await a.reload(); await calm(a); await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); await a.fill('#shop-q', 'top hat');
   if (!await a.locator('dialog[open]').count()) await a.locator('.item [data-act=view][data-id=hat-tophat]').first().click(); const before = (await remote('ada')).coins; await a.evaluate(() => { const x = document.querySelector('dialog [data-act=buy]'); if (!x) throw new Error(document.querySelector('dialog').innerText); x.click(); x.click(); }); await a.getByText('is yours').waitFor(); await settled(a, 'ada', s => s.equipped.hat === 'hat-tophat');
   const now = await remote('ada'); assert.ok(now.purchased.includes('hat-tophat')); assert.ok(now.coins >= before - 150 && now.coins < before); await b.reload(); await calm(b); const s = await local(b); assert.equal(s.equipped.hat, 'hat-tophat'); assert.equal(s.coins, now.coins);
 });

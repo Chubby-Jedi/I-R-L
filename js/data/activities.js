@@ -3,15 +3,15 @@
 // shared: whether friends may see this category unless the player changes it.
 const cat = (name, stat, color, icon, dailyCoins, shared, praise) => ({ name, stat, color, icon, dailyCoins, shared, praise });
 export const CATEGORIES = {
-  home:      cat('Home',            'Stewardship', '#ff9d4d', 'hearth',  60, true,  'Your hall stands in good order.'),
-  health:    cat('Health',          'Vigor',       '#ff6e78', 'sword',   60, true,  'Your strength grows.'),
-  growth:    cat('Personal growth', 'Wisdom',      '#62b6ff', 'book',    60, true,  'Knowledge won is never lost.'),
-  work:      cat('Productivity',    'Discipline',  '#b99aff', 'shield',  60, true,  'Your word is as good as iron.'),
+  home:      cat('Home',            'Stewardship', '#ff8f3d', 'hearth',  60, true,  'Your hall stands in good order.'),
+  health:    cat('Health',          'Vigor',       '#f55c68', 'sword',   60, true,  'Your strength grows.'),
+  growth:    cat('Personal growth', 'Wisdom',      '#4fa3ff', 'book',    60, true,  'Knowledge won is never lost.'),
+  work:      cat('Productivity',    'Discipline',  '#a587ff', 'hourglass',  60, true,  'Your word is as good as iron.'),
   self:      cat('Self-care',       'Vitality',    '#ffd95e', 'sun',     40, false, 'A rested hero is a ready hero.'),
-  social:    cat('Social',          'Fellowship',  '#ff93d0', 'horn',    50, true,  'No one walks the road alone.'),
-  creative:  cat('Creativity',      'Ingenuity',   '#4fd9c2', 'hammer',  60, true,  'The world has something new in it.'),
-  finance:   cat('Finances',        'Prosperity',  '#7fdc74', 'chest',   40, false, 'A well-kept vault weathers any winter.'),
-  explore:   cat('Exploration',     'Adventuring', '#e6b088', 'compass', 50, true,  'The map grows wider.'),
+  social:    cat('Social',          'Fellowship',  '#ff7cc8', 'horn',    50, true,  'No one walks the road alone.'),
+  creative:  cat('Creativity',      'Ingenuity',   '#2fd3c0', 'palette',  60, true,  'The world has something new in it.'),
+  finance:   cat('Finances',        'Prosperity',  '#6fd45f', 'chest',   40, false, 'A well-kept vault weathers any winter.'),
+  explore:   cat('Exploration',     'Adventuring', '#c99464', 'compass', 50, true,  'The map grows wider.'),
   community: cat('Community',       'Compassion',  '#f3e8c6', 'heart',   60, true,  'Kindness travels farther than you will see.'),
 };
 

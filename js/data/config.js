@@ -39,10 +39,13 @@ export const QUEST_DEFAULTS = { daily: 3, weekly: 3 };
 
 // XP needed to leave a level: base + step for every level already gained.
 export const LEVEL_CURVE = { base: 30, step: 15 };
-export const STAT_CURVE = { base: 20, step: 10 };
-// Stat levels that unlock each stat's titles and cosmetics, in order.
-export const STAT_TITLE_LEVELS = [2, 5, 9, 14];
-export const STAT_ITEM_LEVELS = [3, 7, 14]; // the last is mastery
+// Stats end at level 100. Each level asks a little more until level 29, then the climb stays steady at 300 XP a level,
+// so the road to mastery is long but never becomes a wall. Level 100 takes 25,640 XP in one stat: well over a year of
+// filling that stat's daily limit, and nearer three years at a relaxed 25 XP a day.
+export const STAT_CURVE = { base: 20, step: 10, most: 300, max: 100 };
+// Stat levels that unlock each stat's titles, in order, and how rare each title is.
+export const MILESTONES = [[5, 'common'], [10, 'uncommon'], [20, 'uncommon'], [30, 'rare'], [40, 'rare'], [50, 'epic'], [60, 'epic'], [75, 'legendary'], [90, 'legendary'], [100, 'mythic']];
+export const STAT_ITEM_LEVELS = [3, 7, 14, 50, 100]; // cosmetics: rare, epic, mythic, legendary relic, mythic ascension
 
 export const WEEKLY_GOALS = [
   { id: 'deeds', name: 'Complete 15 activities', target: 15, coins: 30 },

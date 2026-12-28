@@ -20,7 +20,8 @@ Then open http://localhost:8080.
 - **Schedules:** daily (resets at local midnight), weekly (resets Monday), repeatable (cooldown plus a daily reward limit), one time.
 - **Honest play:** each category has its own daily coin limit (40 to 60). Anything beyond a limit is still recorded in your history, without a reward.
 - **Undo:** the latest activity can be undone for 10 minutes, unless its coins are spent.
-- **Stats and titles:** each category trains a stat. Stat levels unlock titles and items that are never sold.
+- **Stats and titles:** each category trains a stat from level 1 to 100. Levels 5, 10, 20, 30, 40, 50, 60, 75, 90 and 100 each give a title. Levels 3, 7, 14, 50 and 100 give items that are never sold.
+- **Same deed, other words:** typing "post office" counts as the catalog activity, with its cooldown and limits. Near misses are suggested first. The database applies the same rule to accounts.
 - **Quests** are suggested each day and week from a catalog of 500 activities, leaning toward the interests a player picks. Any catalog activity can be logged at any time.
 - **Adventurer's Journey** gives one reward on each day a player shows up. Missed days change nothing.
 - **Days off** cost nothing. There are no streaks to break.
@@ -43,6 +44,8 @@ Then open http://localhost:8080.
 | `js/cloud/` | Google sign-in, syncing, joining two devices' progress |
 | `supabase/` | Database rules and the setup guide |
 | `tools/paint-backgrounds.mjs` | Paints the pixel backgrounds from code |
+| `js/data/aliases.js`, `js/core/match.js` | Other words for the same activity, and how typed text is matched |
+| `js/data/ambience.js`, `praise.js` | What moves in each background, and completion messages |
 | `js/core/save.js` | Save format, validation, storage |
 | `js/core/avatar.js` | Stacks the pixel layers into a hero |
 | `js/core/art.js` | Turns heroes and backgrounds into page elements |
@@ -72,20 +75,26 @@ npm test
 The browser tests play the app in Chromium:
 
 ```bash
-npm i --no-save playwright && npx playwright install chromium
+npm install && npx playwright install chromium
 ```
 
 ```bash
 npm run test:browser
 ```
 
-They split into `play`, `journey`, `shop`, `wardrobe` and `layout`, for example `node tests/browser.mjs wardrobe`.
+They split into `play`, `rpg`, `journey`, `shop`, `wardrobe` and `layout`, for example `node tests/browser.mjs wardrobe`.
 
-The cloud tests need a disposable Postgres, its address in `PGURL`, and `npm i --no-save pg`. Sign-in is a stand-in there; the database rules are the real files.
+`npm test` also checks the database rules when it finds a disposable Postgres on port 5544, and marks them as skipped when it does not. Never point it at the real project. One way to start such a database:
 
 ```bash
-node --test tests/cloud.test.js
+docker run --rm -d -p 5544:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
 ```
+
+```bash
+npm run test:cloud
+```
+
+Set `PGURL` to use a database elsewhere. Sign-in is a stand-in there; the database rules are the real files. The same stand-in runs the two-browser tests:
 
 ```bash
 node tests/cloud-browser.mjs

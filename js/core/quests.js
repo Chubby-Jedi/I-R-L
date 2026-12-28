@@ -6,23 +6,28 @@ import { everyActivity, status, indexToday } from './game.js';
 import { dayKey, weekKey } from './time.js';
 
 const chance = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return ((h >>> 0) + 1) / 4294967297; };
-const FAVORED = 6; // an activity from a chosen interest is this many times likelier to come up
+const LIKED = .75; // this much of every list comes from the player's interests, and the rest from anywhere else
 export const periodKey = (kind, now) => kind === 'daily' ? 'd' + dayKey(now) : 'w' + weekKey(now);
 const fits = { daily: a => a.schedule === 'daily' || a.schedule === 'repeat', weekly: a => a.schedule === 'weekly' };
 
 export function suggested(s, kind, now, idx = indexToday(s, now)) {
   const n = s.quests[kind]; if (!n) return [];
   const key = periodKey(kind, now), skip = new Set([...s.quests.hidden, ...(s.quests.skip[key] ?? [])]);
+  const roll = id => chance(`${s.createdAt}|${key}|${id}`), likes = a => s.interests.includes(a.cat);
   const pool = everyActivity(s).filter(a => fits[kind](a) && !a.pinned && !a.private && !a.some && !skip.has(a.id) && a.effort !== 'grand')
-    .map(a => ({ a, luck: chance(`${s.createdAt}|${key}|${a.id}`) ** (1 / (s.interests.includes(a.cat) ? FAVORED : 1)) })).sort((x, y) => y.luck - x.luck);
+    .map(a => ({ a, luck: roll(a.id) })).sort((x, y) => y.luck - x.luck).map(x => x.a);
   // Spread them out: with several interests, or none, no category takes the whole list.
   const most = s.interests.length === 1 ? Math.max(1, n - 1) : Math.max(1, Math.ceil(n / Math.max(2, Math.min(s.interests.length || 3, 3)))), used = {}, out = [];
   const effort = kind === 'daily' ? { heroic: 1 } : {}, tally = {};
-  for (const { a } of pool) {
-    if (out.length >= n) break;
-    if ((used[a.cat] ?? 0) >= most || (tally[a.effort] ?? 0) >= (effort[a.effort] ?? n)) continue;
+  const take = (list, upTo) => { for (const a of list) {
+    if (out.length >= upTo) break;
+    if (out.includes(a) || (used[a.cat] ?? 0) >= most || (tally[a.effort] ?? 0) >= (effort[a.effort] ?? n)) continue;
     used[a.cat] = (used[a.cat] ?? 0) + 1; tally[a.effort] = (tally[a.effort] ?? 0) + 1; out.push(a);
-  }
+  } };
+  // Interests get their places first, so a run of bad luck cannot crowd them out. A part place, such as the
+  // quarter in 2.25, is a full place on that share of days. Then something different, then whatever still fits.
+  if (s.interests.length) { take(pool.filter(likes), Math.floor(n * LIKED + roll('places'))); take(pool.filter(a => !likes(a)), n); }
+  take(pool, n);
   return out.map(a => ({ a, st: status(s, a, now, idx) }));
 }
 // Swap one out for the rest of the day or week.

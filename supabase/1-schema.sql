@@ -64,10 +64,16 @@ create table if not exists public.achievements (id text primary key, coins integ
 create table if not exists public.weekly_goals (id text primary key, coins integer not null);
 create table if not exists public.activity_names (id text primary key, name text not null); -- only names that may be shared
 create table if not exists public.journeys (id text primary key, position integer not null unique, days integer not null);
+alter table public.items add column if not exists rarity text not null default 'common';
+create table if not exists public.journey_items (id text primary key, journey text not null, day integer not null);
+-- How often each activity pays, and the other ways people word it. Together they let the server spot one deed logged twice.
+create table if not exists public.activity_rules (id text primary key, schedule text not null, cooldown integer not null, most integer not null);
+create table if not exists public.activity_phrases (phrase text primary key, id text not null, words text[] not null, alias boolean not null);
+create table if not exists public.plain_words (word text primary key, kind text not null, root text not null default '');
 
 -- ---- Row-level security
 do $$ declare t text; begin
-  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys'] loop
+  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','activity_phrases','plain_words'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
@@ -122,6 +128,73 @@ begin
   had := irl.whole(p_state -> 'coins') + irl.whole(p_state -> 'spent');
   return p_state || jsonb_build_object('purchased', bought, 'spent', spent, 'journeys', claims,
     'coins', greatest(0, least(had, e.coins + p_extra_coins) - spent), 'xp', least(irl.whole(p_state -> 'xp'), e.xp + p_extra_xp));
+end $$;
+
+-- ---- One deed, one payment. The same rules as js/core/match.js and status() in js/core/game.js.
+create or replace function irl.stem(p_word text) returns text language plpgsql stable set search_path = '' as $$
+declare w text := coalesce((select root from public.plain_words where word = p_word and kind = 'root'), p_word);
+begin
+  if length(w) > 4 then w := regexp_replace(w, '(ing|ed|es|s)$', ''); elsif length(w) > 3 then w := regexp_replace(w, 's$', ''); end if;
+  if length(w) > 3 then w := regexp_replace(w, '([bdgmnprt])\1$', '\1'); end if;
+  if length(w) > 3 then w := regexp_replace(w, 'e$', ''); end if;
+  return w;
+end $$;
+create or replace function irl.meaning(p_name text) returns text[] language sql stable set search_path = '' as $$
+  select coalesce(array_agg(distinct irl.stem(w)), '{}') from regexp_split_to_table(regexp_replace(regexp_replace(normalize(lower(left(p_name, 60)), NFKD), '[-/]', ' ', 'g'), '[^[:alnum:] ]', '', 'g'), ' +') w
+  where w <> '' and not exists (select 1 from public.plain_words p where p.word = w and p.kind = 'filler') $$;
+-- The catalog activity a typed name certainly is, or null.
+create or replace function irl.same_as(p_name text) returns text language plpgsql stable set search_path = '' as $$
+declare said text[] := irl.meaning(p_name); heavy text[]; hit text; ids text[];
+begin
+  if cardinality(said) = 0 then return null; end if;
+  select coalesce(array_agg(w), '{}') into heavy from unnest(said) w where not exists (select 1 from public.plain_words p where p.word = w and p.kind = 'light');
+  select id into hit from public.activity_phrases where words @> said and words <@ said order by alias limit 1;
+  if hit is null and cardinality(heavy) > 0 then select id into hit from public.activity_phrases where words @> heavy and words <@ heavy order by alias limit 1; end if;
+  if hit is null and cardinality(said) > 2 then
+    select array_agg(distinct p.id) into ids from public.activity_phrases p where p.alias and cardinality(p.words) > 1 and p.words <@ said and (select count(*) from unnest(heavy) w where w <> all (p.words)) <= 1;
+    if cardinality(ids) = 1 then hit := ids[1]; end if;
+  end if;
+  return hit;
+end $$;
+create or replace function irl.deed_key(p_aid text, p_name text) returns text language sql stable set search_path = '' as $$
+  select case when exists (select 1 from public.activity_rules where id = p_aid) then p_aid else coalesce(irl.same_as(p_name), p_aid) end $$;
+
+-- Looks only at deeds that are new in this save. One that should not have paid stays in the history, without its reward.
+-- Deeds stored before keep whatever they earned.
+create or replace function irl.judge(p_old jsonb, p_state jsonb) returns jsonb language plpgsql stable set search_path = '' as $$
+declare s jsonb := p_state; ledger jsonb; d record; r record; k text; twins jsonb; bad boolean; refused text[] := '{}'; c bigint; x bigint; cx bigint;
+begin
+  with old as (select distinct e ->> 'id' as id from jsonb_array_elements(irl.list(p_old -> 'history')) e),
+  paid as (select e ->> 'aid' as aid, coalesce(e ->> 'name', '') as name, jsonb_build_object('t', irl.whole(e -> 't', 9000000000000), 'day', e ->> 'day', 'week', e ->> 'week') as v
+    from jsonb_array_elements(irl.list(s -> 'history')) e where irl.whole(e -> 'coins') + irl.whole(e -> 'xp') > 0 and e ->> 'id' in (select id from old)),
+  keys as materialized (select aid, name, irl.deed_key(aid, name) as key from (select distinct aid, name from paid) q)
+  select coalesce(jsonb_object_agg(key, list), '{}') into ledger from (select key, jsonb_agg(v) as list from paid join keys using (aid, name) where key is not null group by key) l;
+  for d in select e, irl.whole(e -> 't', 9000000000000) as t from jsonb_array_elements(irl.list(s -> 'history')) e
+    where irl.whole(e -> 'coins') + irl.whole(e -> 'xp') > 0 and not exists (select 1 from jsonb_array_elements(irl.list(p_old -> 'history')) o where o ->> 'id' = e ->> 'id') order by 2 loop
+    k := coalesce(irl.deed_key(d.e ->> 'aid', coalesce(d.e ->> 'name', '')), ''); twins := coalesce(ledger -> k, '[]'); bad := false;
+    for r in
+      select coalesce(own.a ->> 'schedule', g.schedule, case when d.e ->> 'effort' = 'grand' then 'once' else 'repeat' end) as schedule,
+        coalesce(nullif(irl.whole(own.a -> 'cooldown', 1440), 0), g.cooldown, 60) as cooldown, coalesce(nullif(irl.whole(own.a -> 'max', 20), 0), g.most, 3) as most
+      from (select distinct unnest(array[d.e ->> 'aid', k]) as id) ids
+      left join lateral (select a from jsonb_array_elements(irl.list(s -> 'activities')) a where a ->> 'id' = ids.id limit 1) own on true
+      left join public.activity_rules g on g.id = ids.id
+    loop
+      bad := bad or case r.schedule when 'once' then jsonb_array_length(twins) > 0
+        when 'daily' then exists (select 1 from jsonb_array_elements(twins) w where w ->> 'day' = d.e ->> 'day')
+        when 'weekly' then exists (select 1 from jsonb_array_elements(twins) w where w ->> 'week' = d.e ->> 'week')
+        else (select count(*) from jsonb_array_elements(twins) w where w ->> 'day' = d.e ->> 'day') >= r.most
+          or exists (select 1 from jsonb_array_elements(twins) w where abs((w ->> 't')::bigint - d.t) < r.cooldown * 60000 - 1000) end;
+    end loop;
+    if bad then
+      refused := refused || (d.e ->> 'id'); c := irl.whole(d.e -> 'coins', 1000); x := irl.whole(d.e -> 'xp', 1000); cx := irl.whole(s #> array['catXp', d.e ->> 'cat']);
+      s := s || jsonb_build_object('coins', greatest(0, irl.whole(s -> 'coins') - c), 'xp', greatest(0, irl.whole(s -> 'xp') - x));
+      if d.e ->> 'cat' is not null and jsonb_typeof(s -> 'catXp') = 'object' then s := jsonb_set(s, array['catXp', d.e ->> 'cat'], to_jsonb(greatest(0, cx - x))); end if;
+    else ledger := ledger || jsonb_build_object(k, twins || jsonb_build_object('t', d.t, 'day', d.e ->> 'day', 'week', d.e ->> 'week')); end if;
+  end loop;
+  if cardinality(refused) > 0 then
+    s := jsonb_set(s, '{history}', (select jsonb_agg(case when e ->> 'id' = any (refused) then e || '{"coins": 0, "xp": 0}' else e end order by o) from jsonb_array_elements(s -> 'history') with ordinality q(e, o)));
+  end if;
+  return s;
 end $$;
 
 create or replace function irl.check_state(p_state jsonb) returns void language plpgsql immutable set search_path = '' as $$
@@ -191,7 +264,7 @@ begin
   if old.revision <> p_base then return irl.answer(me) || '{"conflict": true}'; end if;
   insert into public.save_backups values (me, current_date, old.state, old.revision) on conflict do nothing;
   delete from public.save_backups where user_id = me and day < current_date - 14;
-  update public.saves set state = irl.settle(me, p_state, old.extra_coins, old.extra_xp, old.old_spent), revision = revision + 1, updated_at = now() where user_id = me;
+  update public.saves set state = irl.settle(me, irl.judge(old.state, p_state), old.extra_coins, old.extra_xp, old.old_spent), revision = revision + 1, updated_at = now() where user_id = me;
   perform irl.keep_zone(me, p_timezone);
   return irl.answer(me);
 end $$;
@@ -241,6 +314,18 @@ begin
 end $$;
 
 -- What another player may see. An allowlist, like publicProfile() in js/social/privacy.js. Emails are never read.
+-- Titles, achievements and rare treasures, for players who chose to announce them. Anything that would give away
+-- a category they keep to themselves is left out.
+create or replace function irl.milestones(p_user uuid, p_state jsonb) returns table (id text, kind text, ref text, t bigint) language sql stable set search_path = '' as $$
+  select * from (
+    select (e ->> 'id') || '.' || x as id, 'title' as kind, x as ref, irl.whole(e -> 't', 9000000000000) as t from jsonb_array_elements(irl.list(p_state -> 'history')) e, jsonb_array_elements_text(irl.list(e -> 'titles')) x
+      where x !~ '^[a-z]+-(lv)?[0-9]+$' or x like 'hero-%' or p_state #> array['privacy', 'share', split_part(x, '-', 1)] = 'true'
+    union all select 'ach.' || a.id, 'achievement', a.id, irl.whole(p_state #> array['achievements', a.id], 9000000000000) from public.achievements a
+      where jsonb_typeof(p_state -> 'achievements') = 'object' and p_state -> 'achievements' ? a.id and p_state #> '{privacy,achievements}' = 'true' and (a.id !~ '^c-' or p_state #> array['privacy', 'share', substr(a.id, 3)] = 'true')
+    union all select 'item.' || i.id, 'item', i.id, floor(extract(epoch from b.bought_at) * 1000)::bigint from public.purchases b join public.items i on i.id = b.item_id where b.user_id = p_user and b.price > 0 and i.rarity in ('legendary', 'mythic')
+    union all select 'item.' || i.id, 'item', i.id, floor(extract(epoch from c.claimed_at) * 1000)::bigint from public.journey_claims c join public.journey_items j on j.journey = c.journey and j.day = c.n join public.items i on i.id = j.id where c.user_id = p_user and i.rarity in ('legendary', 'mythic')) m
+  where p_state #> '{privacy,milestones}' = 'true' and m.t > 0 order by m.t desc limit 12 $$;
+
 create or replace function irl.card(p_user uuid, p_friend boolean, p_viewer uuid) returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object('id', p.user_id, 'username', p.username, 'friend', p_friend,
     'name', left(coalesce(s.state ->> 'name', 'Hero'), 20), 'xp', irl.whole(s.state -> 'xp'),
@@ -248,10 +333,12 @@ create or replace function irl.card(p_user uuid, p_friend boolean, p_viewer uuid
     'achievements', case when p_friend and s.state #> '{privacy,achievements}' = 'true' then coalesce((select jsonb_agg(x.v) from (select v from jsonb_array_elements_text(irl.list(s.state #> '{privacy,picks}')) v limit 3) x), '[]') else '[]' end,
     'stats', case when p_friend and s.state #> '{privacy,stats}' = 'true' then s.state -> 'catXp' end,
     'events', case when not p_friend then '[]' else coalesce((
-      select jsonb_agg(jsonb_build_object('id', h.e ->> 'id', 'kind', 'activity', 'cat', h.e ->> 'cat', 'name', n.name, 't', irl.whole(h.e -> 't', 9000000000000), 'coins', irl.whole(h.e -> 'coins', 50), 'xp', irl.whole(h.e -> 'xp', 50),
-        'reactions', (select coalesce(jsonb_object_agg(r.kind, jsonb_build_object('count', r.c, 'mine', r.mine)), '{}') from (select kind, count(*) as c, bool_or(user_id = p_viewer) as mine from public.reactions where owner_id = p_user and event_id = h.e ->> 'id' group by kind) r)) order by h.o desc)
-      from (select e, o from jsonb_array_elements(irl.list(s.state -> 'history')) with ordinality q(e, o) where e -> 'shared' = 'true' and s.state #> array['privacy', 'share', e ->> 'cat'] = 'true' order by o desc limit 30) h
-      left join public.activity_names n on n.id = h.e ->> 'aid'), '[]') end)
+      select jsonb_agg(v.body || jsonb_build_object('id', v.id, 't', v.t, 'reactions', (select coalesce(jsonb_object_agg(r.kind, jsonb_build_object('count', r.c, 'mine', r.mine)), '{}') from (select kind, count(*) as c, bool_or(user_id = p_viewer) as mine from public.reactions where owner_id = p_user and event_id = v.id group by kind) r)) order by v.t desc, v.o desc)
+      from (
+        select h.e ->> 'id' as id, irl.whole(h.e -> 't', 9000000000000) as t, h.o, jsonb_build_object('kind', 'activity', 'cat', h.e ->> 'cat', 'name', n.name, 'coins', irl.whole(h.e -> 'coins', 50), 'xp', irl.whole(h.e -> 'xp', 50)) as body
+        from (select e, o from jsonb_array_elements(irl.list(s.state -> 'history')) with ordinality q(e, o) where e -> 'shared' = 'true' and s.state #> array['privacy', 'share', e ->> 'cat'] = 'true' order by o desc limit 30) h
+        left join public.activity_names n on n.id = h.e ->> 'aid'
+        union all select m.id, m.t, 0, jsonb_build_object('kind', m.kind, 'ref', m.ref) from irl.milestones(p_user, s.state) m) v), '[]') end)
   from public.profiles p join public.saves s using (user_id) where p.user_id = p_user $$;
 
 create or replace function public.fellowship() returns jsonb language sql stable security definer set search_path = '' as $$

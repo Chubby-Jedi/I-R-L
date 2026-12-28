@@ -25,9 +25,9 @@ sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.querySel
 sheet.addEventListener('cancel', e => { if (sheet.querySelector('[data-stay]')) e.preventDefault(); });
 export const sheetHead = title => `<div class="head"><h2 id="sheet-title">${title}</h2><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></div>`;
 
-export function toast(title, detail = '', action, ms = 6000, meter = '') {
+export function toast(title, detail = '', action, ms = 6000, meter = '', kind = '') {
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = `toast ${kind}`;
   el.innerHTML = `<div>${esc(title)}${detail ? `<small>${esc(detail)}</small>` : ''}${meter}</div>`;
   if (action) {
     const b = document.createElement('button');
@@ -41,20 +41,30 @@ export function toast(title, detail = '', action, ms = 6000, meter = '') {
   setTimeout(() => el.remove(), ms);
 }
 
-// Coins leap out of the button and land in the purse.
+// The one place effects are launched from. Each piece removes itself when its flight ends.
+const fly = (el, frames, opt) => { fx.append(el); el.animate(frames, { fill: 'both', ...opt }).onfinish = () => el.remove(); };
+const middle = r => [r.left + r.width / 2, r.top + r.height / 2];
+// A gold check lands on the button that was pressed, with a ring in the category's color.
+export function stampCheck(from, color) {
+  if (still() || !from) return;
+  const [x, y] = middle(from), at = `translate(${x - 28}px,${y - 28}px)`, mark = document.createElement('div'), ring = document.createElement('div');
+  mark.className = 'stamp'; mark.innerHTML = icon('check'); ring.className = 'ring'; ring.style.borderColor = color;
+  fly(ring, [{ transform: `${at} scale(.5)`, opacity: 1 }, { transform: `${at} scale(2)`, opacity: 0 }], { duration: 520, easing: 'ease-out' });
+  fly(mark, [{ transform: `${at} scale(1.9) rotate(-16deg)`, opacity: 0 }, { transform: `${at} scale(.92) rotate(3deg)`, opacity: 1, offset: .35 }, { transform: `${at} scale(1)`, opacity: 1, offset: .7 }, { transform: `${at} scale(.8)`, opacity: 0 }], { duration: 760, easing: 'ease-out' });
+}
+// A few small coins hop out of the button and land in the purse.
 export function coinBurst(from, amount, gains) {
   if (still() || !from) return;
-  const box = fx, to = $('.purse').getBoundingClientRect(), x = from.left + from.width / 2 - 13, y = from.top + from.height / 2 - 13;
-  const fly = (el, frames, opt) => { box.append(el); el.animate(frames, { fill: 'both', ...opt }).onfinish = () => el.remove(); };
-  const n = Math.min(14, 3 + Math.round(amount / 3));
+  const purse = $('.purse').getBoundingClientRect(), [cx, cy] = middle(from), x = cx - 8, y = cy - 8, box = fx;
+  const n = Math.min(9, 3 + Math.round(amount / 4));
   for (let i = 0; i < n; i++) {
     const el = document.createElement('div'); el.innerHTML = coin;
-    const a = Math.PI * 2 * i / n + Math.random(), d = 34 + Math.random() * 46;
+    const a = -Math.PI * (.15 + .7 * (i + Math.random() * .6) / n), d = 34 + Math.random() * 34;
     fly(el, [
-      { transform: `translate(${x}px,${y}px) scale(.3)`, easing: 'cubic-bezier(.1,.8,.3,1)' },
-      { transform: `translate(${x + Math.cos(a) * d}px,${y + Math.sin(a) * d - 24}px) scale(1.15) rotate(${a * 60}deg)`, offset: .4, easing: 'cubic-bezier(.6,0,.9,.5)' },
-      { transform: `translate(${to.left + 6}px,${to.top + 6}px) scale(.7)` },
-    ], { duration: 720 + i * 34 });
+      { transform: `translate(${x}px,${y}px) scale(.4)`, easing: 'cubic-bezier(.1,.8,.3,1)' },
+      { transform: `translate(${x + Math.cos(a) * d}px,${y + Math.sin(a) * d}px) scale(1.1) rotate(${a * 60}deg)`, offset: .38, easing: 'cubic-bezier(.6,0,.9,.5)' },
+      { transform: `translate(${purse.left + 10}px,${purse.top + 10}px) scale(.7)` },
+    ], { duration: 680 + i * 45 });
   }
   gains.forEach(([text, color], i) => {
   const b = document.createElement('b'); b.textContent = text; b.style.color = color; b.style.whiteSpace = 'nowrap'; box.append(b);

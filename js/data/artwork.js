@@ -34,7 +34,8 @@ export const TUCKS = { 'pants-frost': 250, 'pants-demon': 250 }, TALL = ['shoes-
 export const OVER_SLEEVES = ['gloves-gauntlet',
   'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
 export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
-  'acc-balloon', 'acc-umbrella', 'acc-fishing', 'acc-pan', 'acc-axe', 'acc-bow', 'acc-frost', 'acc-scythe', 'acc-trident', 'acc-hammer', 'acc-world', 'journey-wand', 'journey-inferno']; // the hand closes over these
+  'acc-balloon', 'acc-umbrella', 'acc-fishing', 'acc-pan', 'acc-axe', 'acc-bow', 'acc-frost', 'acc-scythe', 'acc-trident', 'acc-hammer', 'acc-world', 'journey-wand', 'journey-inferno',
+  ...['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community'].map(k => 'relic-' + k)]; // the hand closes over these
 export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane'];
 
 // Color ramps, dark to light. Parts are painted in the first ramp of their kind and recolored to match the player.

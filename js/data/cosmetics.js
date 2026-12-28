@@ -34,7 +34,7 @@ export const AISLES = [
 export const aisleOf = c => AISLES.find(a => a.test(c)).id;
 const i = (slot, id, name, rarity, price = 0, extra = {}) => ({ slot, id, name, rarity, price, level: 1, ...extra });
 const free = (slot, id, name) => i(slot, id, name, 'starter');
-const trained = (slot, id, name, stat, tier, extra) => i(slot, id, name, ['rare', 'epic', 'mythic'][tier], 0, { reward: { stat, level: STAT_ITEM_LEVELS[tier] }, ...extra });
+const trained = (slot, id, name, stat, tier, extra) => i(slot, id, name, ['rare', 'epic', 'mythic', 'legendary', 'mythic'][tier], 0, { reward: { stat, level: STAT_ITEM_LEVELS[tier] }, ...extra });
 const won = (slot, id, name, reward) => i(slot, id, name, 'epic', 0, { reward });
 
 export const COSMETICS = [
@@ -113,6 +113,18 @@ export const COSMETICS = [
   // Mastery rewards, for reaching the top title of a stat.
   trained('jacket', 'jacket-titan', 'Titanborn Armor', 'health', 2, { armor: true }), trained('jacket', 'jacket-oracle', "Oracle's Ceremonial Robes", 'growth', 2, { armor: true }),
   trained('hat', 'hat-keeper', 'Crown of the Keeper', 'home', 2), trained('aura', 'aura-dreams', 'Architect of Dreams', 'creative', 2),
+
+  // Relics at level 50 and ascensions at level 100: one of each per stat. Never sold.
+  trained('held', 'relic-home', 'Everburning Hearthbrand', 'home', 3, { desc: 'It has never gone out. Nobody has dared to ask what it burns.' }), trained('aura', 'ascend-home', 'Ascension of the Homefire', 'home', 4, { desc: 'Every meal cooked and floor swept, burning at your back.' }),
+  trained('held', 'relic-health', 'Maul of the Mighty Heart', 'health', 3, { desc: 'Swings to the beat of whoever lifts it.' }), trained('aura', 'ascend-health', 'Ascension of the Undying Pulse', 'health', 4, { desc: 'A heartbeat loud enough to have its own armor.' }),
+  trained('held', 'relic-growth', 'Quill of the Last Word', 'growth', 3, { desc: 'It corrects your spelling before you make the mistake.' }), trained('aura', 'ascend-growth', 'Ascension of All Knowing', 'growth', 4, { desc: 'Every page you ever read, still turning.' }),
+  trained('held', 'relic-work', 'Blade of Finished Things', 'work', 3, { desc: 'Forged from a thousand crossed-off lists.' }), trained('aura', 'ascend-work', 'Ascension of the Great Clock', 'work', 4, { desc: 'Time still passes. Now it asks you first.' }),
+  trained('held', 'relic-self', 'Crescent of Quiet Tides', 'self', 3, { desc: 'The moon lent it out. The moon is in no hurry.' }), trained('aura', 'ascend-self', 'Ascension of Stillness', 'self', 4, { desc: 'A lotus that opens only for the well rested.' }),
+  trained('held', 'relic-social', 'Banner of the Long Table', 'social', 3, { desc: 'There is always room for one more under it.' }), trained('aura', 'ascend-social', 'Ascension of a Thousand Bonds', 'social', 4, { desc: 'Each ring is somebody who was glad you called.' }),
+  trained('held', 'relic-creative', "First Maker's Lyre", 'creative', 3, { desc: 'Plays the tune you were about to think of.' }), trained('aura', 'ascend-creative', 'Ascension of the First Maker', 'creative', 4, { desc: 'Color that got tired of staying on the canvas.' }),
+  trained('held', 'relic-finance', 'Key to the Patient Vault', 'finance', 3, { desc: 'Opens everything except your wallet.' }), trained('aura', 'ascend-finance', 'Ascension of the Golden Hoard', 'finance', 4, { desc: 'A dragon would call this a sensible emergency fund.' }),
+  trained('held', 'relic-explore', 'Astrolabe of Elsewhere', 'explore', 3, { desc: 'Points firmly at wherever you are not.' }), trained('aura', 'ascend-explore', "Ascension of the World's Edge", 'explore', 4, { desc: 'You reached the end of the map. The map apologized.' }),
+  trained('held', 'relic-community', 'Bough of the Seven Villages', 'community', 3, { desc: 'Planted by someone who never sat in its shade.' }), trained('aura', 'ascend-community', 'Ascension of a Thousand Lanterns', 'community', 4, { desc: 'One light for every person you showed up for.' }),
 
   i('costume', 'costume-tux', 'Midnight Tuxedo', 'uncommon', 150, { pieces: ['jacket-tux', 'pants-tux'] }),
   i('jacket', 'jacket-tux', 'Midnight Tailcoat', 'uncommon', 100), i('pants', 'pants-tux', 'Midnight Trousers', 'common', 50),

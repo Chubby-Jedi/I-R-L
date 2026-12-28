@@ -7,12 +7,19 @@ import { cleanLook } from '../data/character.js';
 import { REACTIONS } from './demo.js';
 
 const FEATS = new Set(ACHIEVEMENTS.map(a => a.id)), num = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0, has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
+const NEWS = { title: id => has(TITLE, id), achievement: id => FEATS.has(id), item: id => has(BY_ID, id) };
+function cleanEvent(who, e) {
+  if (!e || !num(e.t)) return null;
+  const base = { id: `${who}:${e.id}`, who: String(who), t: e.t, reactions: Object.keys(REACTIONS).map(k => ({ kind: k, count: num(e.reactions?.[k]?.count), mine: e.reactions?.[k]?.mine === true })) };
+  if (Object.hasOwn(NEWS, e.kind)) return NEWS[e.kind](e.ref) ? { ...base, kind: e.kind, ref: e.ref } : null;
+  return has(CATEGORIES, e.cat) ? { ...base, kind: 'activity', cat: e.cat, name: typeof e.name === 'string' ? e.name : null, coins: num(e.coins), xp: num(e.xp) } : null;
+}
 export function cleanPerson(p) {
   return {
     id: String(p.id), username: String(p.username ?? ''), name: String(p.name ?? 'Hero').slice(0, 20), friend: p.friend === true, xp: num(p.xp), title: has(TITLE, p.title) ? p.title : 'newcomer', look: cleanLook(p.look),
     equipped: Object.fromEntries(Object.keys(SLOTS).map(k => { const id = p.equipped?.[k]; return [k, has(BY_ID, id) && BY_ID[id].slot === k ? id : DEFAULT_EQUIP[k]]; })),
     achievements: (Array.isArray(p.achievements) ? p.achievements : []).filter(id => FEATS.has(id)).slice(0, 3), stats: p.stats ? Object.fromEntries(Object.keys(CATEGORIES).map(c => [c, num(p.stats[c])])) : null,
-    events: (Array.isArray(p.events) ? p.events : []).filter(e => has(CATEGORIES, e.cat) && num(e.t)).map(e => ({ id: `${p.id}:${e.id}`, who: String(p.id), kind: 'activity', cat: e.cat, name: typeof e.name === 'string' ? e.name : null, t: e.t, coins: num(e.coins), xp: num(e.xp), reactions: Object.keys(REACTIONS).map(k => ({ kind: k, count: num(e.reactions?.[k]?.count), mine: e.reactions?.[k]?.mine === true })) })),
+    events: (Array.isArray(p.events) ? p.events : []).map(e => cleanEvent(p.id, e)).filter(Boolean),
   };
 }
 export function createLiveSocial(call) {

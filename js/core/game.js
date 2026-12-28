@@ -4,11 +4,18 @@ import { CATEGORIES } from '../data/activities.js';
 import { CATALOG, CATALOG_BY_ID } from '../data/catalog.js';
 import { ACHIEVEMENTS, TITLES, TITLE } from '../data/progression.js';
 import { COSMETICS, BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
+import { deedKey, sameAs, similar } from './match.js';
 import { dayKey, weekKey, duration } from './time.js';
 
-const climb = ({ base, step }) => xp => { const need = l => base + step * (l - 1); let level = 1; while (xp >= need(level)) xp -= need(level++); return { level, into: xp, need: need(level) }; };
+const climb = ({ base, step, most = Infinity, max = Infinity }) => xp => {
+  const need = l => Math.min(most, base + step * (l - 1)); let level = 1;
+  while (level < max && xp >= need(level)) xp -= need(level++);
+  return level === max ? { level, into: need(level), need: need(level), max: true } : { level, into: xp, need: need(level) };
+};
 export const levelOf = climb(LEVEL_CURVE);
 export const statOf = climb(STAT_CURVE);
+// All the XP a stat needs to stand at a level.
+export const statXpAt = level => { let sum = 0; for (let l = 1; l < level; l++) sum += Math.min(STAT_CURVE.most, STAT_CURVE.base + STAT_CURVE.step * (l - 1)); return sum; };
 const fail = error => ({ ok: false, error });
 export const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -16,12 +23,14 @@ export const newId = () => 'c' + Date.now().toString(36) + Math.random().toStrin
 export function everyActivity(s) { const mine = new Set(s.activities.map(a => a.id)); return [...s.activities, ...CATALOG.filter(a => !mine.has(a.id))]; }
 export const findActivity = (s, id) => s.activities.find(a => a.id === id) ?? (Object.hasOwn(CATALOG_BY_ID, id) ? CATALOG_BY_ID[id] : undefined);
 
-// One pass over the history, reused for every activity on screen.
+// One pass over the history, reused for every activity on screen. Deeds are filed under what they stand for,
+// so the same deed logged from Home, Activities or Check In, in any words, shares one cooldown and one daily limit.
 export function indexToday(s, now) {
   const day = dayKey(now), coins = {}, byActivity = new Map();
   for (const e of s.history) {
-    if (!byActivity.has(e.aid)) byActivity.set(e.aid, []);
-    byActivity.get(e.aid).push(e);
+    const key = deedKey(e.aid, e.name);
+    if (!byActivity.has(key)) byActivity.set(key, []);
+    byActivity.get(key).push(e);
     if (e.day === day) coins[e.cat] = (coins[e.cat] ?? 0) + e.coins;
   }
   return { coins, byActivity };
@@ -29,7 +38,9 @@ export function indexToday(s, now) {
 
 // ready | unpaid (records only) | cooldown | done
 export function status(s, a, now, idx = indexToday(s, now)) {
-  const mine = idx.byActivity.get(a.id) ?? [], day = dayKey(now), last = mine.at(-1);
+  const id = deedKey(a.id, a.name), twin = id !== a.id && findActivity(s, id);
+  if (twin) { const st = status(s, twin, now, idx); if (st.state !== 'ready') return st; } // the player's own version of a catalog deed obeys both sets of limits
+  const mine = idx.byActivity.get(id) ?? [], day = dayKey(now), last = mine.at(-1);
   const today = mine.filter(e => e.day === day).length;
   if (a.schedule === 'once' && last) return { state: 'done', last, today };
   if (a.schedule === 'daily' && today) return { state: 'done', last, today };
@@ -92,10 +103,13 @@ export const wordsOf = name => { let w = wordCache.get(name); if (!w) { if (word
 // A free check-in. If it describes an activity the game already knows, it becomes that activity,
 // so a quest and a check-in can never both pay for the same deed.
 export function freeActivity(s, typed, cat, effort) {
-  const name = typed.trim().replace(/\s+/g, ' ').slice(0, LIMITS.nameLength), key = wordsOf(name).join(' ') || name.toLowerCase(), known = everyActivity(s).find(a => wordsOf(a.name).join(' ') === key);
+  const name = typed.trim().replace(/\s+/g, ' ').slice(0, LIMITS.nameLength), key = wordsOf(name).join(' ') || name.toLowerCase(), all = everyActivity(s);
+  const known = all.find(a => wordsOf(a.name).join(' ') === key) ?? findActivity(s, sameAs(name));
   if (known) return { activity: known, known: true };
   return { known: false, activity: { id: 'free-' + hash(key), cat, name, flavor: '', icon: CATEGORIES[cat].icon, effort, schedule: effort === 'grand' ? 'once' : 'repeat', cooldown: LIMITS.freeCooldown, max: LIMITS.freePerDay, pinned: false, private: false } };
 }
+// Activities a typed deed might be: close, but not certain. The player decides.
+export const lookalikes = (s, typed, max = 3) => similar(typed, [...everyActivity(s).filter(a => a.schedule !== 'once' || !s.history.some(e => e.aid === a.id)), ...recentFree(s, 20)], max);
 
 // The category whose known activities share the most words with what was typed.
 export function guessCategory(s, name) {

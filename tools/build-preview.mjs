@@ -12,6 +12,8 @@ const root = new URL('..', import.meta.url).pathname, [out, mode] = process.argv
 if (!out) throw new Error('Name an output folder.');
 mkdirSync(out, { recursive: true });
 for (const d of ['js', 'css', 'assets/fonts']) { rmSync(join(out, d), { recursive: true, force: true }); cpSync(join(root, d), join(out, d), { recursive: true }); }
+// A preview never talks to the real accounts.
+writeFileSync(join(out, 'js/data/cloud.js'), "export const CLOUD = { url: '', key: '' };\n");
 cpSync(join(root, 'assets/icon.svg'), join(out, 'assets/icon.svg'));
 const base = join(root, 'assets/pixel'), art = {};
 for (const f of readdirSync(base, { recursive: true })) if (f.endsWith('.png')) art[relative('.', f)] = 'data:image/png;base64,' + readFileSync(join(base, f)).toString('base64');

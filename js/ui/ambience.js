@@ -1,0 +1,75 @@
+// The living part of a background: one small pixel canvas laid over the scene and behind the hero.
+// Everything is worked out from the clock, so nothing is stored, and any number of canvases stay in step.
+import { AMBIENCE } from '../data/ambience.js';
+import { still } from './dom.js';
+const W = 480, H = 300, TAU = Math.PI * 2;
+const dice = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); }; // the same number for the same input
+const flicker = (t, i) => .72 + .16 * Math.sin(t * 7.3 + i * 5) + .12 * Math.sin(t * 13.7 + i * 9);
+const wrap = (v, m) => ((v % m) + m) % m;
+const dot = (g, x, y, c, w = 1, h = w) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+
+// Each kind of drifting thing: how it moves and how it looks. p runs from 0 to 1 over one trip.
+const DRIFT = {
+  firefly(g, p, i, t, c) { const on = Math.sin(t * (1.1 + dice(i) * .9) + i * 3); if (on < -.1) return; const x = p.x + Math.sin(t * .5 + i) * 14, y = p.y + Math.cos(t * .37 + i * 2) * 9; g.globalAlpha = .22 * Math.max(0, on); dot(g, x - 2, y - 2, c, 6); g.globalAlpha = Math.min(1, on + .3); dot(g, x, y, c, 2); },
+  mote(g, p, i, t, c) { g.globalAlpha = .25 + .4 * Math.abs(Math.sin(t * .8 + i * 2)); dot(g, p.x + Math.sin(t * .4 + i) * 12, p.y - wrap(t * (2 + dice(i) * 4), 40) + 20, c, dice(i + 9) > .7 ? 2 : 1); },
+  leaf(g, p, i, t, c) { const x = wrap(p.x + t * (9 + dice(i) * 9), p.w), y = wrap(p.y + t * (10 + dice(i + 4) * 10), p.h), turn = Math.sin(t * 3 + i); dot(g, p.ox + x + Math.sin(t * 1.4 + i) * 9, p.oy + y, c, turn > 0 ? 4 : 2, turn > 0 ? 2 : 3); },
+  petal(g, p, i, t, c) { const x = wrap(p.x + t * (5 + dice(i) * 7), p.w), y = wrap(p.y + t * (7 + dice(i + 4) * 7), p.h); dot(g, p.ox + x + Math.sin(t * 1.2 + i) * 8, p.oy + y, c, Math.sin(t * 2 + i) > 0 ? 3 : 2, 2); },
+  snow(g, p, i, t, c) { const near = dice(i + 7), y = wrap(p.y + t * (12 + near * 22), p.h); g.globalAlpha = .55 + near * .45; dot(g, p.ox + wrap(p.x + Math.sin(t * .6 + i) * 12 + t * 4, p.w), p.oy + y, c, near > .75 ? 3 : near > .4 ? 2 : 1); },
+  ember(g, p, i, t, c) { const life = wrap(t * (.1 + dice(i) * .14) + dice(i + 5), 1); g.globalAlpha = 1 - life; dot(g, p.x + Math.sin(t * 1.8 + i) * 6, p.oy + p.h * (1 - life), c, life < .4 ? 2 : 1); },
+  bubble(g, p, i, t, c) { const y = p.oy + p.h - wrap(p.y + t * (14 + dice(i) * 16), p.h), x = Math.round(p.x + Math.sin(t * 1.5 + i) * 4), r = dice(i + 3) > .6 ? 4 : 3; g.globalAlpha = .75; dot(g, x + 1, y, c, r - 2, 1); dot(g, x + 1, y + r - 1, c, r - 2, 1); dot(g, x, y + 1, c, 1, r - 2); dot(g, x + r - 1, y + 1, c, 1, r - 2); },
+  smoke(g, p, i, t, c) { const life = wrap(t * .07 + i / 6, 1), r = 4 + life * 9; g.globalAlpha = .26 * (1 - life) * Math.min(1, life * 6); dot(g, p.x + life * 16 - r / 2, p.oy + p.h * (1 - life), c, Math.round(r), Math.round(r * .6)); },
+  cloud(g, p, i, t, c) { const x = wrap(p.x + t * (3 + i), p.w + 160) - 80, w = 60 + i * 12; g.globalAlpha = .28; for (const [dx, dy, dw, dh] of [[0, 4, w, 4], [w * .15, 1, w * .5, 4], [w * .4, -2, w * .3, 4]]) dot(g, p.ox + x + dx, p.y + dy, c, Math.round(dw), dh); },
+  drip(g, p, i, t, c) { const life = wrap(t * .28 + i / 3, 1); if (life < .5) dot(g, p.x, p.oy + p.h * (life * 2) ** 2, c, 1, 4); else { const r = (life - .5) * 26; g.globalAlpha = 1 - (life - .5) * 2; dot(g, p.x - r, p.oy + p.h, c, Math.max(1, Math.round(r * 2)), 1); } },
+};
+const EFFECT = {
+  light(g, t, { at, color, slow, deep = 1 }) {
+    at.forEach(([x, y, r], i) => { const f = slow ? .7 + .3 * Math.sin(t * 1.3 + i * 1.7) : flicker(t, i); for (const [k, a] of [[1, .05], [.68, .07], [.4, .1]]) { g.fillStyle = `rgba(${color},${(a * f * deep).toFixed(3)})`; disc(g, x, y, Math.round(r * k * (.9 + .1 * f))); } });
+  },
+  drift(g, t, { kind, n, colors, area: [ox, oy, w, h] }) {
+    for (let i = 0; i < n; i++) { const x = dice(i + 1) * w, y = dice(i + 51) * h, own = kind === 'leaf' || kind === 'petal' || kind === 'snow'; g.globalAlpha = 1; DRIFT[kind](g, { x: own ? x : ox + x, y: own || kind === 'bubble' ? y : oy + y, ox, oy, w, h }, i, t, colors[i % colors.length]); }
+  },
+  twinkle(g, t, { n, area: [x, y, w, h], colors }) {
+    for (let i = 0; i < n; i++) { const a = Math.sin(t * (.7 + dice(i) * 1.6) + i * 2.4); if (a < .35) continue; const px = x + dice(i + 21) * w, py = y + dice(i + 71) * h, c = colors[i % colors.length]; g.globalAlpha = a; dot(g, px, py, c); if (a > .88) { g.globalAlpha = .7; dot(g, px - 1, py, c, 3, 1); dot(g, px, py - 1, c, 1, 3); } }
+  },
+  glint(g, t, { n, area: [x, y, w, h], colors }) {
+    for (let i = 0; i < n; i++) { const a = Math.sin(t * (1.2 + dice(i) * 1.8) + i * 2); if (a < .2) continue; const k = dice(i + 71); g.globalAlpha = a * .85; dot(g, x + dice(i + 21) * w + Math.sin(t + i) * 3, y + k * h, colors[i % colors.length], Math.round(2 + k * 7), 1); }
+  },
+  falls(g, t, { x, y, w, h, colors }) {
+    for (let i = 0; i < w * 2; i++) { const len = 4 + Math.round(dice(i) * 6), at = wrap(dice(i + 9) * h + t * (34 + dice(i + 3) * 22), h); g.globalAlpha = .85; dot(g, x + i % w, y + at, colors[i % colors.length], 1, Math.min(len, h - at)); }
+    for (let i = 0; i < 4; i++) { g.globalAlpha = .35 + .3 * Math.sin(t * 6 + i * 2); dot(g, x - 2 + i * (w + 3) / 4, y + h - 1 - i % 2, colors[0], 2); }
+  },
+  flame(g, t, { x, y, w, h }) {
+    for (const [k, c, s] of [[1, '#ff7a2a', 0], [.7, '#ffb03a', 2], [.4, '#fff0a0', 5]]) for (let r = 0; r < h * k; r += 2) { const up = r / (h * k), half = w / 2 * k * Math.sin(Math.PI * (.22 + up * .78)) * (.85 + .15 * Math.sin(t * 11 + s)); g.globalAlpha = .5; if (half >= 1) dot(g, x - half + Math.sin(t * 8 + up * 5 + s) * up * w * .16, y - r, c, Math.round(half * 2), 2); }
+  },
+  rays(g, t, { at, color }) {
+    at.forEach(([x, y, w, h], i) => { g.fillStyle = `rgba(${color},${(.05 + .035 * Math.sin(t * .6 + i * 2)).toFixed(3)})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * .6, y); g.lineTo(x + w * 1.6, y + h); g.lineTo(x + w * .4, y + h); g.fill(); });
+  },
+  aurora(g, t, { area: [x, y, w, h], color }) {
+    for (let i = 0; i < w; i += 6) { const a = Math.max(0, Math.sin(i * .021 + t * .5) * Math.sin(i * .05 - t * .3)); g.fillStyle = `rgba(${color},${(a * .16).toFixed(3)})`; g.fillRect(x + i, y + 20 + Math.round(Math.sin(i * .02 + t * .2) * 12), 6, h * .7); }
+  },
+  comet(g, t, { every }) {
+    const n = Math.floor(t / every), p = (t % every) / 1.1; if (p > 1) return; const x = 60 + dice(n) * 280 + p * 130, y = 10 + dice(n + 4) * 60 + p * 46;
+    for (let i = 0; i < 16; i++) { g.globalAlpha = (1 - i / 16) * (1 - p); dot(g, x - i * 3, y - i, '#ffffff', i < 3 ? 2 : 1); }
+  },
+};
+function disc(g, x, y, r) { for (let j = -r; j <= r; j += 2) { const half = Math.round(Math.sqrt(r * r - j * j)); g.fillRect(x - half, y + j, half * 2, 2); } }
+
+export const air = id => AMBIENCE[id] ? `<canvas class="scene pix air" data-air="${id}" width="${W}" height="${H}" aria-hidden="true"></canvas>` : '';
+export function paintAir(c, t) {
+  const g = c.getContext('2d'); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
+  for (const [name, options] of AMBIENCE[c.dataset.air] ?? []) { g.globalAlpha = 1; EFFECT[name](g, t, options); }
+}
+// Twelve frames a second, only for what is on screen. With reduced motion, one calm frame and then nothing.
+export function startAmbience() {
+  let last = 0;
+  requestAnimationFrame(function tick(now) {
+    requestAnimationFrame(tick);
+    if (now - last < 80) return; last = now;
+    const calm = still();
+    for (const c of document.querySelectorAll('canvas[data-air]')) {
+      if (calm && c.dataset.held) continue;
+      const b = c.getBoundingClientRect(); if (!b.height || b.bottom < 0 || b.top > innerHeight) continue;
+      paintAir(c, calm ? 2 : now / 1000); if (calm) c.dataset.held = '1'; else delete c.dataset.held;
+    }
+  });
+}

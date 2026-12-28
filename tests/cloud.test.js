@@ -1,6 +1,6 @@
 // The database rules, checked on a real Postgres. See cloud-server.mjs for what it needs.
 //   PGURL=postgres://postgres@127.0.0.1:5432/postgres node --test tests/cloud.test.js
-import test, { before, after } from 'node:test';
+import { test as check, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startCloud } from './cloud-server.mjs';
 import { newSave, validate } from '../js/core/save.js';
@@ -10,9 +10,15 @@ import { merge } from '../js/cloud/merge.js';
 import { JOURNEYS } from '../js/data/journeys.js';
 import { COSMETICS } from '../js/data/cosmetics.js';
 import { dayKey } from '../js/core/time.js';
+import { sameAs, PHRASES } from '../js/core/match.js';
+import { ALIASES } from '../js/data/aliases.js';
+import { CATALOG } from '../js/data/catalog.js';
 
 let c, n = 0; const DAY = 864e5, J = JOURNEYS[0].id, clone = structuredClone;
-before(async () => { c = await startCloud(); }); after(() => c?.stop());
+// With no database at hand these tests say so and step aside. If PGURL is set, a missing database is a failure.
+const missing = await startCloud().then(x => { c = x; return false; }, e => { if (process.env.PGURL || !['MODULE_NOT_FOUND', 'ECONNREFUSED'].includes(e.code)) throw e; return e.code === 'ECONNREFUSED' ? 'no test database: see "Test" in README.md' : 'the pg package is missing: run npm install'; });
+const test = (name, fn) => check(name, { skip: missing }, fn);
+after(() => c?.stop());
 const player = async (s = newSave()) => { const uid = await c.user('p' + n++); const r = await c.rpc(uid, 'create_save', { p_state: s, p_timezone: 'America/New_York' }); return { uid, r }; };
 // Real play over several days, by the real rules.
 function played(days = 12, spend = true) {
@@ -96,4 +102,32 @@ test('friends see only what was shared, never typed names, amounts or emails', a
 test('the server knows every price and the levels match the game', async () => {
   const items = (await c.db.query('select * from public.items')).rows; assert.equal(items.length, COSMETICS.length); for (const x of COSMETICS) assert.equal(items.find(i => i.id === x.id).price, x.price, x.id);
   for (const xp of [0, 29, 30, 74, 75, 500, 9999]) assert.equal((await c.db.query('select irl.level($1) as l', [xp])).rows[0].l, levelOf(xp).level); assert.equal(dayKey(0).length, 10);
+});
+test('the server recognizes the same deed in other words exactly as the game does', async () => {
+  const said = ['post office', 'Post-office!', 'mailed some packages', 'post office with mom before work', 'went running', 'called my mom about dinner', 'Washed the dishes', 'taught the parrot to swear', 'morning walk today', 'café visit', 'swam laps', 'push-ups', 'read', 'walked the dog again', '!!!', 'cleaned up the kitchen', ...PHRASES.slice(0, 120).map(p => p.words.join(' ')), ...CATALOG.slice(0, 80).map(a => a.name), ...ALIASES.map(a => a[1])];
+  const { rows } = await c.db.query('select x as said, irl.same_as(x) as id from unnest($1::text[]) x', [said]); assert.deepEqual(rows.map(r => [r.said, r.id]), said.map(x => [x, sameAs(x)]));
+});
+test('a deed logged twice in other words pays once, even from a changed browser, and old earnings stay', async () => {
+  const now = Date.now(), base = newSave(now - 3 * DAY); base.onboarded = true;
+  const deed = (id, aid, name, t, cat = 'work') => ({ id, aid, name, cat, effort: 'moderate', t, day: dayKey(t), week: dayKey(t), coins: 10, xp: 10, bonus: 0, ach: [], goals: [], titles: [], shared: false });
+  const pay = (s, ...list) => { for (const e of list) { s.history.push(e); s.coins += e.coins; s.xp += e.xp; s.catXp[e.cat] += e.xp; } return s; };
+  pay(base, deed('old1', 'work-post-office', 'Go to the post office', now - 2 * DAY), deed('old2', 'free-abc', 'post office', now - 2 * DAY + 60000)); // from before this rule
+  const { uid, r } = await player(base); assert.equal(r.state.coins, 20, 'nothing already earned is taken');
+  const next = pay(clone(r.state), deed('new1', 'work-post-office', 'Go to the post office', now - 5000), deed('new2', 'free-abc', 'post office', now - 4000), deed('new3', 'free-xyz', 'fixed the time machine', now - 3000), deed('new4', 'custom-1', 'Mailed a package', now - 2000));
+  const p = await c.rpc(uid, 'push_save', { p_state: next, p_base: r.revision }); assert.equal(p.state.coins, 40); assert.equal(p.state.xp, 40); assert.equal(p.state.catXp.work, 40);
+  assert.deepEqual(p.state.history.map(e => [e.id, e.coins]), [['old1', 10], ['old2', 10], ['new1', 10], ['new2', 0], ['new3', 10], ['new4', 0]], 'the extra ones are kept as records');
+  const again = await c.rpc(uid, 'push_save', { p_state: p.state, p_base: p.revision }); assert.equal(again.state.coins, 40, 'and judging twice changes nothing');
+});
+test('honest play over many days is never refused', async () => {
+  const s = newSave(Date.now() - 20 * DAY); s.onboarded = true; const { uid, r } = await player(s), mine = validate(r.state); let k = 0;
+  for (let d = 12; d >= 0; d--) for (let h = 0; h < 5; h++) for (const a of everyActivity(mine).filter(a => a.effort !== 'grand').slice(k % 60, k % 60 + 6)) { complete(mine, a, Date.now() - d * DAY - (5 - h) * 36e5 + ++k * 100, { again: true }); }
+  const p = await c.rpc(uid, 'push_save', { p_state: mine, p_base: r.revision }); assert.equal(p.state.coins, mine.coins); assert.equal(p.state.xp, mine.xp); assert.deepEqual(p.state.history.map(e => e.coins), mine.history.map(e => e.coins));
+});
+test('milestones reach friends only when a player turns them on, and never reveal a private category', async () => {
+  const s = played(3); s.catXp.finance = 139; s.catXp.home = 139; const now = Date.now(); complete(s, 'spending', now - 9000); complete(s, 'home-bulb', now - 8000); assert.ok(s.titles.includes('finance-lv5') && s.titles.includes('home-lv5'));
+  const a = await player(s), b = await player(); await c.rpc(b.uid, 'friend_request', { p_user: a.uid }); await c.rpc(a.uid, 'friend_respond', { p_user: b.uid, p_accept: true });
+  const news = async () => (await c.rpc(b.uid, 'fellowship')).friends[0].events.filter(e => e.kind !== 'activity').map(e => e.ref); assert.deepEqual(await news(), []);
+  const on = clone(a.r.state); on.privacy.milestones = true; await c.rpc(a.uid, 'push_save', { p_state: on, p_base: a.r.revision }); const seen = await news(); assert.ok(seen.includes('home-lv5')); assert.ok(!seen.some(x => /finance|self/.test(x)), seen.join());
+  const e = (await c.rpc(b.uid, 'fellowship')).friends[0].events.find(e => e.kind === 'title'); await c.rpc(b.uid, 'react', { p_owner: a.uid, p_event: e.id, p_kind: 'cheers' }); assert.equal((await c.rpc(b.uid, 'fellowship')).friends[0].events.find(x => x.id === e.id).reactions.cheers.count, 1);
+  assert.deepEqual((await c.rpc(b.uid, 'find_player', { p_username: a.r.username }))[0].events, []);
 });

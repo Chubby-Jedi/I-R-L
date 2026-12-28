@@ -11,6 +11,7 @@ Throughout, `YOUR-REF` is your Supabase project's id, and the site address is `h
 1. At [supabase.com/dashboard](https://supabase.com/dashboard), choose **New project**. Pick a region near your players and save the database password in a password manager.
 2. Open **SQL Editor**. Paste all of `supabase/1-schema.sql` and press **Run**.
 3. Do the same with `supabase/2-catalog.sql`.
+   Already set up? After an update that changes these files, run both again, in the same order, **before** the new site goes live. They can be run any number of times and never delete a player's progress.
 4. Note your **Project URL**, which looks like `https://YOUR-REF.supabase.co`.
 
 ## 2. Google: make the sign-in client

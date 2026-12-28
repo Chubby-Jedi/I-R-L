@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { complete, undo, buy, equip, status, levelOf, owns, summarize, freeActivity, weeklyGoals } from '../js/core/game.js';
+import { complete, undo, buy, equip, status, levelOf, owns, summarize, freeActivity, weeklyGoals, lookalikes, statOf, statXpAt, everyActivity } from '../js/core/game.js';
 import { newSave, parseSave, validate, createStore, cleanActivity } from '../js/core/save.js';
 import { EFFORTS, LIMITS, SAVE_KEY } from '../js/data/config.js';
 import { STARTER_ACTIVITIES, CATEGORIES } from '../js/data/activities.js';
 import { COSMETICS, RARITIES, SLOTS, AISLES } from '../js/data/cosmetics.js';
+import { MILESTONES } from '../js/data/config.js';
 import { ACHIEVEMENTS, TITLES } from '../js/data/progression.js';
 import { shares, publicEvent, publicProfile, sharedEvents } from '../js/social/privacy.js';
 import { scene } from '../js/core/art.js';
@@ -12,7 +13,7 @@ import { ICONS } from '../js/core/icons.js';
 
 const MIN = 60000, at = (d, h = 9, m = 0) => new Date(2026, 5, d, h, m).getTime(); // 1 June 2026 is a Monday
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), m }; };
-const add = (s, o) => { const a = cleanActivity({ id: 'x' + s.activities.length, cat: 'home', name: 'Test', effort: 'heroic', schedule: 'once', ...o }); s.activities.push(a); return a.id; };
+const add = (s, o) => { const a = cleanActivity({ id: 'x' + s.activities.length, cat: 'home', name: 'Test ' + s.activities.length, effort: 'heroic', schedule: 'once', ...o }); s.activities.push(a); return a.id; };
 const find = f => STARTER_ACTIVITIES.find(f).id;
 
 test('rewards follow effort, and pay the hero and the stat alike', () => {
@@ -52,6 +53,29 @@ test('shop: balance, level, ownership and earned items', () => {
 });
 test('stat levels unlock titles and exclusive items', () => {
   const s = newSave(); s.catXp.home = 1e4; const c = COSMETICS.find(c => c.reward?.stat === 'home'); assert.ok(owns(s, c.id)); complete(s, 'dishes', at(1)); assert.ok(s.titles.length > 1);
+});
+test('the same deed typed another way shares the cooldown, the limit and the history', () => {
+  for (const said of ['post office', 'Post-Office!', 'mailed a package']) {
+    const s = newSave(); assert.ok(complete(s, 'work-post-office', at(1)).entry.coins > 0); const { coins, xp } = s, f = freeActivity(s, said, 'home', 'heroic');
+    assert.equal(complete(s, f.activity, at(1, 9, 5), { again: true }).entry.coins, 0, said); assert.deepEqual([s.coins, s.xp], [coins, xp], said);
+    const t = newSave(); assert.ok(complete(t, freeActivity(t, said, 'home', 'heroic').activity, at(1), { again: true }).paid); assert.notEqual(status(t, everyActivity(t).find(a => a.id === 'work-post-office'), at(1, 9, 5)).state, 'ready', said);
+  }
+});
+test('near misses are suggested, and different deeds are left alone', () => {
+  const s = newSave(); assert.ok(lookalikes(s, 'post ofice').some(a => a.id === 'work-post-office'));
+  for (const said of ['Untangled the fairy lights', 'Painted a tiny goblin', 'Taught the parrot to swear']) { assert.equal(freeActivity(s, said, 'creative', 'easy').known, false, said); assert.deepEqual(lookalikes(s, said), [], said); }
+});
+test('every stat has ten titles up to level 100, all different, rarer as they go', () => {
+  const order = Object.keys(RARITIES), names = TITLES.map(t => t.name); assert.equal(new Set(names).size, names.length);
+  for (const stat in CATEGORIES) { const l = TITLES.filter(t => t.stat === stat && !t.retired); assert.deepEqual(l.map(t => t.level), [5, 10, 20, 30, 40, 50, 60, 75, 90, 100]); assert.deepEqual(l.map(t => t.rarity), MILESTONES.map(m => m[1])); assert.ok(l.every((t, i) => !i || order.indexOf(t.rarity) >= order.indexOf(l[i - 1].rarity)));
+    const top = COSMETICS.filter(c => c.reward?.stat === stat && c.reward.level === 100); assert.deepEqual(top.map(c => [c.rarity, c.price]), [['mythic', 0]], stat); }
+});
+test('mastery takes a very long time, and earlier levels cost what they did before', () => {
+  let was = 0; for (let l = 1; l < 14; l++) { was += 20 + 10 * (l - 1); assert.equal(statXpAt(l + 1), was, 'level ' + (l + 1)); }
+  const most = CATEGORIES.home.dailyCoins; assert.ok(statXpAt(100) / most > 365, `${Math.round(statXpAt(100) / most)} full days`); assert.equal(statOf(statXpAt(100)).level, 100); assert.equal(statOf(9e6).level, 100);
+});
+test('titles from the short ladder are kept and still wearable', () => {
+  const s = validate({ ...newSave(), catXp: { ...newSave().catXp, home: 1100 }, titles: ['newcomer', 'home-1', 'home-4'], title: 'home-4' }); assert.equal(s.title, 'home-4'); for (const t of ['home-1', 'home-4']) assert.ok(s.titles.includes(t)); assert.equal(s.catXp.home, 1100);
 });
 test('days off take nothing away', () => {
   const s = newSave(); complete(s, 'dishes', at(1)); const { coins, xp } = s; complete(s, 'dishes', at(29)); assert.ok(s.coins > coins && s.xp > xp); assert.equal(summarize(s).activeDays, 2); assert.equal(weeklyGoals(s, at(29)).length, 3);

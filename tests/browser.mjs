@@ -1,6 +1,6 @@
 // Plays the real app in Chromium. Parts run on their own, so they can run side by side:
-//   node tests/browser.mjs play | journey | shop | wardrobe | layout     (no argument: all of them)
-// Needs Playwright: npm i --no-save playwright. SHOTS=folder saves screenshots.
+//   node tests/browser.mjs play | rpg | journey | shop | wardrobe | layout     (no argument: all of them)
+// Needs Playwright: npm install, then npx playwright install chromium. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -32,6 +32,8 @@ const patch = async (p, o) => { await p.evaluate(o => localStorage.setItem('irl.
 const drawn = (p, sel = '.stage canvas.hero, dialog[open] .preview canvas.hero') => p.waitForFunction(s => { const c = document.querySelectorAll(s); return c.length && [...c].every(x => x.dataset.ready === ''); }, sel);
 const shot = async (p, n) => { if (shots) { await p.waitForTimeout(150); await p.screenshot({ path: `${shots}/${n}.png` }); } };
 const nav = (p, n) => p.locator('#nav').getByRole('link', { name: n }).click();
+// The shop's filters are menus on a phone and buttons on a wide screen.
+const choose = async (p, what, id) => await p.locator('#shop-list').waitFor() || await p.locator('#shop-' + what).isVisible() ? p.locator('#shop-' + what).selectOption(id) : p.locator(`[data-act=${what === 'aisle' ? 'shopslot' : 'rarity'}][data-id=${id}]`).click();
 const PHONE = { width: 390, height: 844 };
 
 if (part === 'all' || part === 'play') {
@@ -50,16 +52,16 @@ if (part === 'all' || part === 'play') {
     await p.fill('#log-q', 'Untangled the fairy lights'); await p.locator('#log-free [data-act=free]').click(); s = await save(p); assert.equal(s.coins, coins); await p.locator('#sheet [data-act=close]').first().click();
   });
   await step('levelling a stat unlocks a title, and it can be equipped', async () => {
-    await patch(p, { catXp: { ...(await save(p)).catXp, home: 18 }, xp: 5000, settings: { calm: true, private: false } });
+    await patch(p, { catXp: { ...(await save(p)).catXp, home: 139 }, xp: 5000, settings: { calm: true, private: false } });
     await p.locator('button[data-act=log]:visible').first().click(); await p.locator('#log-cats [data-id=home]').click(); await p.locator('#log-list [data-act=complete]').nth(1).click(); await p.waitForSelector('.levelup', { timeout: 6000 }); await shot(p, 'celebrate');
-    const s = await save(p); const t = s.titles.find(x => x.startsWith('home-')); assert.ok(t, 'title granted'); await p.locator(`.levelup [data-act=title][data-id="${t}"], .levelup [data-act=close]`).first().click();
+    const s = await save(p); const t = s.titles.find(x => x === 'home-lv5'); assert.ok(t, 'title granted'); await p.locator(`.levelup [data-act=title][data-id="${t}"], .levelup [data-act=close]`).first().click();
     await p.evaluate(() => document.querySelector('#sheet').open && document.querySelector('#sheet [data-act=close]').click());
   });
   await step('preview, buy, equip, remove and keep an item after a refresh', async () => {
-    await patch(p, { coins: 400 }); await nav(p, 'Shop'); await p.locator('[data-act=shopslot][data-id=headwear], [data-act=shopslot][data-id=hat]').first().click(); await p.locator('.item [data-act=view][data-id=hat-wizard]').first().click(); await drawn(p); assert.equal((await save(p)).equipped.hat, null, 'a preview changes nothing');
+    await patch(p, { coins: 400 }); await nav(p, 'Shop'); await p.locator('#shop-aisle').selectOption({ index: 2 }); assert.equal(await p.evaluate(() => document.activeElement.id), 'shop-aisle'); await p.locator('.item [data-act=view][data-id=hat-wizard]').first().click(); await drawn(p); assert.equal((await save(p)).equipped.hat, null, 'a preview changes nothing');
     await p.locator('dialog [data-act=buy]').click(); let s = await save(p); assert.equal(s.equipped.hat, 'hat-wizard'); assert.ok(s.coins >= 100 && s.coins < 160); const coins = s.coins; assert.equal(await p.locator('.item [data-id=hat-wizard]').count(), 0, 'gone from the shop at once'); assert.equal(await p.locator('#hide-owned').count(), 0);
     await p.reload(); s = await save(p); assert.deepEqual([s.coins, s.equipped.hat, s.purchased.includes('hat-wizard')], [coins, 'hat-wizard', true]);
-    await nav(p, 'Avatar'); await p.locator('[data-act=slot][data-id=hat]').click(); await p.locator('[data-act=unequip]').click(); assert.equal((await save(p)).equipped.hat, null); await p.locator('[data-act=equip][data-id=hat-wizard]').click(); assert.equal((await save(p)).equipped.hat, 'hat-wizard');
+    await nav(p, 'Avatar'); await p.locator('.doll [data-act=slot][data-id=hat]').click(); await p.locator('[data-act=unequip]').click(); assert.equal((await save(p)).equipped.hat, null); await p.locator('[data-act=equip][data-id=hat-wizard]').click(); assert.equal((await save(p)).equipped.hat, 'hat-wizard');
   });
   await step('become a green alien and keep the same hat, coins and progress', async () => {
     const a = await save(p); await p.locator('[data-act=make]').click(); await p.locator('[data-act=preset][data-id=alien]').click(); await p.locator('[data-act=savelook]').click(); const b = await save(p);
@@ -69,8 +71,8 @@ if (part === 'all' || part === 'play') {
     const a = await save(p); await p.locator('[data-act=make]').click(); await p.locator('[data-act=randomize]').click(); await p.locator('[data-act=resetlook]').click(); await p.locator('[data-act=randomize]').click(); await p.locator('[data-act=leavemaker]').click(); assert.deepEqual((await save(p)).look, a.look);
   });
   await step('save several outfits and switch between them', async () => {
-    const outfit = async name => { await p.locator('[data-act=slot][data-id=outfits]').click(); await p.locator('[data-act=outfit][data-id=""]').click(); await p.fill('#outfit-name', name); await p.locator('#outfit-form button.gold').click(); };
-    await outfit('Wizard'); await p.locator('[data-act=slot][data-id=hat]').click(); await p.locator('[data-act=unequip]').click(); await p.locator('[data-act=slot][data-id=shirt]').click(); await p.locator('[data-act=equip][data-id=shirt-fern]').click(); await outfit('Plain');
+    const outfit = async name => { await p.locator('.doll [data-act=slot][data-id=outfits]').click(); await p.locator('[data-act=outfit][data-id=""]').click(); await p.fill('#outfit-name', name); await p.locator('#outfit-form button.gold').click(); };
+    await outfit('Wizard'); await p.locator('.doll [data-act=slot][data-id=hat]').click(); await p.locator('[data-act=unequip]').click(); await p.locator('.doll [data-act=slot][data-id=shirt]').click(); await p.locator('[data-act=equip][data-id=shirt-fern]').click(); await outfit('Plain');
     let s = await save(p); assert.equal(s.outfits.length, 2); await p.locator(`.pairbtn [data-act=wearoutfit][data-id="${s.outfits[0].id}"]`).click(); s = await save(p); assert.deepEqual([s.equipped.hat, s.equipped.shirt], ['hat-wizard', 'shirt-linen']);
     await p.reload(); assert.equal((await save(p)).outfits.length, 2); await shot(p, 'outfits');
   });
@@ -78,12 +80,64 @@ if (part === 'all' || part === 'play') {
     await patch(p, { settings: { calm: true, private: true } }); const a = await save(p); await p.locator('button[data-act=log]:visible').first().click(); await p.fill('#log-q', 'Painted a tiny goblin'); await p.locator('#log-free [data-act=free]').click(); const b = await save(p); assert.ok(b.coins > a.coins); assert.equal(b.history.at(-1).shared, false); await p.locator('#sheet [data-act=close]').first().click();
   });
   await step('fellowship is labelled as a demo, shows heroes and takes reactions', async () => {
-    await nav(p, 'Fellowship'); await p.getByText('Everyone here is fictional').waitFor(); await p.waitForSelector('.post canvas[data-ready]'); await p.locator('.react button').first().click(); await p.waitForSelector('.react [aria-pressed=true]');
+    await nav(p, 'Fellowship'); await p.getByText('Everyone here is fictional').waitFor(); assert.equal(await p.locator('.post').count(), await p.locator('.post .tag').count(), 'every demo post says so'); await p.waitForSelector('.post canvas[data-ready]'); await p.locator('.react button').first().click(); await p.waitForSelector('.react [aria-pressed=true]');
     await p.locator('.post [data-act=profile]').first().click(); await drawn(p); await shot(p, 'friend'); await p.locator('#sheet [data-act=close]').first().click();
   });
   await step('export, start over and restore', async () => {
     const a = await save(p); await p.locator('[data-act=settings]').click(); await p.locator('[data-act=reset]').click(); await p.locator('[data-act=reset-yes]').click(); assert.equal((await save(p)).coins, 0); await p.getByRole('button', { name: 'Begin the journey' }).click();
     await p.locator('[data-act=settings]').click(); await p.locator('[data-act=restore]').click(); const b = await save(p); assert.deepEqual([b.coins, b.equipped, b.outfits], [a.coins, a.equipped, a.outfits]);
+  });
+}
+
+if (part === 'all' || part === 'rpg') {
+  story = true; const p = await open(PHONE, { hasTouch: true }); await p.getByRole('button', { name: 'Begin the journey' }).click();
+  const log = async text => { if (!await p.locator('#log-q').isVisible()) await p.locator('button[data-act=log]:visible').first().click(); await p.fill('#log-q', text); };
+  const shut = () => p.locator('#sheet [data-act=close]').first().click();
+  await step('the post office pays once, whether it is tapped or typed', async () => {
+    await nav(p, 'Activities'); await p.fill('#act-q', 'post office'); await p.locator('#act-list [data-act=complete][data-id=work-post-office]').tap(); let s = await save(p); const { coins, xp } = s; assert.ok(coins > 0);
+    await log('post office'); await p.getByText('Is it one of these?').waitFor(); assert.ok(await p.locator('#log-list [data-row=work-post-office].is-cooldown').count(), 'its cooldown shows'); assert.equal(await p.locator('#log-free [data-act=freecat]').count(), 0, 'no new activity is offered');
+    await p.locator('#log-free [data-act=free]').tap(); s = await save(p); assert.deepEqual([s.coins, s.xp], [coins, xp], 'the second time pays nothing'); assert.equal(s.history.at(-1).aid, 'work-post-office'); assert.equal(s.history.length, 1, 'and seconds later it is taken for a slip');
+    for (const said of ['Post-office!', 'mailed a package', 'post ofice']) { await log(said); await p.locator('#log-list [data-row=work-post-office]').waitFor(); }
+    await shot(p, 'rpg-lookalike'); await shut();
+  });
+  await step('something close but different can still be logged as new, and pays', async () => {
+    await log('Painted the post office mural'); const before = (await save(p)).coins; if (await p.locator('[data-act=freenew]').count()) await p.locator('[data-act=freenew]').tap(); await p.locator('#log-free [data-act=free]').tap(); const s = await save(p); assert.ok(s.coins > before); assert.match(s.history.at(-1).aid, /^free-/); await shut();
+  });
+  await step('a new activity that repeats one is caught in the editor too', async () => {
+    await nav(p, 'Activities'); const n = (await save(p)).activities.length; await p.getByRole('button', { name: 'New activity' }).click(); await p.fill('#ed-name', 'post office'); await p.locator('#edit-form button.gold').click(); await p.locator('#ed-like [data-act=usethis]').first().waitFor(); assert.equal((await save(p)).activities.length, n);
+    await p.locator('#ed-like [data-act=usethis]').first().click(); await p.locator('#act-list [data-row=work-post-office]').waitFor(); assert.ok(!await p.locator('#sheet').evaluate(d => d.open));
+  });
+  await step('undo gives the row its button back', async () => {
+    await p.fill('#act-q', 'geocach'); await p.locator('#act-list [data-act=complete][data-id=explore-geocache]').tap(); const r = p.locator('#act-list [data-row=explore-geocache]'); assert.doesNotMatch(await r.getAttribute('class'), /is-ready/); await p.locator('.toast button').last().click(); await p.waitForFunction(() => document.querySelector('#act-list [data-act=complete][data-id=explore-geocache]')); assert.ok(!(await save(p)).history.some(e => e.aid === 'explore-geocache'));
+  });
+  await step('level 100 celebrates, grants the mythic reward, and survives a refresh', async () => {
+    const cur = await save(p); await nav(p, 'Home'); await patch(p, { catXp: { ...cur.catXp, home: 25639 }, titles: [...cur.titles, 'home-4'], settings: { calm: true, private: false } }); await nav(p, 'Activities'); await p.fill('#act-q', 'light bulb'); await p.locator('#act-list [data-act=complete][data-id=home-bulb]').tap(); await p.waitForSelector('.levelup.grand.k-mythic', { timeout: 6000 }); await shot(p, 'rpg-mastery'); await shut();
+    await p.reload(); const s = await save(p); assert.ok(s.titles.includes('home-lv100')); assert.ok(s.titles.includes('home-4'), 'the old title stays'); await nav(p, 'Avatar'); await p.locator('.doll [data-id=aura]').tap(); await p.locator('[data-act=equip][data-id=ascend-home]').tap(); await p.reload(); assert.equal((await save(p)).equipped.aura, 'ascend-home');
+  });
+  await step('a small level gets a toast, not a ceremony', async () => {
+    const cur = await save(p); await nav(p, 'Home'); await patch(p, { catXp: { ...cur.catXp, creative: 0 }, xp: 5000 }); await nav(p, 'Activities'); await p.fill('#act-q', 'doodle'); await p.locator('#act-list [data-act=complete]').first().tap(); await p.locator('.toast').first().waitFor(); await p.waitForTimeout(1300); assert.equal(await p.locator('.levelup').count(), 0);
+  });
+  await step('a stat opens its road by keyboard, and shows what waits at 100', async () => {
+    await nav(p, 'Progress'); const b = p.locator('[data-act=stat][data-id=health]'); await b.focus(); await p.keyboard.press('Enter'); await p.locator('.statbox.open .stops li').first().waitFor(); assert.equal(await p.locator('.statbox.open .stop').count(), 13); assert.match(await p.locator('.statbox.open').innerText(), /Ascension/); assert.equal(await p.evaluate(() => document.activeElement.dataset.id), 'health', 'focus stays'); await shot(p, 'rpg-road'); await p.keyboard.press('Enter'); assert.equal(await p.locator('.statbox.open').count(), 0);
+  });
+  await step('shop search is instant, keeps the cursor, and Affordable only means it', async () => {
+    await nav(p, 'Home'); await patch(p, { coins: 60 }); await nav(p, 'Shop'); await p.locator('#shop-q').pressSequentially('hat'); assert.equal(await p.inputValue('#shop-q'), 'hat'); const hats = await p.locator('.item').count(); assert.ok(hats > 3 && hats < 40, hats + ' for "hat"'); await p.fill('#shop-q', 'zzzz'); assert.equal(await p.locator('.item').count(), 0); await p.locator('[data-act=shopclear]').tap(); assert.ok(await p.locator('.item').count() > 20);
+    await p.locator('[data-act=afford]').tap(); const costs = await p.locator('.item .btn.gold').allTextContents(); assert.ok(costs.length > 3); assert.equal(costs.length, await p.locator('.item').count()); for (const x of costs) assert.ok(parseInt(x) <= 60, x); assert.equal(await p.getByText('Hide owned').count(), 0); await shot(p, 'rpg-shop');
+  });
+  await step('Escape closes a preview and gives focus back', async () => {
+    const pic = p.locator('.item .pic').first(); await pic.focus(); await p.keyboard.press('Enter'); await p.locator('.itemfacts').waitFor(); const text = await p.locator('.itemfacts').innerText(); for (const w of ['Rarity', 'Price', 'Requirement']) assert.match(text, new RegExp(w)); await p.keyboard.press('Escape'); assert.ok(!await p.locator('#sheet').evaluate(d => d.open)); assert.ok(await p.evaluate(() => document.activeElement.classList.contains('pic')));
+  });
+  await step('announcing milestones is off until chosen, and is remembered', async () => {
+    assert.equal((await save(p)).privacy.milestones, false); await nav(p, 'Fellowship'); await p.getByRole('button', { name: 'My profile' }).click(); await p.locator('#pv-milestones').check(); await p.reload(); assert.equal((await save(p)).privacy.milestones, true);
+  });
+  await step('reduced motion stops everything that moves', async () => {
+    for (const [how, extra, set] of [['the setting', {}, { calm: true, private: false }], ['the device', { reducedMotion: 'reduce' }, { calm: false, private: false }]]) {
+      const q = await open(PHONE, extra); await q.getByRole('button', { name: 'Begin the journey' }).click(); await patch(q, { settings: set, equipped: { ...(await save(q)).equipped, background: 'bg-village' } }); await q.waitForTimeout(500);
+      const look = () => q.evaluate(() => [...document.querySelectorAll('.stage canvas')].map(c => c.toDataURL()).join()); const a = await look(); await q.waitForTimeout(3500); assert.equal(await look(), a, how); await q.locator('.row [data-act=complete]').first().click(); assert.equal(await q.locator('#fx > *').count(), 0, how); assert.equal(await q.evaluate(() => document.getAnimations().filter(x => x.playState === 'running').length), 0, how); await q.context().close();
+    }
+  });
+  await step('with motion on, the hero and the air are alive', async () => {
+    const q = await open(PHONE); await q.getByRole('button', { name: 'Begin the journey' }).click(); await patch(q, { settings: { calm: false, private: false } }); const seen = { hero: new Set(), air: new Set() }; for (let i = 0; i < 12; i++) { for (const k in seen) seen[k].add(await q.evaluate(k => document.querySelector(`.stage canvas.${k}`).toDataURL(), k)); await q.waitForTimeout(200); } assert.ok(seen.hero.size > 1, 'breathes'); assert.ok(seen.air.size > 5, 'air moves'); await q.context().close();
   });
 }
 
@@ -118,14 +172,14 @@ if (part === 'all' || part === 'shop') {
   await step('preview, buy and equip something new from every category', async () => {
     const { COLLECTION } = await import('../js/data/collection.js');
     for (const slot in SLOTS) {
-      const c = COLLECTION.filter(c => c.slot === slot && !c.reward).at(-1); if ((await save(p)).coins < 2000) { await nav(p, 'Home'); await patch(p, { coins: 9999 }); await nav(p, 'Shop'); } await p.locator('[data-act=shopslot][data-id=all]').click(); await p.locator(`[data-act=rarity][data-id=${c.rarity}]`).click(); while (!await p.locator(`.item [data-act=view][data-id=${c.id}]`).count()) await p.locator('[data-act=shopmore]').click();
+      const c = COLLECTION.filter(c => c.slot === slot && !c.reward).at(-1); if ((await save(p)).coins < 2000) { await nav(p, 'Home'); await patch(p, { coins: 9999 }); await nav(p, 'Shop'); } await choose(p, 'aisle', 'all'); await choose(p, 'rarity', c.rarity); while (!await p.locator(`.item [data-act=view][data-id=${c.id}]`).count()) await p.locator('[data-act=shopmore]').click();
       const was = await save(p); await p.locator(`.item [data-act=view][data-id=${c.id}]`).first().click(); await drawn(p); assert.ok(await p.locator('dialog').getByText(c.desc).count(), c.id + ' shows its description'); assert.deepEqual((await save(p)).equipped, was.equipped); assert.ok(await p.locator('dialog [data-act=buy]').count(), `${c.id}: ${(await p.locator('dialog').innerText()).slice(0, 200)}`); await p.locator('dialog [data-act=buy]').click();
       const s = await save(p); assert.equal(s.spent - was.spent, c.price, c.id); assert.equal(s.equipped[slot], c.id); assert.equal(await p.locator(`.items [data-id=${c.id}]`).count(), 0, c.id + ' left the shop');
     }
   });
   await step('a finished category says so, and journey items are never sold', async () => {
-    await nav(p, 'Home'); await patch(p, { purchased: COSMETICS.filter(c => c.slot === 'gloves' && c.price).map(c => c.id) }); await nav(p, 'Shop'); await p.locator('[data-act=shopslot]', { hasText: /glove/i }).click(); await p.locator('[data-act=rarity][data-id=all]').click(); await p.getByText('Collection complete!').waitFor(); await shot(p, 'complete');
-    await p.locator('[data-act=shopslot][data-id=all]').click(); while (await p.locator('[data-act=shopmore]').count()) await p.locator('[data-act=shopmore]').click(); assert.equal(await p.locator('.items [data-id^=journey-]').count(), 0); assert.equal(await p.locator('.items img.scene, .items svg.scene').count() >= 0, true);
+    await nav(p, 'Home'); await patch(p, { purchased: COSMETICS.filter(c => c.slot === 'gloves' && c.price).map(c => c.id) }); await nav(p, 'Shop'); await choose(p, 'aisle', await p.locator('#shop-aisle option', { hasText: /glove/i }).getAttribute('value')); await choose(p, 'rarity', 'all'); await p.getByText('Collection complete!').waitFor(); await shot(p, 'complete');
+    await choose(p, 'aisle', 'all'); while (await p.locator('[data-act=shopmore]').count()) await p.locator('[data-act=shopmore]').click(); assert.equal(await p.locator('.items [data-id^=journey-]').count(), 0); assert.equal(await p.locator('.items img.scene, .items svg.scene').count() >= 0, true);
   });
 }
 
@@ -140,7 +194,7 @@ if (part === 'all' || part === 'wardrobe') {
     const picture = () => p.evaluate(() => document.querySelector('.stage canvas.hero').toDataURL());
     let n = 0;
     for (const slot in SLOTS) {
-      if (slot === 'background') continue; await p.locator(`.wardrobe .chips [data-id=${slot}]`).click();
+      if (slot === 'background') continue; await p.locator(`.doll [data-act=slot][data-id=${slot}]`).click();
       for (const c of COSMETICS.filter(c => c.slot === slot && !c.pieces)) {
         const was = (await save(p)).equipped; if (was[slot] === c.id) continue; await drawn(p); const before = await picture();
         await p.locator(`.wardrobe [data-act=equip][data-id=${c.id}]`).click(); await drawn(p); assert.deepEqual((await save(p)).equipped, { ...was, [slot]: c.id }, c.id); assert.notEqual(await picture(), before, c.id); n++;
@@ -150,7 +204,7 @@ if (part === 'all' || part === 'wardrobe') {
     console.log(`     ${n} items worn`); assert.ok(n >= COSMETICS.filter(c => c.slot !== 'background' && !c.pieces).length - 3);
   });
   await step('the tuxedo set explains its pieces and dresses only those two', async () => {
-    const was = (await save(p)).equipped; await nav(p, 'Shop'); assert.equal(await p.locator('.item [data-id=costume-tux]').count(), 0, 'an owned set is not for sale'); await p.locator('[data-act=shopslot][data-id=costume]').click(); await p.getByText('Collection complete!').waitFor(); await nav(p, 'Avatar'); await p.locator('.wardrobe [data-act=slot][data-id=jacket]').click(); await p.locator('.wardrobe [data-act=equip][data-id=jacket-tux]').click(); await p.locator('.wardrobe [data-act=slot][data-id=pants]').click(); await p.locator('.wardrobe [data-act=equip][data-id=pants-tux]').click();
+    const was = (await save(p)).equipped; await nav(p, 'Shop'); assert.equal(await p.locator('.item [data-id=costume-tux]').count(), 0, 'an owned set is not for sale'); await p.locator('[data-act=shopslot][data-id=costume]').click(); await p.getByText('Collection complete!').waitFor(); await nav(p, 'Avatar'); await p.locator('.doll [data-act=slot][data-id=jacket]').click(); await p.locator('.wardrobe [data-act=equip][data-id=jacket-tux]').click(); await p.locator('.doll [data-act=slot][data-id=pants]').click(); await p.locator('.wardrobe [data-act=equip][data-id=pants-tux]').click();
     assert.deepEqual((await save(p)).equipped, { ...was, jacket: 'jacket-tux', pants: 'pants-tux' });
   });
 }
@@ -164,6 +218,7 @@ if (part === 'all' || part === 'layout') {
         await nav(p, t); await p.waitForTimeout(250); const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('button,a[href],input')].filter(e => e.offsetWidth && !e.disabled && (e.offsetHeight < 40 && e.type !== 'checkbox')).length, cut: [...document.querySelectorAll('.chips > *, .cats > *, .days > *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1); }).length, squeezed: [...document.querySelectorAll('.btn')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) }));
         if (r.cut) problems.push(`${width}: ${t} has ${r.cut} tabs out of reach`); if (r.over > 0) problems.push(`${width}: ${t} scrolls sideways by ${r.over}`); if (r.squeezed.length) problems.push(`${width}: ${t} squeezes ${r.squeezed.slice(0, 3)}`); if (r.small) problems.push(`${width}: ${t} has ${r.small} small targets`); await shot(p, `${width}-${t}`);
       }
+      await nav(p, 'Progress'); await p.locator('[data-act=stat]').first().click(); await p.waitForTimeout(200); if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.stop, .rail, .medal')].some(e => e.getBoundingClientRect().right > innerWidth + 1))) problems.push(`${width}: a stat road is cut off`); await shot(p, `${width}-Road`);
       await nav(p, 'Home'); await patch(p, { journeys: { adventurer: [{ day: '2026-01-01', t: 1 }] } }); await p.evaluate(() => { location.hash = 'journey'; }); await p.waitForTimeout(250); if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.days > *')].some(e => e.getBoundingClientRect().right > innerWidth + 1))) problems.push(`${width}: the calendar is cut off`); await shot(p, `${width}-Journey`);
       await nav(p, 'Avatar'); await p.locator('[data-act=make]').click(); await p.waitForTimeout(200); const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, bad: [...document.querySelectorAll('.btn')].filter(e => e.scrollWidth > e.clientWidth + 1).length })); if (r.over > 0 || r.bad) problems.push(`${width}: creator layout ${JSON.stringify(r)}`); await shot(p, `${width}-Creator`); passed++; console.log(`ok   layout at ${width} x ${height}`);
     } catch (e) { problems.push(`${width}: ${e.message.split('\n')[0]}`); }

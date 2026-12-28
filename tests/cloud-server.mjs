@@ -1,13 +1,14 @@
 // A stand-in for Supabase, for tests only. The database is a real Postgres running the real files from supabase/.
-// Sign-in is pretend: "Google" lets the test choose who comes back. Needs a disposable Postgres in PGURL and: npm i --no-save pg
+// Sign-in is pretend: "Google" lets the test choose who comes back. Needs npm install and a disposable Postgres in PGURL.
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-const pg = createRequire(import.meta.url)('pg'), sql = f => readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8');
+const sql = f => readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8');
 const b64 = v => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 
 export async function startCloud(url = process.env.PGURL ?? 'postgres://postgres@127.0.0.1:5544/postgres') {
+  const pg = createRequire(import.meta.url)('pg');
   const root = new pg.Client(url); await root.connect(); const name = 'irl_' + randomUUID().slice(0, 8); await root.query(`create database ${name}`);
   const db = new pg.Pool({ connectionString: Object.assign(new URL(url), { pathname: '/' + name }).href, max: 12 }); db.on('connect', k => k.on('error', () => {}));
   await db.query(`do $$ begin create role anon nologin; exception when duplicate_object then null; end $$; do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
