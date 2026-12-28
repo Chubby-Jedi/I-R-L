@@ -146,31 +146,44 @@ export function undo(s, entryId, now) {
   return { ok: true, entry: e };
 }
 
+// A set and its pieces share ownership: the set brings every piece, and every piece together makes the set.
+const SET_OF = Object.fromEntries(COSMETICS.flatMap(c => (c.pieces ?? []).map(id => [id, c.id])));
 export function owns(s, id) {
   const c = BY_ID[id];
   if (!c) return false;
   if (c.reward) return unlocked(s, c.reward);
-  return c.price === 0 || s.purchased.includes(id);
+  return c.price === 0 || s.purchased.includes(id) || s.purchased.includes(SET_OF[id]) || !!c.pieces?.every(p => s.purchased.includes(p));
 }
+// Pieces already owned come off the price of a set.
+export const priceOf = (s, c) => Math.max(0, c.price - (c.pieces ?? []).reduce((n, id) => n + (owns(s, id) ? BY_ID[id].price : 0), 0));
+export const wearing = (s, c) => c.pieces ? c.pieces.every(id => s.equipped[BY_ID[id].slot] === id) : s.equipped[c.slot] === c.id;
 export function buy(s, id, now) {
   const c = BY_ID[id];
   if (!c) return fail('That item does not exist.');
   if (owns(s, id)) return fail('You already own this.');
   if (c.reward) return fail('This item is earned, not sold.');
   if (levelOf(s.xp).level < c.level) return fail(`Reach level ${c.level} to buy this.`);
-  if (s.coins < c.price) return fail(`You need ${c.price - s.coins} more coins.`);
-  s.coins -= c.price; s.spent += c.price; s.purchased.push(id);
+  const price = priceOf(s, c);
+  if (s.coins < price) return fail(`You need ${price - s.coins} more coins.`);
+  s.coins -= price; s.spent += price; s.purchased.push(id);
   return { ok: true, item: c, ach: award(s, now) };
 }
-const COVERED = ['shirt', 'jacket', 'pants'];
+// Changes one slot. Nothing else the player wears is touched.
 export function equip(s, slot, id) {
   if (!SLOTS[slot]) return fail('Unknown slot.');
   if (id === null) { if (SLOTS[slot].required) return fail('Something has to go there.'); }
   else if (BY_ID[id]?.slot !== slot || !owns(s, id)) return fail('You do not own that yet.');
-  if (id && COVERED.includes(slot)) s.equipped.costume = null; // a full costume would hide it
   s.equipped[slot] = id;
   return { ok: true };
 }
+// Puts on an item, or every piece of a set.
+export function wear(s, id) {
+  const c = BY_ID[id]; if (!c || !owns(s, id)) return fail('You do not own that yet.');
+  for (const x of c.pieces ?? [id]) equip(s, BY_ID[x].slot, x);
+  return { ok: true };
+}
+// What a hero would look like with this on.
+export const tryOn = (eq, c) => ({ ...eq, ...(c.pieces ? Object.fromEntries(c.pieces.map(id => [BY_ID[id].slot, id])) : { [c.slot]: c.id }) });
 
 export function saveOutfit(s, name, id = null) {
   const n = name.trim().slice(0, LIMITS.outfitNameLength), old = s.outfits.find(o => o.id === id);

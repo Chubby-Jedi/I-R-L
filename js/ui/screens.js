@@ -2,9 +2,9 @@
 import { EFFORTS, SCHEDULES, LIMITS } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLES, TITLE } from '../data/progression.js';
-import { COSMETICS, SLOTS, RARITIES, AISLES, BY_ID } from '../data/cosmetics.js';
+import { COSMETICS, SLOTS, RARITIES, AISLES, BY_ID, slotName } from '../data/cosmetics.js';
 import { TRAITS, SECTIONS, PRESETS } from '../data/character.js';
-import { status, indexToday, summarize, weeklyGoals, levelOf, statOf, statLevel, titleOf, owns, undoable, recentFree, freeActivity } from '../core/game.js';
+import { status, indexToday, summarize, weeklyGoals, levelOf, statOf, statLevel, titleOf, owns, priceOf, wearing, tryOn, undoable, recentFree, freeActivity } from '../core/game.js';
 import { dayKey, weekKey, weekDays, clock, duration } from '../core/time.js';
 import { hero, scene, CROPS } from '../core/art.js';
 import { icon, coin } from '../core/icons.js';
@@ -14,7 +14,7 @@ export const pressed = v => `aria-pressed="${!!v}"`;
 const ACH = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
 export const bar = (v, max, color, label) => `<div class="bar" style="--c:${color}" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${Math.min(v, max)}"><i style="width:${Math.min(100, v / max * 100)}%"></i></div>`;
 export const emblem = (cat, name = CATEGORIES[cat].icon) => `<span class="emblem" style="--c:${CATEGORIES[cat].color}"><svg viewBox="0 0 48 54" aria-hidden="true"><path d="M24 2.500L45 9V29C45 41 36 48.500 24 52C12 48.500 3 41 3 29V9Z" class="field"/><path d="M24 2.500L45 9V29C45 41 36 48.500 24 52C12 48.500 3 41 3 29V9Z" fill="url(#sheen)" stroke="url(#gold)" stroke-width="3.500" stroke-linejoin="round"/></svg>${icon(name)}</span>`;
-export const figure = (p, label = `${esc(p.name)}'s hero`) => scene(p.equipped.background) + hero(p.look, p.equipped, { label, rich: true });
+export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p.equipped.background) + hero(p.look, p.equipped, { label, rich: true, ...more });
 
 // One sentence for every way something can be unlocked.
 const need = r => r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
@@ -80,7 +80,7 @@ export function activities(s, ui, now) {
 
 // ---- character creation. `m` is the draft: { look, wear, section, hats }.
 const STARTER = ['shirt', 'pants', 'shoes'];
-const without = eq => ({ ...eq, hat: null, face: null, costume: null, back: null, held: null, neck: null, pet: null, aura: null });
+const without = eq => ({ ...eq, hat: null, face: null, gloves: null, back: null, held: null, neck: null, pet: null, aura: null });
 function trait(key, m) {
   const t = TRAITS[key], cur = m.look[key];
   if (t.color) return `<fieldset><legend>${t.name}</legend><div class="swatches">${t.choices.map(c => `<button type="button" class="sw" style="--s:${c.id}" data-act="trait" data-key="${key}" data-id="${c.id}" ${pressed(cur === c.id)} aria-label="${t.name}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`;
@@ -97,15 +97,14 @@ const hatSwitch = m => m.wear.hat || m.wear.face ? `<label class="switch"><input
 
 function preview(s, c) {
   if (c.slot === 'background') return scene(c.id);
-  const eq = { ...without(s.equipped), [c.slot]: c.id };
-  if (c.slot === 'shirt' || c.slot === 'pants' || c.slot === 'neck') eq.jacket = null;
+  const eq = tryOn({ ...without(s.equipped), jacket: null }, c);
   return hero(s.look, eq, { view: CROPS[c.slot] });
 }
 function card(s, c) {
-  const own = owns(s, c.id), on = s.equipped[c.slot] === c.id, rar = RARITIES[c.rarity], locked = !own && (c.reward || levelOf(s.xp).level < c.level);
-  const act = own ? (on ? (SLOTS[c.slot].required ? `<button class="btn" disabled>Equipped</button>` : `<button class="btn" data-act="unequip" data-key="${c.slot}">Take off</button>`) : `<button class="btn good" data-act="equip" data-id="${c.id}">Equip</button>`)
+  const own = owns(s, c.id), on = wearing(s, c), price = priceOf(s, c), rar = RARITIES[c.rarity], locked = !own && (c.reward || levelOf(s.xp).level < c.level);
+  const act = own ? (on ? (c.pieces || SLOTS[c.slot].required ? `<button class="btn" disabled>Equipped</button>` : `<button class="btn" data-act="unequip" data-key="${c.slot}">Take off</button>`) : `<button class="btn good" data-act="equip" data-id="${c.id}">Equip</button>`)
     : locked ? `<p class="need">${need(c.reward ?? { level: c.level })}${c.price ? `, ${c.price.toLocaleString()} coins` : ''}</p>`
-    : `<button class="btn ${s.coins >= c.price ? 'gold' : ''}" data-act="view" data-id="${c.id}" aria-label="Buy ${esc(c.name)} for ${c.price} coins">${c.price.toLocaleString()} ${coin}</button>`;
+    : `<button class="btn ${s.coins >= price ? 'gold' : ''}" data-act="view" data-id="${c.id}" aria-label="Buy ${esc(c.name)} for ${price} coins">${price.toLocaleString()} ${coin}</button>`;
   return `<li class="item ${on ? 'on' : ''}" style="--k:${rar.color}"><button class="pic ${locked ? 'locked' : ''}" data-act="view" data-id="${c.id}" aria-label="Try on ${esc(c.name)}">${preview(s, c)}${locked ? icon('lock') : on ? icon('check') : ''}</button><div><div><b>${esc(c.name)}</b><div class="rar">${rar.name}</div></div>${act}</div></li>`;
 }
 
@@ -117,10 +116,10 @@ export function avatar(s, ui) {
   const slot = ui.slot;
   if (ui.make) return `<div class="page"><div class="head"><h1>Character creator</h1><button class="btn" data-act="leavemaker">Cancel</button></div><div class="two making"><div class="makerstage"><section class="stage round" aria-label="Live preview">${makerStage(ui.make)}</section><div class="acts">${makerTools}<button class="btn gold" data-act="savelook">${icon('check')}Save</button></div></div>
   <div class="panel">${hatSwitch(ui.make)}${makerControls(ui.make)}</div></div></div>`;
-  const mine = COSMETICS.filter(c => c.slot === slot && owns(s, c.id)), hidden = s.equipped.costume && ['shirt', 'jacket', 'pants'].includes(slot);
+  const mine = COSMETICS.filter(c => c.slot === slot && owns(s, c.id));
   return `<div class="page"><div class="head"><h1>Avatar</h1><button class="btn" data-act="rename">${icon('edit')}Rename</button></div><div class="two"><div class="makerstage"><section class="stage round" aria-label="Your hero">${figure(s)}</section><button class="btn gold wide" data-act="make">${icon('palette')}Edit character</button></div><div class="list wardrobe">
   <div class="chips" role="group" aria-label="Wardrobe">${[['outfits', 'Outfits'], ...Object.entries(SLOTS).map(([k, v]) => [k, v.name])].map(([k, n]) => `<button class="chip" data-act="slot" data-id="${k}" ${pressed(slot === k)}>${n}</button>`).join('')}</div>
-  ${slot === 'outfits' ? outfits(s) : `${hidden ? `<p class="soft">Your ${esc(BY_ID[s.equipped.costume].name)} covers this. Equipping something here takes it off.</p>` : ''}${mine.length ? `<ul class="items">${mine.map(c => card(s, c)).join('')}</ul>` : `<div class="panel empty"><p>You have nothing for this yet.</p></div>`}
+  ${slot === 'outfits' ? outfits(s) : `${mine.length ? `<ul class="items">${mine.map(c => card(s, c)).join('')}</ul>` : `<div class="panel empty"><p>You have nothing for this yet.</p></div>`}
   <button class="btn" data-act="toshop" data-id="${AISLES.find(a => a.test({ slot })).id}">${icon('shop')}Browse the shop</button>`}</div></div></div>`;
 }
 export const outfitSheet = (s, o) => `${sheetHead(o ? 'Edit outfit' : 'Save outfit')}<form id="outfit-form" class="dlg bare" novalidate data-id="${o ? esc(o.id) : ''}"><div class="preview">${figure(o ? { ...s, equipped: o.equipped } : s)}</div><label class="f">Outfit name<input type="text" id="outfit-name" maxlength="${LIMITS.outfitNameLength}" value="${o ? esc(o.name) : ''}" placeholder="Festival night" autocomplete="off"></label>
@@ -197,13 +196,14 @@ export function editor(d, isNew, s) {
 }
 
 export function itemSheet(s, id) {
-  const c = BY_ID[id], own = owns(s, id), lv = levelOf(s.xp).level, on = s.equipped[c.slot] === id, r = RARITIES[c.rarity], eq = { ...s.equipped, [c.slot]: id, ...(['shirt', 'jacket', 'pants'].includes(c.slot) ? { costume: null } : {}) }, short = c.price - s.coins;
+  const c = BY_ID[id], own = owns(s, id), lv = levelOf(s.xp).level, on = wearing(s, c), r = RARITIES[c.rarity], eq = tryOn(s.equipped, c), price = priceOf(s, c), short = price - s.coins;
   const act = own ? (on ? '<button class="btn" data-act="close">Equipped</button>' : `<button class="btn good" data-act="equip" data-id="${id}">Equip</button>`)
     : c.reward ? `<p>${need(c.reward)} to claim this${c.reward.achievement ? `: ${ACH[c.reward.achievement].text.toLowerCase()}` : ''}. It is never sold.</p>`
     : lv < c.level ? `<p>Reach level ${c.level} to buy this for ${c.price.toLocaleString()} coins. You are level ${lv}.</p>`
-    : short > 0 ? `<p>You need ${plural(short, 'more coin', 'more coins')}.</p><button class="btn wide" disabled>${c.price.toLocaleString()} ${coin}</button>`
-    : `<button class="btn gold wide" data-act="buy" data-id="${id}">Buy for ${c.price.toLocaleString()} ${coin}</button>`;
-  return `${sheetHead(c.name)}<div class="preview tallp">${figure({ ...s, equipped: eq }, `Your hero wearing ${esc(c.name)}`)}</div><p class="rar" style="--k:${r.color}">${r.name} · ${SLOTS[c.slot].name}</p>${act}`;
+    : short > 0 ? `<p>You need ${plural(short, 'more coin', 'more coins')}.</p><button class="btn wide" disabled>${price.toLocaleString()} ${coin}</button>`
+    : `<button class="btn gold wide" data-act="buy" data-id="${id}">Buy for ${price.toLocaleString()} ${coin}</button>`;
+  const set = !c.pieces ? '' : `<p class="soft">Every piece is its own item. Buy or wear them one at a time, and mix them with anything.</p><ul class="hist">${c.pieces.map(id => { const x = BY_ID[id]; return `<li><span class="grow"><b>${esc(x.name)}</b><small>${slotName(x)}</small></span>${owns(s, id) ? '<span class="on">Owned</span>' : `<button class="opt" data-act="view" data-id="${id}">${x.price} ${coin}</button>`}</li>`; }).join('')}</ul>`;
+  return `${sheetHead(c.name)}<div class="preview tallp">${figure({ ...s, equipped: eq }, `Your hero wearing ${esc(c.name)}`)}</div><p class="rar" style="--k:${r.color}">${r.name} · ${slotName(c)}</p>${set}${act}`;
 }
 
 export const welcome = (s, m, name) => `<div data-stay></div><div class="preview sticky">${makerStage(m)}</div><div><h1 id="sheet-title">Create your hero</h1><p class="soft">Look like yourself, or like nothing on earth. You can change it all later, for free.</p></div>
@@ -214,7 +214,7 @@ export const welcome = (s, m, name) => `<div data-stay></div><div class="preview
 // One celebration covers a level, new titles and new treasures together.
 export function celebrate(s, { levelUp, titles, items }) {
   const shopNews = levelUp ? COSMETICS.filter(c => !c.reward && c.level === levelUp) : [], t = titles.at(-1);
-  return `<div class="levelup dlg bare"><div class="preview"><span class="rays"></span>${figure(s)}</div><p class="big" id="sheet-title">${levelUp ? `Level ${levelUp}` : t ? t.name : items[0].name}</p>
+  return `<div class="levelup dlg bare"><div class="preview"><span class="rays"></span>${figure(s, undefined, { fx: true })}</div><p class="big" id="sheet-title">${levelUp ? `Level ${levelUp}` : t ? t.name : items[0].name}</p>
   <p>${levelUp ? `Your real life made ${esc(s.name)} stronger.` : t ? 'A new title is yours, forever.' : 'A new treasure is yours.'}</p>
   <ul class="hist">${titles.map(x => `<li><span><b>${x.name}</b><small>New title${x.stat ? ` for ${CATEGORIES[x.stat].stat} ${x.level}` : ''}</small></span>${(s.title ?? s.titles.at(-1)) === x.id ? '<span class="on">Equipped</span>' : `<button class="opt" data-act="title" data-id="${x.id}">Equip</button>`}</li>`).join('')}
   ${items.map(c => `<li><span class="thumb">${preview(s, c)}</span><span class="grow"><b>${c.name}</b><small>New treasure</small></span>${s.equipped[c.slot] === c.id ? '<span class="on">Equipped</span>' : `<button class="opt" data-act="wear" data-id="${c.id}">Equip</button>`}</li>`).join('')}

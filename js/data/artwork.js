@@ -1,14 +1,40 @@
-// Finished artwork goes here. Anything not listed keeps its built-in vector drawing.
+// Which picture files dress the hero, and how each one sits. No drawing happens here.
 //
-//   'hat-wizard': { main: 'assets/art/hat-wizard.png' },
-//   'back-cape':  { behind: 'assets/art/cape-back.png', main: 'assets/art/cape-clasp.png' },
-//   'shirt-linen': { main: { default: 'linen.png', stout: 'linen-stout.png', 'feminine-slender': 'linen-fs.png' } },
-//   'hair-bob':   { behind: 'bob-back.png', main: 'bob-front.png', tint: 'hair' },
-//   'body':       { main: { default: 'body.png', stout: 'body-stout.png' }, tint: 'skin' },
-//
-// Keys are item ids from cosmetics.js, hairstyle ids from character.js, or 'body' and 'head'.
-// Every file is a transparent PNG, WebP or SVG of the whole canvas: 1200 x 2008 px, which maps to
-// x 0..300, y 14..516. Draw on the template from tests/template.mjs so everything lines up.
-// `behind` sits behind the body, `main` at the item's normal place. Choose a variant by build,
-// or by "bodytype-build". `tint` multiplies a grayscale file by the player's skin or hair color.
-export const ARTWORK = {};
+// To replace a drawing, save a new PNG over the old one: same name, same size, nothing else to change.
+//   assets/pixel/items/<slot>/<item id>.png         one piece, transparent, never a whole character
+//   assets/pixel/items/<slot>/<item id>.front.png   optional: straps or clasps that sit over the clothes
+//   assets/pixel/look/<trait>-<choice>.png          free character features; hair may add .behind.png
+//   assets/pixel/fx/                                level-up effect
+// Files are 160 x 304, or 256 x 304 for anything that needs room at the sides. Both are centred on
+// the body. Pixels are fully opaque or fully clear. A file several frames wide plays as a loop.
+// Positions (hands, waist, ground and so on) are in art-tests/template-v2/template.json.
+export const ART = 'assets/pixel/';
+export const CANVAS = { w: 288, h: 304, center: 144 };
+export const NARROW = 160, WIDE = 256;
+const WIDE_SLOTS = ['back', 'held', 'face', 'neck', 'pet', 'aura'];
+export const frameWidth = path => WIDE_SLOTS.some(s => path.startsWith(`items/${s}/`)) ? WIDE : NARROW;
+
+// Items with a second file in front of the clothes.
+export const FRONTS = ['back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll'];
+// Hats that close over the head: hair above the line tucks inside. Open crowns leave hair alone.
+const BRIM = 62;
+export const COVERS = Object.fromEntries(['hat-wool', 'hat-straw', 'hat-feather', 'hat-horned', 'hat-wizard', 'hat-scholar', 'hat-resolve'].map(id => [id, BRIM]));
+export const NO_HORNS = ['hat-horned'];            // this helm has horns of its own
+export const OVER_SHOES = ['pants-skirt'];         // hems that fall over tall boots
+export const OVER_SLEEVES = ['gloves-gauntlet'];   // cuffs that close over a sleeve
+export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword']; // the hand closes over these
+export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane'];
+
+// Color ramps, dark to light. Parts are painted in the first ramp of their kind and recolored to match the player.
+export const RAMPS = {
+  skin: ['#7a3a3e', '#a85a4a', '#cf7f5a', '#e8a274', '#f6bf92', '#ffd6ae', '#ffe9cc'],
+  hair: ['#2c1420', '#47222a', '#673630', '#8a4c36', '#ad6840', '#cf8c50', '#edb873'],
+  eye: ['#1a1f5c', '#24378c', '#2f57b4', '#3f7cda', '#62a3ec', '#90caf9', '#c9e6ff'],
+};
+// Hand-picked ramps. Every other color in the creator is worked out from its swatch.
+export const EXACT = {
+  skin: { '#f6c7a0': RAMPS.skin, '#7fbf5a': ['#1f5a4a', '#2f7f4c', '#4aa448', '#6cc34a', '#93d95a', '#bdec7c', '#e4f9b0'] },
+  hair: { '#5a3524': RAMPS.hair },
+  eye: { '#2f6fb5': RAMPS.eye, '#8a5cd0': ['#25124a', '#3d1f78', '#5a34a2', '#7a4bcc', '#9c70e4', '#c09af6', '#e2ceff'] },
+};
+export const BLUSHES = ['#ffe0c7', '#f6c7a0', '#dfa274', '#f59ac4']; // skin the pink cheeks suit

@@ -1,15 +1,17 @@
-// The catalogue. Artwork for each `art` key lives in core/art.js.
+// The catalogue. Each id is also the name of its picture file: see data/artwork.js.
+// pieces: a set. It has no artwork of its own; it is a bundle of ordinary items, each worn separately.
 // price: 0 = starter. level: player level needed to buy.
 // reward: earned, never sold. { level }, { achievement } or { stat, level }.
 import { STAT_ITEM_LEVELS } from './config.js';
 // Slots decide what can be worn together. Anyone can wear anything.
 export const SLOTS = {
   hat: { name: 'Headwear' }, face: { name: 'Glasses' }, neck: { name: 'Neckwear' },
-  shirt: { name: 'Shirts', required: true }, jacket: { name: 'Jackets and armor' }, costume: { name: 'Costumes' },
+  shirt: { name: 'Shirts', required: true }, jacket: { name: 'Jackets and armor' }, gloves: { name: 'Gloves' },
   pants: { name: 'Pants', required: true }, shoes: { name: 'Shoes', required: true },
   back: { name: 'Capes and wings' }, held: { name: 'Held items' }, pet: { name: 'Pets' }, aura: { name: 'Auras' },
   background: { name: 'Backgrounds', required: true },
 };
+export const slotName = c => c.pieces ? 'Full set' : SLOTS[c.slot].name;
 export const RARITIES = {
   starter:   { name: 'Starter',   color: '#a9b3d6' },
   common:    { name: 'Common',    color: '#c9d2ee', range: [25, 75] },
@@ -22,8 +24,8 @@ export const RARITIES = {
 // Shop aisles. An item may appear in one aisle: the first that matches.
 export const AISLES = [
   ['armor', 'Armor and robes', c => c.armor], ['hat', 'Hats and helmets', c => c.slot === 'hat'], ['tops', 'Shirts and jackets', c => c.slot === 'shirt' || c.slot === 'jacket'],
-  ['pants', 'Pants and skirts', c => c.slot === 'pants'], ['shoes', 'Shoes and boots', c => c.slot === 'shoes'], ['jewelry', 'Glasses and jewelry', c => c.slot === 'face' || c.slot === 'neck'],
-  ['back', 'Capes and wings', c => c.slot === 'back'], ['held', 'Held items', c => c.slot === 'held'], ['costume', 'Costumes', c => c.slot === 'costume'], ['pet', 'Pets', c => c.slot === 'pet'],
+  ['pants', 'Pants and skirts', c => c.slot === 'pants'], ['shoes', 'Shoes and boots', c => c.slot === 'shoes'], ['gloves', 'Gloves', c => c.slot === 'gloves'], ['jewelry', 'Glasses and jewelry', c => c.slot === 'face' || c.slot === 'neck'],
+  ['back', 'Capes and wings', c => c.slot === 'back'], ['held', 'Held items', c => c.slot === 'held'], ['costume', 'Full sets', c => c.slot === 'costume'], ['pet', 'Pets', c => c.slot === 'pet'],
   ['background', 'Backgrounds', c => c.slot === 'background'], ['aura', 'Auras and effects', c => c.slot === 'aura'],
 ].map(([id, name, test]) => ({ id, name, test }));
 export const aisleOf = c => AISLES.find(a => a.test(c)).id;
@@ -109,13 +111,23 @@ export const COSMETICS = [
   trained('jacket', 'jacket-titan', 'Titanborn Armor', 'health', 2, { armor: true }), trained('jacket', 'jacket-oracle', "Oracle's Ceremonial Robes", 'growth', 2, { armor: true }),
   trained('hat', 'hat-keeper', 'Crown of the Keeper', 'home', 2), trained('aura', 'aura-dreams', 'Architect of Dreams', 'creative', 2),
 
-  i('costume', 'costume-tux', 'Midnight Tuxedo', 'uncommon', 150),
+  i('costume', 'costume-tux', 'Midnight Tuxedo', 'uncommon', 150, { pieces: ['jacket-tux', 'pants-tux'] }),
+  i('jacket', 'jacket-tux', 'Midnight Tailcoat', 'uncommon', 100), i('pants', 'pants-tux', 'Midnight Trousers', 'common', 50),
   i('face', 'face-monocle', "Baron's Monocle", 'common', 45), i('neck', 'neck-moon', 'Moonstone Amulet', 'uncommon', 120),
   i('pet', 'pet-cat', 'Midnight Cat', 'uncommon', 180), i('aura', 'aura-fireflies', 'Firefly Dance', 'uncommon', 160), i('aura', 'aura-embers', 'Emberstorm', 'epic', 600, { level: 6 }),
+
+  i('pants', 'pants-shorts', 'Rambling Shorts', 'common', 30), i('shoes', 'shoes-casual', "Cobbler's Runabouts", 'common', 35), i('shoes', 'shoes-tall', 'Marshstrider Boots', 'common', 60),
+  i('gloves', 'gloves-leather', 'Work Gloves', 'common', 30), i('gloves', 'gloves-wool', 'Winter Mittens', 'common', 35),
+  i('gloves', 'gloves-silk', 'Opera Gloves', 'uncommon', 110), i('gloves', 'gloves-gauntlet', 'Sunforged Gauntlets', 'rare', 260, { level: 3 }),
 ];
 export const BY_ID = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
 
 export const DEFAULT_EQUIP = {
-  hat: null, face: null, neck: null, shirt: 'shirt-linen', jacket: null, costume: null, pants: 'pants-brown',
-  shoes: 'shoes-worn', back: null, held: null, pet: null, aura: null, background: 'bg-meadow',
+  hat: null, face: null, neck: null, shirt: 'shirt-linen', jacket: null, pants: 'pants-brown',
+  shoes: 'shoes-worn', gloves: null, back: null, held: null, pet: null, aura: null, background: 'bg-meadow',
 };
+// Saves from when the tuxedo was one locked costume: the same look, now worn as separate pieces.
+export function splitSets({ costume, ...worn } = {}) {
+  for (const id of (Object.hasOwn(BY_ID, costume ?? '') && BY_ID[costume].pieces) || []) worn[BY_ID[id].slot] = id;
+  return worn;
+}

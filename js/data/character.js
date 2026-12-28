@@ -24,10 +24,10 @@ export const TRAITS = {
 export const DEFAULT_LOOK = { frame: 'neutral', build: 'average', skin: '#f6c7a0', shape: 'round', eyes: 'round', eyeColor: '#3a2a24', brows: 'soft', nose: 'small', mouth: 'smile', hair: 'hair-crop', hairColor: '#5a3524', beard: 'none', ears: 'human', horns: 'none', marks: 'none' };
 // Starting points only. Every trait stays open to everyone afterwards.
 export const PRESETS = {
-  human: { name: 'Human', look: { ...DEFAULT_LOOK } },
+  human: { name: 'Human', look: { ...DEFAULT_LOOK, eyeColor: '#2f6fb5' } },
   elf: { name: 'Elf', look: { ...DEFAULT_LOOK, build: 'slender', skin: '#ffe0c7', shape: 'heart', eyes: 'almond', eyeColor: '#2f8a56', brows: 'raised', nose: 'pointed', hair: 'hair-long', hairColor: '#dfe4f2', ears: 'elf' } },
   orc: { name: 'Orc', look: { ...DEFAULT_LOOK, frame: 'masculine', build: 'sturdy', skin: '#8a9a4e', shape: 'square', eyeColor: '#b5702a', brows: 'bushy', nose: 'broad', mouth: 'tusks', hair: 'hair-topknot', hairColor: '#2b2233', ears: 'orc', marks: 'paint' } },
-  alien: { name: 'Alien', look: { ...DEFAULT_LOOK, build: 'slender', skin: '#7fbf5a', shape: 'heart', eyes: 'alien', eyeColor: '#8fd8ee', brows: 'none', nose: 'slits', mouth: 'neutral', hair: 'hair-none', ears: 'none', horns: 'antennae', marks: 'spots' } },
+  alien: { name: 'Alien', look: { ...DEFAULT_LOOK, skin: '#7fbf5a', shape: 'heart', eyes: 'alien', eyeColor: '#8a5cd0', brows: 'none', nose: 'slits', mouth: 'neutral', hair: 'hair-none', ears: 'none', horns: 'antennae', marks: 'spots' } },
 };
 export const allows = (trait, id) => TRAITS[trait].choices.some(c => c.id === id);
 export const cleanLook = raw => Object.fromEntries(Object.keys(TRAITS).map(k => [k, allows(k, raw?.[k]) ? raw[k] : DEFAULT_LOOK[k]]));

@@ -15,7 +15,7 @@
   "hat-wool": {
    "slot": "hat",
    "name": "Wool Cap",
-   "file": "items/hat/hat-wool.png",
+   "file": "../../assets/pixel/items/hat/hat-wool.png",
    "canvas": [
     160,
     304
@@ -24,7 +24,7 @@
   "hat-straw": {
    "slot": "hat",
    "name": "Harvest Straw Hat",
-   "file": "items/hat/hat-straw.png",
+   "file": "../../assets/pixel/items/hat/hat-straw.png",
    "canvas": [
     160,
     304
@@ -33,7 +33,7 @@
   "hat-flowers": {
    "slot": "hat",
    "name": "Wildflower Crown",
-   "file": "items/hat/hat-flowers.png",
+   "file": "../../assets/pixel/items/hat/hat-flowers.png",
    "canvas": [
     160,
     304
@@ -42,7 +42,7 @@
   "hat-feather": {
    "slot": "hat",
    "name": "Feathered Cap",
-   "file": "items/hat/hat-feather.png",
+   "file": "../../assets/pixel/items/hat/hat-feather.png",
    "canvas": [
     160,
     304
@@ -51,7 +51,7 @@
   "hat-horned": {
    "slot": "hat",
    "name": "Horned Helm",
-   "file": "items/hat/hat-horned.png",
+   "file": "../../assets/pixel/items/hat/hat-horned.png",
    "canvas": [
     160,
     304
@@ -60,7 +60,7 @@
   "hat-wizard": {
    "slot": "hat",
    "name": "Stargazer Hat",
-   "file": "items/hat/hat-wizard.png",
+   "file": "../../assets/pixel/items/hat/hat-wizard.png",
    "canvas": [
     160,
     304
@@ -69,7 +69,7 @@
   "hat-dragon": {
    "slot": "hat",
    "name": "Crown of the Last Dragon",
-   "file": "items/hat/hat-dragon.png",
+   "file": "../../assets/pixel/items/hat/hat-dragon.png",
    "canvas": [
     160,
     304
@@ -78,7 +78,7 @@
   "hat-laurel": {
    "slot": "hat",
    "name": "Laurel of Thirty Suns",
-   "file": "items/hat/hat-laurel.png",
+   "file": "../../assets/pixel/items/hat/hat-laurel.png",
    "canvas": [
     160,
     304
@@ -87,7 +87,7 @@
   "shirt-linen": {
    "slot": "shirt",
    "name": "Homespun Tunic",
-   "file": "items/shirt/shirt-linen.png",
+   "file": "../../assets/pixel/items/shirt/shirt-linen.png",
    "canvas": [
     160,
     304
@@ -96,7 +96,7 @@
   "shirt-fern": {
    "slot": "shirt",
    "name": "Fern Tunic",
-   "file": "items/shirt/shirt-fern.png",
+   "file": "../../assets/pixel/items/shirt/shirt-fern.png",
    "canvas": [
     160,
     304
@@ -105,7 +105,7 @@
   "shirt-blue": {
    "slot": "shirt",
    "name": "Dyer's Blue Tunic",
-   "file": "items/shirt/shirt-blue.png",
+   "file": "../../assets/pixel/items/shirt/shirt-blue.png",
    "canvas": [
     160,
     304
@@ -114,7 +114,7 @@
   "shirt-stripe": {
    "slot": "shirt",
    "name": "Harbor Stripes",
-   "file": "items/shirt/shirt-stripe.png",
+   "file": "../../assets/pixel/items/shirt/shirt-stripe.png",
    "canvas": [
     160,
     304
@@ -123,7 +123,7 @@
   "shirt-guild": {
    "slot": "shirt",
    "name": "Guild Doublet",
-   "file": "items/shirt/shirt-guild.png",
+   "file": "../../assets/pixel/items/shirt/shirt-guild.png",
    "canvas": [
     160,
     304
@@ -132,7 +132,7 @@
   "shirt-rune": {
    "slot": "shirt",
    "name": "Runewoven Robe",
-   "file": "items/shirt/shirt-rune.png",
+   "file": "../../assets/pixel/items/shirt/shirt-rune.png",
    "canvas": [
     160,
     304
@@ -141,7 +141,7 @@
   "shirt-scale": {
    "slot": "shirt",
    "name": "Dragonscale Mail",
-   "file": "items/shirt/shirt-scale.png",
+   "file": "../../assets/pixel/items/shirt/shirt-scale.png",
    "canvas": [
     160,
     304
@@ -150,7 +150,7 @@
   "shirt-oath": {
    "slot": "shirt",
    "name": "Oathbound Tabard",
-   "file": "items/shirt/shirt-oath.png",
+   "file": "../../assets/pixel/items/shirt/shirt-oath.png",
    "canvas": [
     160,
     304
@@ -159,7 +159,7 @@
   "jacket-vest": {
    "slot": "jacket",
    "name": "Tinker Vest",
-   "file": "items/jacket/jacket-vest.png",
+   "file": "../../assets/pixel/items/jacket/jacket-vest.png",
    "canvas": [
     160,
     304
@@ -168,7 +168,7 @@
   "jacket-ranger": {
    "slot": "jacket",
    "name": "Ranger's Coat",
-   "file": "items/jacket/jacket-ranger.png",
+   "file": "../../assets/pixel/items/jacket/jacket-ranger.png",
    "canvas": [
     160,
     304
@@ -177,7 +177,7 @@
   "jacket-royal": {
    "slot": "jacket",
    "name": "Winter Court Coat",
-   "file": "items/jacket/jacket-royal.png",
+   "file": "../../assets/pixel/items/jacket/jacket-royal.png",
    "canvas": [
     160,
     304
@@ -186,7 +186,7 @@
   "jacket-star": {
    "slot": "jacket",
    "name": "Starlit Greatcoat",
-   "file": "items/jacket/jacket-star.png",
+   "file": "../../assets/pixel/items/jacket/jacket-star.png",
    "canvas": [
     160,
     304
@@ -195,7 +195,7 @@
   "pants-brown": {
    "slot": "pants",
    "name": "Trail Breeches",
-   "file": "items/pants/pants-brown.png",
+   "file": "../../assets/pixel/items/pants/pants-brown.png",
    "canvas": [
     160,
     304
@@ -204,7 +204,7 @@
   "pants-slate": {
    "slot": "pants",
    "name": "Slate Trousers",
-   "file": "items/pants/pants-slate.png",
+   "file": "../../assets/pixel/items/pants/pants-slate.png",
    "canvas": [
     160,
     304
@@ -213,7 +213,7 @@
   "pants-moss": {
    "slot": "pants",
    "name": "Moss Leggings",
-   "file": "items/pants/pants-moss.png",
+   "file": "../../assets/pixel/items/pants/pants-moss.png",
    "canvas": [
     160,
     304
@@ -222,7 +222,7 @@
   "pants-skirt": {
    "slot": "pants",
    "name": "Wayfarer's Skirt",
-   "file": "items/pants/pants-skirt.png",
+   "file": "../../assets/pixel/items/pants/pants-skirt.png",
    "canvas": [
     160,
     304
@@ -231,7 +231,7 @@
   "pants-squire": {
    "slot": "pants",
    "name": "Squire's Greaves",
-   "file": "items/pants/pants-squire.png",
+   "file": "../../assets/pixel/items/pants/pants-squire.png",
    "canvas": [
     160,
     304
@@ -240,7 +240,7 @@
   "pants-moon": {
    "slot": "pants",
    "name": "Moonsilver Greaves",
-   "file": "items/pants/pants-moon.png",
+   "file": "../../assets/pixel/items/pants/pants-moon.png",
    "canvas": [
     160,
     304
@@ -249,7 +249,7 @@
   "shoes-worn": {
    "slot": "shoes",
    "name": "Worn Boots",
-   "file": "items/shoes/shoes-worn.png",
+   "file": "../../assets/pixel/items/shoes/shoes-worn.png",
    "canvas": [
     160,
     304
@@ -258,7 +258,7 @@
   "shoes-sandal": {
    "slot": "shoes",
    "name": "Pilgrim Sandals",
-   "file": "items/shoes/shoes-sandal.png",
+   "file": "../../assets/pixel/items/shoes/shoes-sandal.png",
    "canvas": [
     160,
     304
@@ -267,7 +267,7 @@
   "shoes-felt": {
    "slot": "shoes",
    "name": "Felt Slippers",
-   "file": "items/shoes/shoes-felt.png",
+   "file": "../../assets/pixel/items/shoes/shoes-felt.png",
    "canvas": [
     160,
     304
@@ -276,7 +276,7 @@
   "shoes-red": {
    "slot": "shoes",
    "name": "Red Riding Boots",
-   "file": "items/shoes/shoes-red.png",
+   "file": "../../assets/pixel/items/shoes/shoes-red.png",
    "canvas": [
     160,
     304
@@ -285,7 +285,7 @@
   "shoes-fur": {
    "slot": "shoes",
    "name": "Fur-lined Boots",
-   "file": "items/shoes/shoes-fur.png",
+   "file": "../../assets/pixel/items/shoes/shoes-fur.png",
    "canvas": [
     160,
     304
@@ -294,7 +294,7 @@
   "shoes-wing": {
    "slot": "shoes",
    "name": "Winged Boots",
-   "file": "items/shoes/shoes-wing.png",
+   "file": "../../assets/pixel/items/shoes/shoes-wing.png",
    "canvas": [
     160,
     304
@@ -303,7 +303,7 @@
   "shoes-gold": {
    "slot": "shoes",
    "name": "Gilded Sabatons",
-   "file": "items/shoes/shoes-gold.png",
+   "file": "../../assets/pixel/items/shoes/shoes-gold.png",
    "canvas": [
     160,
     304
@@ -312,37 +312,37 @@
   "back-pack": {
    "slot": "back",
    "name": "Traveler's Pack",
-   "file": "items/back/back-pack.png",
+   "file": "../../assets/pixel/items/back/back-pack.png",
    "canvas": [
     256,
     304
    ],
-   "front": "items/back/back-pack.front.png"
+   "front": "../../assets/pixel/items/back/back-pack.front.png"
   },
   "back-cape": {
    "slot": "back",
    "name": "Crimson Cape",
-   "file": "items/back/back-cape.png",
+   "file": "../../assets/pixel/items/back/back-cape.png",
    "canvas": [
     256,
     304
    ],
-   "front": "items/back/back-cape.front.png"
+   "front": "../../assets/pixel/items/back/back-cape.front.png"
   },
   "back-raven": {
    "slot": "back",
    "name": "Raven Cloak",
-   "file": "items/back/back-raven.png",
+   "file": "../../assets/pixel/items/back/back-raven.png",
    "canvas": [
     256,
     304
    ],
-   "front": "items/back/back-raven.front.png"
+   "front": "../../assets/pixel/items/back/back-raven.front.png"
   },
   "back-phoenix": {
    "slot": "back",
    "name": "Phoenix Wings",
-   "file": "items/back/back-phoenix.png",
+   "file": "../../assets/pixel/items/back/back-phoenix.png",
    "canvas": [
     256,
     304
@@ -351,7 +351,7 @@
   "back-banner": {
    "slot": "back",
    "name": "Banner of the Six",
-   "file": "items/back/back-banner.png",
+   "file": "../../assets/pixel/items/back/back-banner.png",
    "canvas": [
     256,
     304
@@ -360,7 +360,7 @@
   "acc-specs": {
    "slot": "face",
    "name": "Round Spectacles",
-   "file": "items/face/acc-specs.png",
+   "file": "../../assets/pixel/items/face/acc-specs.png",
    "canvas": [
     256,
     304
@@ -369,7 +369,7 @@
   "acc-scarf": {
    "slot": "neck",
    "name": "Knitted Scarf",
-   "file": "items/neck/acc-scarf.png",
+   "file": "../../assets/pixel/items/neck/acc-scarf.png",
    "canvas": [
     256,
     304
@@ -378,7 +378,7 @@
   "acc-staff": {
    "slot": "held",
    "name": "Walking Staff",
-   "file": "items/held/acc-staff.png",
+   "file": "../../assets/pixel/items/held/acc-staff.png",
    "canvas": [
     256,
     304
@@ -388,7 +388,7 @@
   "acc-lantern": {
    "slot": "held",
    "name": "Wayfinder Lantern",
-   "file": "items/held/acc-lantern.png",
+   "file": "../../assets/pixel/items/held/acc-lantern.png",
    "canvas": [
     256,
     304
@@ -397,7 +397,7 @@
   "acc-tome": {
    "slot": "held",
    "name": "Spellbook",
-   "file": "items/held/acc-tome.png",
+   "file": "../../assets/pixel/items/held/acc-tome.png",
    "canvas": [
     256,
     304
@@ -406,7 +406,7 @@
   "acc-shield": {
    "slot": "held",
    "name": "Oaken Shield",
-   "file": "items/held/acc-shield.png",
+   "file": "../../assets/pixel/items/held/acc-shield.png",
    "canvas": [
     256,
     304
@@ -415,7 +415,7 @@
   "acc-drake": {
    "slot": "pet",
    "name": "Ember Drakeling",
-   "file": "items/pet/acc-drake.png",
+   "file": "../../assets/pixel/items/pet/acc-drake.png",
    "canvas": [
     256,
     304
@@ -424,7 +424,7 @@
   "acc-sword": {
    "slot": "held",
    "name": "Dragonslayer's Blade",
-   "file": "items/held/acc-sword.png",
+   "file": "../../assets/pixel/items/held/acc-sword.png",
    "canvas": [
     256,
     304
@@ -434,7 +434,7 @@
   "shirt-apron": {
    "slot": "shirt",
    "name": "Hearthkeeper's Apron",
-   "file": "items/shirt/shirt-apron.png",
+   "file": "../../assets/pixel/items/shirt/shirt-apron.png",
    "canvas": [
     160,
     304
@@ -443,7 +443,7 @@
   "acc-broom": {
    "slot": "held",
    "name": "Enchanted Broom",
-   "file": "items/held/acc-broom.png",
+   "file": "../../assets/pixel/items/held/acc-broom.png",
    "canvas": [
     256,
     304
@@ -453,7 +453,7 @@
   "shoes-strider": {
    "slot": "shoes",
    "name": "Strider Boots",
-   "file": "items/shoes/shoes-strider.png",
+   "file": "../../assets/pixel/items/shoes/shoes-strider.png",
    "canvas": [
     160,
     304
@@ -462,7 +462,7 @@
   "shirt-iron": {
    "slot": "shirt",
    "name": "Ironheart Plate",
-   "file": "items/shirt/shirt-iron.png",
+   "file": "../../assets/pixel/items/shirt/shirt-iron.png",
    "canvas": [
     160,
     304
@@ -471,7 +471,7 @@
   "hat-scholar": {
    "slot": "hat",
    "name": "Scholar's Cap",
-   "file": "items/hat/hat-scholar.png",
+   "file": "../../assets/pixel/items/hat/hat-scholar.png",
    "canvas": [
     160,
     304
@@ -480,7 +480,7 @@
   "jacket-sage": {
    "slot": "jacket",
    "name": "Archsage's Robe",
-   "file": "items/jacket/jacket-sage.png",
+   "file": "../../assets/pixel/items/jacket/jacket-sage.png",
    "canvas": [
     160,
     304
@@ -489,7 +489,7 @@
   "pants-oath": {
    "slot": "pants",
    "name": "Oathkeeper Greaves",
-   "file": "items/pants/pants-oath.png",
+   "file": "../../assets/pixel/items/pants/pants-oath.png",
    "canvas": [
     160,
     304
@@ -498,7 +498,7 @@
   "hat-resolve": {
    "slot": "hat",
    "name": "Helm of Resolve",
-   "file": "items/hat/hat-resolve.png",
+   "file": "../../assets/pixel/items/hat/hat-resolve.png",
    "canvas": [
     160,
     304
@@ -507,7 +507,7 @@
   "hat-dawn": {
    "slot": "hat",
    "name": "Dawn Circlet",
-   "file": "items/hat/hat-dawn.png",
+   "file": "../../assets/pixel/items/hat/hat-dawn.png",
    "canvas": [
     160,
     304
@@ -516,17 +516,17 @@
   "back-spirit": {
    "slot": "back",
    "name": "Spiritwarden's Veil",
-   "file": "items/back/back-spirit.png",
+   "file": "../../assets/pixel/items/back/back-spirit.png",
    "canvas": [
     256,
     304
    ],
-   "front": "items/back/back-spirit.front.png"
+   "front": "../../assets/pixel/items/back/back-spirit.front.png"
   },
   "acc-tankard": {
    "slot": "held",
    "name": "Fireside Tankard",
-   "file": "items/held/acc-tankard.png",
+   "file": "../../assets/pixel/items/held/acc-tankard.png",
    "canvas": [
     256,
     304
@@ -535,17 +535,17 @@
   "back-mantle": {
    "slot": "back",
    "name": "Bannerbearer's Mantle",
-   "file": "items/back/back-mantle.png",
+   "file": "../../assets/pixel/items/back/back-mantle.png",
    "canvas": [
     256,
     304
    ],
-   "front": "items/back/back-mantle.front.png"
+   "front": "../../assets/pixel/items/back/back-mantle.front.png"
   },
   "acc-brush": {
    "slot": "held",
    "name": "Giant's Paintbrush",
-   "file": "items/held/acc-brush.png",
+   "file": "../../assets/pixel/items/held/acc-brush.png",
    "canvas": [
     256,
     304
@@ -555,7 +555,7 @@
   "jacket-maker": {
    "slot": "jacket",
    "name": "Master Crafter's Coat",
-   "file": "items/jacket/jacket-maker.png",
+   "file": "../../assets/pixel/items/jacket/jacket-maker.png",
    "canvas": [
     160,
     304
@@ -564,7 +564,7 @@
   "acc-satchel": {
    "slot": "neck",
    "name": "Coinkeeper's Satchel",
-   "file": "items/neck/acc-satchel.png",
+   "file": "../../assets/pixel/items/neck/acc-satchel.png",
    "canvas": [
     256,
     304
@@ -573,7 +573,7 @@
   "hat-vault": {
    "slot": "hat",
    "name": "Vaultwarden's Crown",
-   "file": "items/hat/hat-vault.png",
+   "file": "../../assets/pixel/items/hat/hat-vault.png",
    "canvas": [
     160,
     304
@@ -582,17 +582,17 @@
   "back-bedroll": {
    "slot": "back",
    "name": "Pathfinder's Bedroll",
-   "file": "items/back/back-bedroll.png",
+   "file": "../../assets/pixel/items/back/back-bedroll.png",
    "canvas": [
     256,
     304
    ],
-   "front": "items/back/back-bedroll.front.png"
+   "front": "../../assets/pixel/items/back/back-bedroll.front.png"
   },
   "acc-beacon": {
    "slot": "held",
    "name": "Beacon Staff",
-   "file": "items/held/acc-beacon.png",
+   "file": "../../assets/pixel/items/held/acc-beacon.png",
    "canvas": [
     256,
     304
@@ -602,7 +602,7 @@
   "back-hope": {
    "slot": "back",
    "name": "Wings of Hope",
-   "file": "items/back/back-hope.png",
+   "file": "../../assets/pixel/items/back/back-hope.png",
    "canvas": [
     256,
     304
@@ -611,7 +611,7 @@
   "jacket-titan": {
    "slot": "jacket",
    "name": "Titanborn Armor",
-   "file": "items/jacket/jacket-titan.png",
+   "file": "../../assets/pixel/items/jacket/jacket-titan.png",
    "canvas": [
     160,
     304
@@ -620,7 +620,7 @@
   "jacket-oracle": {
    "slot": "jacket",
    "name": "Oracle's Ceremonial Robes",
-   "file": "items/jacket/jacket-oracle.png",
+   "file": "../../assets/pixel/items/jacket/jacket-oracle.png",
    "canvas": [
     160,
     304
@@ -629,7 +629,7 @@
   "hat-keeper": {
    "slot": "hat",
    "name": "Crown of the Keeper",
-   "file": "items/hat/hat-keeper.png",
+   "file": "../../assets/pixel/items/hat/hat-keeper.png",
    "canvas": [
     160,
     304
@@ -638,7 +638,7 @@
   "aura-dreams": {
    "slot": "aura",
    "name": "Architect of Dreams",
-   "file": "items/aura/aura-dreams.png",
+   "file": "../../assets/pixel/items/aura/aura-dreams.png",
    "canvas": [
     256,
     304
@@ -647,7 +647,7 @@
   "costume-tux": {
    "slot": "costume",
    "name": "Midnight Tuxedo",
-   "file": "items/costume/costume-tux.png",
+   "file": "../../assets/pixel/items/costume/costume-tux.png",
    "canvas": [
     160,
     304
@@ -656,7 +656,7 @@
   "face-monocle": {
    "slot": "face",
    "name": "Baron's Monocle",
-   "file": "items/face/face-monocle.png",
+   "file": "../../assets/pixel/items/face/face-monocle.png",
    "canvas": [
     256,
     304
@@ -665,7 +665,7 @@
   "neck-moon": {
    "slot": "neck",
    "name": "Moonstone Amulet",
-   "file": "items/neck/neck-moon.png",
+   "file": "../../assets/pixel/items/neck/neck-moon.png",
    "canvas": [
     256,
     304
@@ -674,7 +674,7 @@
   "pet-cat": {
    "slot": "pet",
    "name": "Midnight Cat",
-   "file": "items/pet/pet-cat.png",
+   "file": "../../assets/pixel/items/pet/pet-cat.png",
    "canvas": [
     256,
     304
@@ -683,7 +683,7 @@
   "aura-fireflies": {
    "slot": "aura",
    "name": "Firefly Dance",
-   "file": "items/aura/aura-fireflies.png",
+   "file": "../../assets/pixel/items/aura/aura-fireflies.png",
    "canvas": [
     256,
     304
@@ -692,7 +692,7 @@
   "aura-embers": {
    "slot": "aura",
    "name": "Emberstorm",
-   "file": "items/aura/aura-embers.png",
+   "file": "../../assets/pixel/items/aura/aura-embers.png",
    "canvas": [
     256,
     304

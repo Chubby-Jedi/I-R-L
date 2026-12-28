@@ -11,6 +11,7 @@ import * as view from './screens.js';
 import * as fel from './fellowship.js';
 import { createDemoSocial } from '../social/demo.js';
 import { shares } from '../social/privacy.js';
+import { startHeroes } from './heroes.js';
 import { $, esc, openSheet, closeSheet, sheetOpen, toast, coinBurst, countUp, clearToasts } from './dom.js';
 
 let storage;
@@ -160,7 +161,7 @@ const actions = {
   make: () => { ui.make = newDraft(store.state); render(); scrollTo(0, 0); }, leavemaker: () => { ui.make = null; render(); scrollTo(0, 0); },
   section: d => { ui.make.section = d.id; redrawMaker(d); },
   preset: d => { if (Object.hasOwn(PRESETS, d.id)) ui.make.look = { ...PRESETS[d.id].look }; redrawMaker(d); },
-  trait: d => { if (TRAITS[d.key]) { if (allows(d.key, d.id)) ui.make.look[d.key] = d.id; } else if (game.owns(store.state, d.id)) ui.make.wear = { ...ui.make.wear, [d.key]: d.id, costume: null }; redrawMaker(d); },
+  trait: d => { if (TRAITS[d.key]) { if (allows(d.key, d.id)) ui.make.look[d.key] = d.id; } else if (game.owns(store.state, d.id)) ui.make.wear = { ...ui.make.wear, [d.key]: d.id }; redrawMaker(d); },
   randomize: () => { ui.make.look = randomLook(); redrawMaker(); },
   resetlook: () => { const s = store.state; ui.make.look = s.onboarded ? { ...s.look } : { ...DEFAULT_LOOK }; ui.make.wear = { ...s.equipped }; redrawMaker(); },
   savelook: () => { if (act(commitDraft)?.ok === false) return; ui.make = null; render(); scrollTo(0, 0); toast('Character saved', '', null, 2500); },
@@ -170,7 +171,7 @@ const actions = {
   titles: () => openSheet(view.titlesSheet(store.state)), stat: d => openSheet(view.statSheet(store.state, d.id)),
   tocat: d => { ui.cat = d.id; closeSheet(); if (tab() === 'activities') render(); location.hash = 'activities'; },
   title: d => { act(s => { if (s.titles.includes(d.id)) s.title = d.id; }); const y = $('#sheet').scrollTop; openSheet($('#sheet .levelup') ? view.celebrate(store.state, ui.party) : view.titlesSheet(store.state)); $('#sheet').scrollTop = y; },
-  wear: d => { act(s => game.equip(s, BY_ID[d.id].slot, d.id)); openSheet(view.celebrate(store.state, ui.party)); },
+  wear: d => { act(s => game.wear(s, d.id)); openSheet(view.celebrate(store.state, ui.party)); },
   feltab: d => { ui.fel = d.id; render(); },
   profile: d => { const p = someone(d.id); if (p) openSheet(fel.profileSheet(fellows, p, Date.now())); },
   react: d => sync(social.react(d.id, d.key)),
@@ -191,12 +192,12 @@ const actions = {
   'delete-yes': d => { act(s => { s.activities = s.activities.filter(a => a.id !== d.id); }); closeSheet(); toast('Activity deleted'); },
   view: d => openSheet(view.itemSheet(store.state, d.id)),
   buy: d => {
-    const r = act(s => { const b = game.buy(s, d.id, Date.now()); if (b.ok) game.equip(s, b.item.slot, b.item.id); return b; });
+    const r = act(s => { const b = game.buy(s, d.id, Date.now()); if (b.ok) game.wear(s, b.item.id); return b; });
     if (!r.ok) return;
     closeSheet(); toast(`${r.item.name} is yours`, r.ach.length ? `Achievement: ${r.ach.map(a => a.name).join(', ')}` : 'Your hero is wearing it now.'); $('.stage .hero')?.classList.add('cheer');
   },
   equip: d => {
-    const r = act(s => game.equip(s, BY_ID[d.id].slot, d.id));
+    const r = act(s => game.wear(s, d.id));
     if (r.ok) { if (sheetOpen()) closeSheet(); toast(`${BY_ID[d.id].name} equipped`, '', null, 2500); }
   },
   unequip: d => act(s => game.equip(s, d.key, null)),
@@ -247,6 +248,7 @@ const tick = () => { if (document.hidden) return; const d = dayKey(Date.now()), 
 setInterval(tick, 30000);
 document.addEventListener('visibilitychange', tick);
 
+startHeroes();
 render();
 sync();
 if (!store.state.onboarded) openWelcome();

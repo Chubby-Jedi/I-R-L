@@ -2,7 +2,7 @@
 import { SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS } from '../data/config.js';
 import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLE, oldTitleId } from '../data/progression.js';
-import { BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
+import { BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../data/cosmetics.js';
 import { DEFAULT_LOOK, cleanLook, lookFromV1 } from '../data/character.js';
 import { dayKey, weekKey } from './time.js';
 import { owns, grantTitles } from './game.js';
@@ -38,7 +38,10 @@ export function cleanActivity(a) {
     cooldown: int(a.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(a.max, 1, LIMITS.maxPerDay, 3), pinned: a.pinned === true, private: a.private === true,
   };
 }
-const cleanOutfit = (raw, may) => Object.fromEntries(Object.keys(SLOTS).map(slot => { const id = raw?.[slot]; return [slot, has(BY_ID, id) && BY_ID[id].slot === slot && may(id) ? id : DEFAULT_EQUIP[slot]]; }));
+function cleanOutfit(raw, may) {
+  const worn = splitSets(isObj(raw) ? raw : {}), ok = (slot, id) => has(BY_ID, id) && BY_ID[id].slot === slot && may(id);
+  return Object.fromEntries(Object.keys(SLOTS).map(slot => [slot, ok(slot, worn[slot]) ? worn[slot] : ok(slot, raw?.[slot]) ? raw[slot] : DEFAULT_EQUIP[slot]]));
+}
 const cleanEntry = e => {
   if (!isObj(e) || !okId(e.id) || !okId(e.aid) || !has(CATEGORIES, e.cat) || !okTime(e.t)) return null;
   const key = v => typeof v === 'string' && /^\d{4,6}-\d\d-\d\d$/.test(v);
