@@ -29,6 +29,8 @@ export const NO_HORNS = ['hat-horned',
   'hat-knight', 'hat-frog', 'hat-antlers', 'hat-kraken', 'hat-mushroom', 'hat-jester', 'hat-storm'];            // this helm has horns of its own
 export const OVER_SHOES = ['pants-skirt',
   'pants-bell', 'pants-hakama', 'pants-gown', 'pants-harem'];         // hems that fall over tall boots
+// Legwear with spikes at the shin loses them inside a tall boot: nothing is drawn below the line.
+export const TUCKS = { 'pants-frost': 250, 'pants-demon': 250 }, TALL = ['shoes-tall', 'shoes-cowboy', 'shoes-frost', 'shoes-knight', 'shoes-pirate', 'shoes-rain', 'journey-boots', 'journey-cavalier'];
 export const OVER_SLEEVES = ['gloves-gauntlet',
   'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
 export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
@@ -48,3 +50,7 @@ export const EXACT = {
   eye: { '#2f6fb5': RAMPS.eye, '#8a5cd0': ['#25124a', '#3d1f78', '#5a34a2', '#7a4bcc', '#9c70e4', '#c09af6', '#e2ceff'] },
 };
 export const BLUSHES = ['#ffe0c7', '#f6c7a0', '#dfa274', '#f59ac4']; // skin the pink cheeks suit
+
+// Backgrounds that are pictures: assets/pixel/scenes/<id>.png, 480 x 300. Any other background is drawn by SCENES in core/art.js.
+// The hero stands on the ground at y = 264. Keep the middle calm, because the hero and pet cover it.
+export const PIXEL_SCENES = ['bg-bedroom', 'bg-beach', 'bg-city', 'bg-frost', 'bg-sunken', 'bg-stars', 'journey-garden'];

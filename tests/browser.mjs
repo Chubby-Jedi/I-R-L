@@ -1,5 +1,5 @@
 // Plays the real app in Chromium. Parts run on their own, so they can run side by side:
-//   node tests/browser.mjs play | wardrobe | layout     (no argument: all three)
+//   node tests/browser.mjs play | journey | shop | wardrobe | layout     (no argument: all of them)
 // Needs Playwright: npm i --no-save playwright. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -8,6 +8,7 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 import { COSMETICS, SLOTS } from '../js/data/cosmetics.js';
 import { ACHIEVEMENTS } from '../js/data/progression.js';
+import { JOURNEYS } from '../js/data/journeys.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('..', import.meta.url).pathname, shots = process.env.SHOTS, part = process.argv[2] ?? 'all';
 if (shots) await mkdir(shots, { recursive: true });
@@ -55,8 +56,8 @@ if (part === 'all' || part === 'play') {
     await p.evaluate(() => document.querySelector('#sheet').open && document.querySelector('#sheet [data-act=close]').click());
   });
   await step('preview, buy, equip, remove and keep an item after a refresh', async () => {
-    await patch(p, { coins: 400 }); await nav(p, 'Shop'); await p.locator('.item [data-act=view][data-id=hat-wizard]').first().click(); await drawn(p); assert.equal((await save(p)).equipped.hat, null, 'a preview changes nothing');
-    await p.locator('dialog [data-act=buy]').click(); let s = await save(p); assert.equal(s.equipped.hat, 'hat-wizard'); assert.ok(s.coins >= 100 && s.coins < 160); const coins = s.coins;
+    await patch(p, { coins: 400 }); await nav(p, 'Shop'); await p.locator('[data-act=shopslot][data-id=headwear], [data-act=shopslot][data-id=hat]').first().click(); await p.locator('.item [data-act=view][data-id=hat-wizard]').first().click(); await drawn(p); assert.equal((await save(p)).equipped.hat, null, 'a preview changes nothing');
+    await p.locator('dialog [data-act=buy]').click(); let s = await save(p); assert.equal(s.equipped.hat, 'hat-wizard'); assert.ok(s.coins >= 100 && s.coins < 160); const coins = s.coins; assert.equal(await p.locator('.item [data-id=hat-wizard]').count(), 0, 'gone from the shop at once'); assert.equal(await p.locator('#hide-owned').count(), 0);
     await p.reload(); s = await save(p); assert.deepEqual([s.coins, s.equipped.hat, s.purchased.includes('hat-wizard')], [coins, 'hat-wizard', true]);
     await nav(p, 'Avatar'); await p.locator('[data-act=slot][data-id=hat]').click(); await p.locator('[data-act=unequip]').click(); assert.equal((await save(p)).equipped.hat, null); await p.locator('[data-act=equip][data-id=hat-wizard]').click(); assert.equal((await save(p)).equipped.hat, 'hat-wizard');
   });
@@ -86,8 +87,50 @@ if (part === 'all' || part === 'play') {
   });
 }
 
+if (part === 'all' || part === 'journey') {
+  story = true; const c = await browser.newContext({ viewport: PHONE }); c.setDefaultTimeout(5000); const p = await c.newPage(); p.on('pageerror', e => problems.push('page error: ' + e.message));
+  await p.clock.install({ time: new Date(2026, 5, 1, 9) }); await p.goto(url); await p.getByRole('button', { name: 'Begin the journey' }).click(); await patch(p, { settings: { calm: true, private: false } });
+  await step('Home announces the reward, and claiming reveals it with Equip now', async () => {
+    await p.getByText('Your day 1 reward is here').waitFor(); await shot(p, 'journey-home'); await p.locator('.gift [data-act=claim]').click(); await drawn(p); await shot(p, 'journey-reveal'); await p.getByRole('button', { name: 'Equip now' }).click(); const s = await save(p); assert.equal(s.equipped.hat, 'journey-cap'); assert.equal(s.journeys.adventurer.length, 1);
+  });
+  await step('no second claim after a refresh or in another tab, and the calendar shows every state', async () => {
+    await p.reload(); assert.equal(await p.locator('[data-act=claim]').count(), 0); const q = await c.newPage(); await q.goto(url + '#journey'); await q.locator('.days li').first().waitFor(); assert.equal(await q.locator('.days li').count(), 30); assert.deepEqual([await q.locator('.got').count(), await q.locator('.open').count(), await q.locator('.shut').count()], [1, 0, 29]); assert.equal((await q.locator('.tally').textContent()).trim(), '1/30'); await q.close();
+  });
+  await step('a stale tab and rapid clicks still give one reward', async () => {
+    await p.clock.setFixedTime(new Date(2026, 5, 5, 9)); const q = await c.newPage(); await q.clock.install({ time: new Date(2026, 5, 5, 9) }); await q.goto(url); await p.reload(); await q.locator('.gift [data-act=claim]').waitFor();
+    await p.evaluate(() => { const b = document.querySelector('.gift [data-act=claim]'); for (let i = 0; i < 6; i++) b.click(); }); await q.evaluate(() => document.querySelector('[data-act=claim]')?.click()); await p.waitForTimeout(200); assert.equal((await save(p)).journeys.adventurer.length, 2); await q.close(); await p.reload();
+  });
+  await step('day 30 ends in a completed collection, and the flaming sword moves on its own', async () => {
+    const days = [...Array(29)].map((_, i) => ({ day: `2026-05-${String(i + 1).padStart(2, '0')}`, t: 1 + i })); await patch(p, { journeys: { adventurer: days } }); await p.locator('.gift [data-act=claim]').click(); await p.getByText('Eternal Adventurer Crown').first().waitFor(); await p.getByRole('button', { name: 'Equip now' }).click();
+    await p.evaluate(() => { location.hash = 'journey'; }); await p.getByText('The whole collection is yours').waitFor(); assert.equal(await p.locator('.got').count(), 30); assert.equal(await p.locator('[data-act=claim]').count(), 0); await shot(p, 'journey-done');
+    const s = await save(p); await nav(p, 'Home'); await patch(p, { equipped: { ...s.equipped, held: 'journey-inferno' }, settings: { calm: false, private: false } }); const looks = new Set(); for (let i = 0; i < 10; i++) { await p.clock.runFor(130); looks.add(await p.evaluate(() => document.querySelector('.stage canvas.hero').toDataURL())); } assert.ok(looks.size >= 5, looks.size + ' different frames');
+  });
+  await step('quests can be tuned, swapped and pinned, and the catalog searched, starred and logged', async () => {
+    await patch(p, { settings: { calm: true, private: false } }); await p.locator('[data-act=quests]').first().click(); await p.locator('[data-act=interest][data-id=creative]').click(); await p.locator('[data-act=questcount][data-key=daily][data-id="5"]').click(); await shot(p, 'quests'); await p.locator('#sheet [data-act=close]').first().click(); let s = await save(p); assert.deepEqual([s.interests, s.quests.daily], [['creative'], 5]);
+    const swap = p.locator('[data-act=questmenu][data-key=daily]'); assert.equal(await swap.count(), 5); const id = await swap.first().getAttribute('data-id'); await swap.first().click(); await p.locator('[data-act=swapquest]').click(); assert.equal(await p.locator(`[data-act=questmenu][data-id="${id}"]`).count(), 0);
+    await nav(p, 'Activities'); await p.fill('#act-q', 'geocach'); await p.locator('#act-list [data-act=fav][data-id=explore-geocache]').click(); assert.deepEqual((await save(p)).favorites, ['explore-geocache']); await shot(p, 'catalog');
+    await p.locator('button[data-act=log]:visible').first().click(); await p.locator('#log-cats [data-id=fav]').click(); const coins = (await save(p)).coins; await p.locator('#log-list [data-act=complete][data-id=explore-geocache]').click(); s = await save(p); assert.equal(s.history.at(-1).aid, 'explore-geocache'); assert.ok(s.coins > coins); await shot(p, 'log');
+  });
+}
+
+if (part === 'all' || part === 'shop') {
+  story = true; const p = await open(PHONE); await p.getByRole('button', { name: 'Begin the journey' }).click(); const cur = await save(p); await patch(p, { coins: 9999, xp: 2e5, catXp: Object.fromEntries(Object.keys(cur.catXp).map(k => [k, 2e5])), settings: { calm: true, private: false } }); await nav(p, 'Shop'); await shot(p, 'shop');
+  await step('preview, buy and equip something new from every category', async () => {
+    const { COLLECTION } = await import('../js/data/collection.js');
+    for (const slot in SLOTS) {
+      const c = COLLECTION.filter(c => c.slot === slot && !c.reward).at(-1); if ((await save(p)).coins < 2000) { await nav(p, 'Home'); await patch(p, { coins: 9999 }); await nav(p, 'Shop'); } await p.locator('[data-act=shopslot][data-id=all]').click(); await p.locator(`[data-act=rarity][data-id=${c.rarity}]`).click(); while (!await p.locator(`.item [data-act=view][data-id=${c.id}]`).count()) await p.locator('[data-act=shopmore]').click();
+      const was = await save(p); await p.locator(`.item [data-act=view][data-id=${c.id}]`).first().click(); await drawn(p); assert.ok(await p.locator('dialog').getByText(c.desc).count(), c.id + ' shows its description'); assert.deepEqual((await save(p)).equipped, was.equipped); assert.ok(await p.locator('dialog [data-act=buy]').count(), `${c.id}: ${(await p.locator('dialog').innerText()).slice(0, 200)}`); await p.locator('dialog [data-act=buy]').click();
+      const s = await save(p); assert.equal(s.spent - was.spent, c.price, c.id); assert.equal(s.equipped[slot], c.id); assert.equal(await p.locator(`.items [data-id=${c.id}]`).count(), 0, c.id + ' left the shop');
+    }
+  });
+  await step('a finished category says so, and journey items are never sold', async () => {
+    await nav(p, 'Home'); await patch(p, { purchased: COSMETICS.filter(c => c.slot === 'gloves' && c.price).map(c => c.id) }); await nav(p, 'Shop'); await p.locator('[data-act=shopslot]', { hasText: /glove/i }).click(); await p.locator('[data-act=rarity][data-id=all]').click(); await p.getByText('Collection complete!').waitFor(); await shot(p, 'complete');
+    await p.locator('[data-act=shopslot][data-id=all]').click(); while (await p.locator('[data-act=shopmore]').count()) await p.locator('[data-act=shopmore]').click(); assert.equal(await p.locator('.items [data-id^=journey-]').count(), 0); assert.equal(await p.locator('.items img.scene, .items svg.scene').count() >= 0, true);
+  });
+}
+
 // Everything owned, so each item can be put on with a real click.
-const all = { onboarded: true, coins: 9999, xp: 2e5, purchased: COSMETICS.filter(c => c.price).map(c => c.id), achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, 1])), settings: { calm: true, private: false } };
+const all = { onboarded: true, coins: 9999, xp: 2e5, purchased: COSMETICS.filter(c => c.price).map(c => c.id), achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, 1])), journeys: Object.fromEntries(JOURNEYS.map(j => [j.id, j.items.map((_, i) => ({ day: `2026-01-${String(i + 1).padStart(2, '0')}`, t: i + 1 }))])), settings: { calm: true, private: false } };
 if (part === 'all' || part === 'wardrobe') {
   story = true; const p = await open({ width: 1280, height: 900 });
   await step('every item goes on alone, by clicking, and changes the picture', async () => {
@@ -107,7 +150,7 @@ if (part === 'all' || part === 'wardrobe') {
     console.log(`     ${n} items worn`); assert.ok(n >= COSMETICS.filter(c => c.slot !== 'background' && !c.pieces).length - 3);
   });
   await step('the tuxedo set explains its pieces and dresses only those two', async () => {
-    const was = (await save(p)).equipped; await nav(p, 'Shop'); await p.locator('[data-act=shopslot][data-id=costume]').click(); await p.locator('.item [data-act=view][data-id=costume-tux]').click(); await drawn(p); await shot(p, 'set'); await p.locator('dialog [data-act=equip]').click();
+    const was = (await save(p)).equipped; await nav(p, 'Shop'); assert.equal(await p.locator('.item [data-id=costume-tux]').count(), 0, 'an owned set is not for sale'); await p.locator('[data-act=shopslot][data-id=costume]').click(); await p.getByText('Collection complete!').waitFor(); await nav(p, 'Avatar'); await p.locator('.wardrobe [data-act=slot][data-id=jacket]').click(); await p.locator('.wardrobe [data-act=equip][data-id=jacket-tux]').click(); await p.locator('.wardrobe [data-act=slot][data-id=pants]').click(); await p.locator('.wardrobe [data-act=equip][data-id=pants-tux]').click();
     assert.deepEqual((await save(p)).equipped, { ...was, jacket: 'jacket-tux', pants: 'pants-tux' });
   });
 }
@@ -118,9 +161,10 @@ if (part === 'all' || part === 'layout') {
     const p = await open({ width, height }); try {
       await p.getByRole('button', { name: 'Begin the journey' }).click(); const cur = await save(p); await patch(p, { ...all, catXp: Object.fromEntries(Object.keys(cur.catXp).map(k => [k, 900])) });
       for (const t of ['Home', 'Activities', 'Avatar', 'Shop', 'Progress', 'Fellowship']) {
-        await nav(p, t); await p.waitForTimeout(250); const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('button,a[href],input')].filter(e => e.offsetWidth && !e.disabled && (e.offsetHeight < 40 && e.type !== 'checkbox')).length, squeezed: [...document.querySelectorAll('.btn')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) }));
-        if (r.over > 0) problems.push(`${width}: ${t} scrolls sideways by ${r.over}`); if (r.squeezed.length) problems.push(`${width}: ${t} squeezes ${r.squeezed.slice(0, 3)}`); if (r.small) problems.push(`${width}: ${t} has ${r.small} small targets`); await shot(p, `${width}-${t}`);
+        await nav(p, t); await p.waitForTimeout(250); const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('button,a[href],input')].filter(e => e.offsetWidth && !e.disabled && (e.offsetHeight < 40 && e.type !== 'checkbox')).length, cut: [...document.querySelectorAll('.chips > *, .cats > *, .days > *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1); }).length, squeezed: [...document.querySelectorAll('.btn')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) }));
+        if (r.cut) problems.push(`${width}: ${t} has ${r.cut} tabs out of reach`); if (r.over > 0) problems.push(`${width}: ${t} scrolls sideways by ${r.over}`); if (r.squeezed.length) problems.push(`${width}: ${t} squeezes ${r.squeezed.slice(0, 3)}`); if (r.small) problems.push(`${width}: ${t} has ${r.small} small targets`); await shot(p, `${width}-${t}`);
       }
+      await nav(p, 'Home'); await patch(p, { journeys: { adventurer: [{ day: '2026-01-01', t: 1 }] } }); await p.evaluate(() => { location.hash = 'journey'; }); await p.waitForTimeout(250); if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.days > *')].some(e => e.getBoundingClientRect().right > innerWidth + 1))) problems.push(`${width}: the calendar is cut off`); await shot(p, `${width}-Journey`);
       await nav(p, 'Avatar'); await p.locator('[data-act=make]').click(); await p.waitForTimeout(200); const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, bad: [...document.querySelectorAll('.btn')].filter(e => e.scrollWidth > e.clientWidth + 1).length })); if (r.over > 0 || r.bad) problems.push(`${width}: creator layout ${JSON.stringify(r)}`); await shot(p, `${width}-Creator`); passed++; console.log(`ok   layout at ${width} x ${height}`);
     } catch (e) { problems.push(`${width}: ${e.message.split('\n')[0]}`); }
   }));

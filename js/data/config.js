@@ -29,9 +29,13 @@ export const LIMITS = {
   outfits: 20, outfitNameLength: 24,
   freeCooldown: 60, freePerDay: 3,   // the same custom check-in, written the same way
   againMs: 60 * 1000,                // unpaid repeats closer than this count as an accidental tap
+  favorites: 60, quests: 6,           // most favorites, and most suggested quests of each kind
   showcase: 3,                       // achievements a player can feature on their profile
 };
 // Each category's daily coin limit is `dailyCoins` in data/activities.js.
+
+// Suggested quests a new player sees: per day and per week. Players can change both.
+export const QUEST_DEFAULTS = { daily: 3, weekly: 3 };
 
 // XP needed to leave a level: base + step for every level already gained.
 export const LEVEL_CURVE = { base: 30, step: 15 };

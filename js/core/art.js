@@ -1,6 +1,6 @@
-// Two kinds of picture: heroes are layered pixel art, scenes are painted vector backdrops.
+// Two kinds of picture: heroes are layered pixel art, scenes are backdrops, either a 480 x 300 pixel picture or a painted vector.
 // hero() only writes down what to draw. ui/heroes.js paints it once its picture files arrive.
-import { CANVAS } from '../data/artwork.js';
+import { ART, CANVAS, PIXEL_SCENES } from '../data/artwork.js';
 
 // Part of the canvas to show: x, y, width, height.
 export const CROPS = {
@@ -81,6 +81,7 @@ const SCENES = {
     r(0, 0, 800, 500, `url(#${g})`) + `<circle cx="230" cy="110" r="46" fill="#fff6d8"/>` + [[270, 340, 60, 150], [470, 340, 60, 170], [350, 340, 100, 210], [220, 340, 40, 90], [546, 340, 40, 100]].map(([x, y, w, h]) => r(x, y - h, w, h, '#f3ecff') + r(x + w * .66, y - h, w * .34, h, '#b7b6e6') + f(`M${x - 7} ${y - h}L${x + w / 2} ${y - h - w * 1.1}L${x + w + 7} ${y - h}Z`, '#ffc83d') + `<rect x="${x + w * .36}" y="${y - h + 24}" width="${w * .24}" height="30" rx="6" fill="#4a63b8"/>`).join('') + [[120, 350, 70], [220, 356, 60], [320, 350, 66], [430, 356, 70], [540, 350, 64], [650, 354, 74], [40, 366, 60], [760, 366, 60]].map(([x, y, q]) => `<circle cx="${x}" cy="${y}" r="${q}" fill="#fff"/>`).join('') + r(0, 360, 800, 140, '#fff') + f('M0 420C200 398 600 398 800 420V500H0Z', '#c9cdf2') + f('M210 440H590L560 474H240Z', '#efe6ff') + f('M240 474H560L540 500H260Z', '#a9a8dc')],
 };
 export function scene(id, cls = '') {
+  if (PIXEL_SCENES.includes(id)) { const path = `scenes/${id}.png`; return `<img class="scene pix ${cls}" src="${globalThis.IRL_ART?.[path] ?? ART + path}" width="480" height="300" alt="" loading="lazy" decoding="async">`; }
   const [defs, body] = SCENES[id]('s' + ++uid);
   return `<svg class="scene ${cls}" viewBox="0 0 800 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>${defs}</defs>${body}</svg>`;
 }

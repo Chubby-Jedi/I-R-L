@@ -1,6 +1,6 @@
 // Builds a hero from separate pixel layers. Pure: it takes pixel arrays and returns one, so it runs in tests too.
 // Every piece is its own file. Changing one slot changes that slot's layers and nothing else.
-import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, OVER_SHOES, OVER_SLEEVES, GRIPPED, HAIR_BEHIND, frameWidth } from '../data/artwork.js';
+import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, OVER_SHOES, OVER_SLEEVES, TUCKS, TALL, GRIPPED, HAIR_BEHIND, frameWidth } from '../data/artwork.js';
 import { DEFAULT_LOOK } from '../data/character.js';
 const { w: W, h: H, center: MID } = CANVAS;
 
@@ -36,7 +36,7 @@ export function layersOf(who, eq) {
   const item = (slot, fit, x = {}) => { if (eq[slot]) out.push({ slot, path: `items/${slot}/${eq[slot]}.png`, fit, ...x }); };
   const trait = (slot, file, tint, x = {}) => out.push({ slot, path: `look/${file}.png`, tint, ...x });
   const hair = suffix => { if (look.hair !== 'hair-none') trait('hair', look.hair + suffix, 'hair', { from: cover }); };
-  const pants = () => item('pants', 'body'), gloves = () => item('gloves', 'body'), horns = look.horns !== 'none' && !NO_HORNS.includes(hat);
+  const pants = () => item('pants', 'body', TALL.includes(eq.shoes) && TUCKS[eq.pants] ? { to: TUCKS[eq.pants] } : {}), gloves = () => item('gloves', 'body'), horns = look.horns !== 'none' && !NO_HORNS.includes(hat);
   item('aura');
   item('back', 'shoulders');
   if (HAIR_BEHIND.includes(look.hair)) hair('.behind');
@@ -81,7 +81,7 @@ function place(layer, look, file, frame) {
   let side = 1;
   if (layer.fit === 'beside') { let sum = 0; file.px.forEach((v, i) => { if (v) sum += i % file.w % fw - fw / 2; }); side = Math.sign(sum) || 1; }
   const rigid = layer.fit === 'hand' ? spread(look, 199) : layer.fit === 'beside' ? side * Math.max(0, spread(look, 185)) : 0;
-  for (let y = Math.max(0, layer.from ?? 0); y < Math.min(H, file.h); y++) {
+  for (let y = Math.max(0, layer.from ?? 0); y < Math.min(H, file.h, layer.to ?? H); y++) {
     const s = layer.fit === 'body' ? spread(look, y) : layer.fit === 'shoulders' ? spread(look, 135) : 0;
     for (let x = 0; x < W; x++) {
       let sx = x - rigid;
@@ -99,10 +99,10 @@ function place(layer, look, file, frame) {
 }
 
 // Remembers placed layers, so trying on a hat redraws a hat and not a whole hero.
-export function createComposer(limit = 260) {
+export function createComposer(limit = 160) {
   const kept = new Map();
   const placed = (layer, look, file, frame) => {
-    const key = JSON.stringify([layer.path, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? colorOf(layer.tint, look) : 0, layer.from ?? 0, layer.only ?? 0, frame]);
+    const key = JSON.stringify([layer.path, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? colorOf(layer.tint, look) : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, frame]);
     let hit = kept.get(key); if (hit) { kept.delete(key); kept.set(key, hit); return hit; }
     hit = place(layer, look, file, frame); kept.set(key, hit);
     if (kept.size > limit) kept.delete(kept.keys().next().value);

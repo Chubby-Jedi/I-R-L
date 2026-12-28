@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { readPng } from './png.mjs';
 import { createComposer, layersOf, rampFor } from '../js/core/avatar.js';
-import { ART, CANVAS, FRONTS, frameWidth } from '../js/data/artwork.js';
+import { ART, CANVAS, FRONTS, OVER_SHOES, PIXEL_SCENES, frameWidth } from '../js/data/artwork.js';
 import { TRAITS, PRESETS, DEFAULT_LOOK } from '../js/data/character.js';
 import { COSMETICS, BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../js/data/cosmetics.js';
 import { buy, equip, wear, owns, priceOf, wearing, saveOutfit, wearOutfit } from '../js/core/game.js';
 import { newSave, validate, parseSave } from '../js/core/save.js';
+import { JOURNEYS } from '../js/data/journeys.js';
+import { createHash } from 'node:crypto';
 
 const root = new URL('../', import.meta.url), files = new Map();
 const read = path => { if (!files.has(path)) files.set(path, readPng(readFileSync(new URL(ART + path, root)))); return files.get(path); };
@@ -82,11 +84,11 @@ test('tall boots cover the lower legs and leave the trousers on', () => {
   for (const pants of wearable.filter(c => c.slot === 'pants')) {
     const eq = { ...DEFAULT_EQUIP, pants: pants.id, shoes: 'shoes-tall' }, boots = draw(human, eq, only('shoes')), legs = draw(human, eq, only('pants')), all = draw(human, eq), body = draw(human, eq, only('body'));
     assert.ok(legs.some(v => v), pants.id + ' is still worn');
-    for (let y = 250; y < 276; y++) for (let x = MID - 40; x < MID + 40; x++) { const i = y * W + x; if (boots[i]) assert.equal(all[i], boots[i]); else assert.ok(!legs[i] || legs[i] === INK || pants.id === 'pants-skirt', `${pants.id} pokes out of the boot at ${x},${y}`); if (body[i] && body[i] !== INK) assert.ok(boots[i], `bare leg beside the boot at ${x},${y}`); }
+    for (let y = 250; y < 276; y++) for (let x = MID - 40; x < MID + 40; x++) { const i = y * W + x; if (boots[i]) assert.ok(all[i] === boots[i] || (OVER_SHOES.includes(pants.id) && all[i] === legs[i]), pants.id); else assert.ok(!legs[i] || legs[i] === INK || OVER_SHOES.includes(pants.id), `${pants.id} pokes out of the boot at ${x},${y}`); if (body[i] && body[i] !== INK) assert.ok(boots[i], `bare leg beside the boot at ${x},${y}`); }
   }
 });
 test('every closed shoe covers the bare foot', () => {
-  for (const look of Object.values(PEOPLE)) for (const c of wearable.filter(c => c.slot === 'shoes' && c.id !== 'shoes-sandal')) {
+  for (const look of Object.values(PEOPLE)) for (const c of wearable.filter(c => c.slot === 'shoes' && !['shoes-sandal', 'shoes-flipflop', 'shoes-socks'].includes(c.id))) {
     const eq = { ...DEFAULT_EQUIP, pants: 'pants-shorts', shoes: c.id }, foot = draw(look, eq, only('body')), shoe = draw(look, eq, only('shoes'));
     for (let i = 280 * W; i < W * H; i++) if (foot[i] && foot[i] !== INK) assert.ok(shoe[i], `${c.id} leaves a toe out at ${i % W},${Math.floor(i / W)}`);
   }
@@ -109,7 +111,8 @@ test('existing items keep their id, slot, name, price, rarity and unlock', () =>
   const old = JSON.parse(readFileSync(new URL('fixtures/catalogue-v1.json', import.meta.url)));
   for (const c of old) { const now = { ...BY_ID[c.id] }; delete now.pieces; assert.deepEqual(now, c, c.id); }
 });
-const rich = o => ({ ...newSave(), coins: 5000, xp: 1e5, catXp: Object.fromEntries(Object.keys(newSave().catXp).map(k => [k, 1e5])), ...o });
+const everyDay = Object.fromEntries(JOURNEYS.map(j => [j.id, j.items.map((_, i) => ({ day: `2026-01-${String(i + 1).padStart(2, '0')}`, t: 1 + i }))]));
+const rich = o => ({ ...newSave(), journeys: structuredClone(everyDay), coins: 5000, xp: 1e5, catXp: Object.fromEntries(Object.keys(newSave().catXp).map(k => [k, 1e5])), ...o });
 test('equipping changes exactly one slot in the save, for every item', () => {
   const s = rich({ purchased: COSMETICS.filter(c => c.price).map(c => c.id) }); s.achievements = Object.fromEntries(COSMETICS.filter(c => c.reward?.achievement).map(c => [c.reward.achievement, 1])); Object.assign(s.equipped, FULL);
   for (const c of COSMETICS.filter(c => !c.pieces)) { const was = { ...s.equipped }; assert.ok(equip(s, c.slot, c.id).ok, c.id); assert.deepEqual(s.equipped, { ...was, [c.slot]: c.id }); s.equipped = was; }
@@ -134,4 +137,13 @@ test('saves from before the split keep the tuxedo, its look and every saved outf
 test('saved outfits remember gloves and switch cleanly', () => {
   const s = rich(); for (const id of ['gloves-wool', 'hat-wool']) buy(s, id, 1); equip(s, 'gloves', 'gloves-wool'); saveOutfit(s, 'Cold'); equip(s, 'gloves', null); equip(s, 'hat', 'hat-wool'); saveOutfit(s, 'Hat');
   wearOutfit(s, s.outfits[0].id); assert.deepEqual([s.equipped.gloves, s.equipped.hat], ['gloves-wool', null]); wearOutfit(s, s.outfits[1].id); assert.deepEqual([s.equipped.gloves, s.equipped.hat], [null, 'hat-wool']);
+});
+test('no two items share a picture, and every pixel background is 480 x 300 and opaque', () => {
+  const seen = new Map();
+  for (const c of COSMETICS.filter(c => !c.pieces)) {
+    const path = c.slot === 'background' ? (PIXEL_SCENES.includes(c.id) ? `scenes/${c.id}.png` : null) : `items/${c.slot}/${c.id}.png`; if (!path) continue;
+    const key = createHash('sha1').update(readFileSync(new URL(ART + path, root))).digest('hex'); assert.ok(!seen.has(key), `${c.id} repeats ${seen.get(key)}`); seen.set(key, c.id);
+    if (c.slot === 'background') { const b = readFileSync(new URL(ART + path, root)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20), b[25]], [480, 300, 3], c.id); }
+  }
+  assert.deepEqual(readdirSync(new URL(ART + 'scenes', root)).sort(), PIXEL_SCENES.map(id => id + '.png').sort());
 });

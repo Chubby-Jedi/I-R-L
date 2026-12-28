@@ -1,8 +1,9 @@
 // Creates, checks, loads and stores the save. Nothing here touches the page.
-import { SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS } from '../data/config.js';
+import { SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS, QUEST_DEFAULTS } from '../data/config.js';
 import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLE, oldTitleId } from '../data/progression.js';
 import { BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../data/cosmetics.js';
+import { JOURNEYS } from '../data/journeys.js';
 import { DEFAULT_LOOK, cleanLook, lookFromV1 } from '../data/character.js';
 import { dayKey, weekKey } from './time.js';
 import { owns, grantTitles } from './game.js';
@@ -14,6 +15,7 @@ const text = (v, max, or = '') => typeof v === 'string' && v.trim() ? v.trim().s
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const okId = v => typeof v === 'string' && /^[\w-]{1,48}$/.test(v);
 const okTime = v => Number.isFinite(v) && v > 0 && v < 8e15;
+const okDay = v => typeof v === 'string' && /^\d{4,6}-\d\d-\d\d$/.test(v);
 const uniq = a => [...new Set(a)];
 
 export const newSave = (now = Date.now()) => ({
@@ -25,6 +27,7 @@ export const newSave = (now = Date.now()) => ({
   titles: ['newcomer'], title: null,
   look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [],
   settings: { calm: false, private: false },
+  interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {} }, journeys: {},
   privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, picks: [] },
 });
 
@@ -98,6 +101,18 @@ export function validate(raw) {
   grantTitles(s); // titles added in a later release reach players who already qualify
   s.title = s.titles.includes(raw.title) ? raw.title : null;
   s.look = cleanLook(raw.look);
+  for (const { id, items } of JOURNEYS) { // one claim per day, days in order, never more than the collection holds
+    const list = Array.isArray(raw.journeys?.[id]) ? raw.journeys[id] : [], kept = [];
+    for (const c of list) if (isObj(c) && okDay(c.day) && okTime(c.t) && kept.length < items.length && !(kept.length && c.day <= kept.at(-1).day)) kept.push({ day: c.day, t: c.t });
+    if (kept.length) s.journeys[id] = kept;
+  }
+  if (Array.isArray(raw.interests)) s.interests = uniq(raw.interests).filter(c => has(CATEGORIES, c));
+  if (Array.isArray(raw.favorites)) s.favorites = uniq(raw.favorites).filter(okId).slice(0, LIMITS.favorites);
+  if (isObj(raw.quests)) {
+    for (const k in QUEST_DEFAULTS) s.quests[k] = int(raw.quests[k], 0, LIMITS.quests, QUEST_DEFAULTS[k]);
+    if (Array.isArray(raw.quests.hidden)) s.quests.hidden = uniq(raw.quests.hidden).filter(okId).slice(0, 700);
+    if (isObj(raw.quests.skip)) for (const [k, ids] of Object.entries(raw.quests.skip).slice(-4)) if (okDay(k.slice(1)) && Array.isArray(ids)) s.quests.skip[k] = uniq(ids).filter(okId).slice(0, 100);
+  }
   s.equipped = cleanOutfit(raw.equipped, id => owns(s, id));
   if (Array.isArray(raw.outfits)) s.outfits = raw.outfits.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.outfits).map(o => ({ id: o.id, name: text(o.name, LIMITS.outfitNameLength, 'Outfit'), equipped: cleanOutfit(o.equipped, () => true) }));
   s.settings.calm = raw.settings?.calm === true; s.settings.private = raw.settings?.private === true;

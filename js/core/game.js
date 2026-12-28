@@ -1,6 +1,7 @@
 // The rules. Pure functions over the save: no page, no storage, time passed in.
 import { EFFORTS, LIMITS, WEEKLY_GOALS, LEVEL_CURVE, STAT_CURVE } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
+import { CATALOG, CATALOG_BY_ID } from '../data/catalog.js';
 import { ACHIEVEMENTS, TITLES, TITLE } from '../data/progression.js';
 import { COSMETICS, BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
 import { dayKey, weekKey, duration } from './time.js';
@@ -10,6 +11,10 @@ export const levelOf = climb(LEVEL_CURVE);
 export const statOf = climb(STAT_CURVE);
 const fail = error => ({ ok: false, error });
 export const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+// Everything a player can log: their own list first, then the catalog. An edited catalog activity lives in their list.
+export function everyActivity(s) { const mine = new Set(s.activities.map(a => a.id)); return [...s.activities, ...CATALOG.filter(a => !mine.has(a.id))]; }
+export const findActivity = (s, id) => s.activities.find(a => a.id === id) ?? (Object.hasOwn(CATALOG_BY_ID, id) ? CATALOG_BY_ID[id] : undefined);
 
 // One pass over the history, reused for every activity on screen.
 export function indexToday(s, now) {
@@ -63,7 +68,7 @@ export function weeklyGoals(s, now, sum = summarize(s)) {
 
 export const statLevel = (s, cat) => statOf(s.catXp[cat]).level;
 // One rule for every unlock, used by titles and by cosmetic rewards.
-export const unlocked = (s, need) => need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
+export const unlocked = (s, need) => need.journey ? (s.journeys[need.journey]?.length ?? 0) >= need.day : need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
 export function grantTitles(s) {
   const got = TITLES.filter(t => !t.retired && !s.titles.includes(t.id) && unlocked(s, t));
   s.titles.push(...got.map(t => t.id));
@@ -80,21 +85,23 @@ function award(s, now) {
 const EARNED = COSMETICS.filter(c => c.reward);
 // Reduces "Washed the dishes" and "Wash dishes" to the same words, so one deed is one deed.
 const FILLER = new Set('a an the my our some of for to with at in on and i did do does done go goes going went take takes took taking had have get got make made'.split(' '));
-export const wordsOf = name => [...new Set(name.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, '').split(/ +/).filter(w => w && !FILLER.has(w)).map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w.replace(/s$/, '')))].sort();
-const hash = str => { let a = 5381, b = 52711; for (const ch of str) { a = Math.imul(a, 33) ^ ch.codePointAt(0); b = Math.imul(b, 31) ^ ch.codePointAt(0); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
-// A free check-in. If it describes an activity the player already has, it becomes that activity,
+const words = name => [...new Set(name.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, '').split(/ +/).filter(w => w && !FILLER.has(w)).map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w.replace(/s$/, '')))].sort();
+export const hash = str => { let a = 5381, b = 52711; for (const ch of str) { a = Math.imul(a, 33) ^ ch.codePointAt(0); b = Math.imul(b, 31) ^ ch.codePointAt(0); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+const wordCache = new Map(); // the catalog is long, and this runs on every key press
+export const wordsOf = name => { let w = wordCache.get(name); if (!w) { if (wordCache.size > 3000) wordCache.clear(); wordCache.set(name, w = words(name)); } return w; };
+// A free check-in. If it describes an activity the game already knows, it becomes that activity,
 // so a quest and a check-in can never both pay for the same deed.
 export function freeActivity(s, typed, cat, effort) {
-  const name = typed.trim().replace(/\s+/g, ' ').slice(0, LIMITS.nameLength), key = wordsOf(name).join(' ') || name.toLowerCase(), known = s.activities.find(a => wordsOf(a.name).join(' ') === key);
+  const name = typed.trim().replace(/\s+/g, ' ').slice(0, LIMITS.nameLength), key = wordsOf(name).join(' ') || name.toLowerCase(), known = everyActivity(s).find(a => wordsOf(a.name).join(' ') === key);
   if (known) return { activity: known, known: true };
   return { known: false, activity: { id: 'free-' + hash(key), cat, name, flavor: '', icon: CATEGORIES[cat].icon, effort, schedule: effort === 'grand' ? 'once' : 'repeat', cooldown: LIMITS.freeCooldown, max: LIMITS.freePerDay, pinned: false, private: false } };
 }
 
 // The category whose known activities share the most words with what was typed.
 export function guessCategory(s, name) {
-  const words = new Set(wordsOf(name)), score = {};
-  for (const a of s.activities) for (const w of wordsOf(a.name)) if (words.has(w)) score[a.cat] = (score[a.cat] ?? 0) + 1;
-  for (const c in CATEGORIES) if (words.has(CATEGORIES[c].name.toLowerCase()) || words.has(CATEGORIES[c].stat.toLowerCase())) score[c] = (score[c] ?? 0) + 2;
+  const said = new Set(wordsOf(name)), score = {};
+  for (const a of everyActivity(s)) for (const w of wordsOf(a.name)) if (said.has(w)) score[a.cat] = (score[a.cat] ?? 0) + 1;
+  for (const c in CATEGORIES) if (said.has(CATEGORIES[c].name.toLowerCase()) || said.has(CATEGORIES[c].stat.toLowerCase())) score[c] = (score[c] ?? 0) + 2;
   return Object.keys(score).sort((a, b) => score[b] - score[a])[0] ?? null;
 }
 // Custom check-ins the player made lately, ready to log again.
@@ -107,7 +114,7 @@ export function recentFree(s, max = 4) {
 // `what` is an activity id, or an activity from freeActivity().
 // again: record it even though it has already paid, without a reward.
 export function complete(s, what, now, { shared = false, again = false } = {}) {
-  const a = typeof what === 'string' ? s.activities.find(x => x.id === what) : what;
+  const a = typeof what === 'string' ? findActivity(s, what) : what;
   if (!a) return fail('That activity no longer exists.');
   const st = status(s, a, now);
   if (a.schedule === 'once' && st.state === 'done') return fail('You have already completed this goal.');

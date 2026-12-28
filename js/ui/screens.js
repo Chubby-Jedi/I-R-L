@@ -1,10 +1,14 @@
 // Each screen turns the save into HTML. No screen changes the save.
 import { EFFORTS, SCHEDULES, LIMITS } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
+import { CATALOG_BY_ID } from '../data/catalog.js';
+import { JOURNEYS, JOURNEY } from '../data/journeys.js';
 import { ACHIEVEMENTS, TITLES, TITLE } from '../data/progression.js';
 import { COSMETICS, SLOTS, RARITIES, AISLES, BY_ID, slotName } from '../data/cosmetics.js';
 import { TRAITS, SECTIONS, PRESETS } from '../data/character.js';
-import { status, indexToday, summarize, weeklyGoals, levelOf, statOf, statLevel, titleOf, owns, priceOf, wearing, tryOn, undoable, recentFree, freeActivity } from '../core/game.js';
+import { status, indexToday, summarize, weeklyGoals, levelOf, statOf, statLevel, titleOf, owns, priceOf, wearing, tryOn, undoable, recentFree, freeActivity, everyActivity, findActivity } from '../core/game.js';
+import { suggested, search, recentlyDone } from '../core/quests.js';
+import { journeyStatus } from '../core/journey.js';
 import { dayKey, weekKey, weekDays, clock, duration } from '../core/time.js';
 import { hero, scene, CROPS } from '../core/art.js';
 import { icon, coin } from '../core/icons.js';
@@ -17,24 +21,26 @@ export const emblem = (cat, name = CATEGORIES[cat].icon) => `<span class="emblem
 export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p.equipped.background) + hero(p.look, p.equipped, { label, rich: true, ...more });
 
 // One sentence for every way something can be unlocked.
-const need = r => r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
+const need = r => r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
 
 const LIVE = { ready: 0, unpaid: 1, cooldown: 2, done: 3 };
 const available = (x, y) => LIVE[x.st.state] - LIVE[y.st.state];
+const PAGE = 20; // rows shown before "Show more"
+const more = (act, left) => left > 0 ? `<button class="btn" data-act="${act}">Show more (${left})</button>` : '';
 const withStatus = (s, list, now, idx = indexToday(s, now)) => list.map(a => ({ a, st: status(s, a, now, idx) }));
 const finished = (s, a) => a.schedule === 'once' && s.history.some(e => e.aid === a.id);
 
-export function row({ a, st }, { edit = false, again = false } = {}) {
+export function row({ a, st }, { edit = false, again = false, swap = '', fav = null } = {}) {
   const e = EFFORTS[a.effort], off = st.state === 'done' || st.state === 'cooldown', count = a.schedule === 'repeat' ? `${st.today} of ${a.max} today` : '';
   const note = st.state === 'done' ? (a.schedule === 'once' ? 'Completed' : a.schedule === 'weekly' ? 'Done this week' : `Done at ${clock(st.last.t)}`)
     : st.state === 'cooldown' ? `Ready again in ${duration(st.wait)}`
     : st.state === 'unpaid' ? (st.why === 'limit' ? 'Rewards collected for today. Still counts in your history.' : `${CATEGORIES[a.cat].stat} rewards are full today. Still counts in your history.`)
-    : edit ? count || SCHEDULES[a.schedule].name : [a.flavor || SCHEDULES[a.schedule].name, count].filter(Boolean).join(' · ');
+    : edit ? [SCHEDULES[a.schedule].name, count].filter(Boolean).join(' · ') : [a.flavor || SCHEDULES[a.schedule].name, count].filter(Boolean).join(' · ');
   const btn = off && again && a.schedule !== 'once' ? `<button class="opt" data-act="again" data-id="${a.id}" aria-label="Log ${esc(a.name)} again without a reward">Log again</button>`
     : st.state === 'done' ? `<span class="do done" role="img" aria-label="Completed">${icon('check')}</span>`
     : st.state === 'cooldown' ? `<span class="do wait" role="img" aria-label="On cooldown">${icon('clock')}</span>`
     : `<button class="do" data-act="complete" data-id="${a.id}" aria-label="Complete ${esc(a.name)}">${icon('check')}</button>`;
-  return `<li class="row ${off ? 'off' : ''}">${emblem(a.cat, a.icon)}<div class="txt"><b>${esc(a.name)}</b><small>${esc(note)}</small></div>${st.state === 'ready' ? `<div class="pay"><span>${e.coins} ${coin}<span class="sr"> coins</span></span><small>${e.xp} XP</small></div>` : ''}${edit ? `<button class="iconbtn" data-act="edit" data-id="${a.id}" aria-label="Edit ${esc(a.name)}">${icon('edit')}</button>` : ''}${btn}</li>`;
+  return `<li class="row ${off ? 'off' : ''}">${emblem(a.cat, a.icon)}<div class="txt"><b>${esc(a.name)}</b><small>${fav && st.state === 'ready' ? `<span class="inpay">${e.coins} ${coin}<span class="sr"> coins</span> ${e.xp} XP</span> · ` : ''}${esc(note)}</small></div>${st.state === 'ready' && !fav ? `<div class="pay"><span>${e.coins} ${coin}<span class="sr"> coins</span></span><small>${e.xp} XP</small></div>` : ''}${swap && !off ? `<button class="iconbtn" data-act="questmenu" data-id="${a.id}" data-key="${swap}" aria-label="Swap or pin ${esc(a.name)}">${icon('dice')}</button>` : ''}${fav ? `<button class="iconbtn star" data-act="fav" data-id="${a.id}" ${pressed(fav.includes(a.id))} aria-label="Favorite: ${esc(a.name)}">${icon('star')}</button>` : ''}${edit ? `<button class="iconbtn" data-act="edit" data-id="${a.id}" aria-label="Edit ${esc(a.name)}">${icon('edit')}</button>` : ''}${btn}</li>`;
 }
 
 export function topbar(s) {
@@ -59,23 +65,73 @@ function deeds(s, list, now) {
 }
 const privateToggle = s => `<button class="chip small" data-act="private" data-id="" ${pressed(s.settings.private)}>${icon(s.settings.private ? 'lock' : 'eye')}${s.settings.private ? 'Private check-ins' : 'Sharing on'}</button>`;
 
+export function journeyNotice(s, now) {
+  const j = journeyStatus(s, now), it = j.next;
+  if (j.ready) return `<section class="gift"><a class="giftpic" href="#journey" aria-label="See all ${j.total} rewards">${preview(s, it)}</a><div class="grow"><b>Your day ${j.claimed + 1} reward is here</b><small>${esc(it.name)}, from the ${j.journey.name}</small></div><button class="btn gold" data-act="claim">Claim</button></section>`;
+  return `<a class="gift quiet" href="#journey">${icon('chest')}<span class="grow"><b>${j.journey.name}</b><small>${j.complete ? 'Every reward claimed' : `${j.claimed}/${j.total} claimed. Next: ${esc(it.name)}, tomorrow or whenever you return`}</small></span></a>`;
+}
+export function journey(s, ui, now) {
+  const ids = JOURNEYS.filter(j => (s.journeys[j.id]?.length ?? 0) > 0 || j === journeyStatus(s, now).journey);
+  return `<div class="page">${ids.map(({ id }) => { const j = journeyStatus(s, now, id); return `<section class="list journey"><div class="head"><h1>${j.journey.name}</h1><b class="tally num">${j.claimed}/${j.total}</b></div>
+  ${bar(j.claimed, j.total, 'var(--gold)', 'Rewards claimed')}
+  <p class="soft">${j.complete ? 'The whole collection is yours. It stays in your wardrobe for good.' : `${j.journey.blurb} One reward per day, and missed days never set you back.`}</p>
+  ${j.ready ? `<button class="btn gold wide" data-act="claim">${icon('chest')}Claim day ${j.claimed + 1}: ${esc(j.next.name)}</button>` : j.complete ? '' : `<p class="panel empty">Today's reward is claimed. Day ${j.claimed + 1} opens tomorrow and waits for you.</p>`}
+  <ol class="days">${j.journey.items.map((c, i) => { const got = i < j.claimed, open = j.ready && i === j.claimed, state = got ? 'Claimed' : open ? 'Ready to claim' : 'Locked'; return `<li class="${got ? 'got' : open ? 'open' : 'shut'}" style="--k:${RARITIES[c.rarity].color}"><button data-act="${open ? 'claim' : 'view'}" data-id="${c.id}" aria-label="Day ${i + 1}, ${esc(c.name)}, ${RARITIES[c.rarity].name}. ${state}"><span class="dayno">${i + 1}</span><span class="daypic">${preview(s, c)}</span><b>${esc(c.name)}</b><small>${got ? icon('check') : open ? icon('chest') : icon('lock')}${open ? 'Claim' : state}</small></button></li>`; }).join('')}</ol></section>`; }).join('')}<a class="btn" href="#home">Back to Home</a></div>`;
+}
+export function claimed(s, r) {
+  const c = r.item, k = RARITIES[c.rarity];
+  return `<div class="levelup reveal dlg bare" style="--k:${k.color}"><p class="soft">Day ${r.day} of the ${JOURNEY[c.reward.journey].name}</p><div class="preview"><span class="rays"></span><span class="flash"></span>${figure({ ...s, equipped: tryOn(s.equipped, c) }, `Your hero with ${esc(c.name)}`, { fx: true })}</div>
+  <p class="big" id="sheet-title">${esc(c.name)}</p><p class="rar">${k.name} · ${slotName(c)}</p><p>${esc(c.desc)}</p>${r.complete ? '<p class="goldtext">That was the last one. The collection is complete!</p>' : ''}
+  <button class="btn gold" data-act="equip" data-id="${c.id}">Equip now</button><button class="btn" data-act="close">Keep it for later</button></div>`;
+}
+
 export function home(s, now) {
-  const sum = summarize(s), today = dayKey(now), done = s.history.filter(e => e.day === today).reverse();
-  const board = withStatus(s, s.activities.filter(a => a.pinned && (!finished(s, a) || done.some(e => e.aid === a.id))), now).sort(available);
+  const sum = summarize(s), today = dayKey(now), done = s.history.filter(e => e.day === today).reverse(), idx = indexToday(s, now);
+  const board = withStatus(s, s.activities.filter(a => a.pinned && (!finished(s, a) || done.some(e => e.aid === a.id))), now, idx).sort(available);
+  const daily = suggested(s, 'daily', now, idx).sort(available), weekly = suggested(s, 'weekly', now, idx).sort(available);
+  const list = (rows, o) => `<ul class="list">${rows.map(x => row(x, o)).join('')}</ul>`;
   return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}<button class="btn gold" data-act="log">${icon('plus')}Check In</button></section>
-  <div class="page"><section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done` : ''}</span></div>${privateToggle(s)}
-  ${board.length ? `<ul class="list">${board.map(x => row(x)).join('')}</ul>` : `<div class="panel empty"><p>Your quest board is empty. Pin activities to see them here.</p><a class="btn" href="#activities">Choose activities</a></div>`}</section>
+  <div class="page">${journeyNotice(s, now)}<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done` : ''}</span></div><div class="opts">${privateToggle(s)}<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button></div>
+  ${board.length ? list(board) : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>
+  ${daily.length ? `<section class="list"><div class="head"><h2>Fresh today</h2><span class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</span></div>${list(daily, { swap: 'daily' })}</section>` : ''}
+  ${weekly.length ? `<section class="list"><div class="head"><h2>This week's quests</h2><span class="soft">New ones on Monday</span></div>${list(weekly, { swap: 'weekly' })}</section>` : ''}
   <section class="panel"><h2>Accomplished today</h2>${done.length ? deeds(s, done, now) : `<p class="soft">Nothing yet. A glass of water is a fine first deed.</p>`}</section>
   ${weekPanel(s, now, sum)}${goalsPanel(s, now, sum)}</div></div>`;
 }
+export function questSheet(s) {
+  const count = (kind, label) => `<fieldset><legend>${label}</legend><div class="opts">${[...Array(LIMITS.quests + 1)].map((_, n) => `<button type="button" class="opt" data-act="questcount" data-key="${kind}" data-id="${n}" ${pressed(s.quests[kind] === n)}>${n || 'None'}</button>`).join('')}</div></fieldset>`;
+  const pins = s.activities.filter(a => a.pinned && !finished(s, a)), hidden = s.quests.hidden.map(id => findActivity(s, id)).filter(Boolean);
+  const list = (rows, act, label) => `<ul class="hist">${rows.map(a => `<li><span class="grow"><b>${esc(a.name)}</b><small>${CATEGORIES[a.cat].name}</small></span><button class="opt" data-act="${act}" data-id="${a.id}" data-key="" aria-label="${label} ${esc(a.name)}">${label}</button></li>`).join('')}</ul>`;
+  return `${sheetHead('Choose my quests')}<fieldset><legend>What matters to you right now?</legend><div class="opts">${Object.entries(CATEGORIES).map(([k, c]) => `<button type="button" class="opt" data-act="interest" data-id="${k}" ${pressed(s.interests.includes(k))}>${c.name}</button>`).join('')}</div><p class="soft">Suggested quests lean toward these. Pick none and they come from everywhere.</p></fieldset>
+  ${count('daily', 'Suggestions each day')}${count('weekly', 'Suggestions each week')}
+  <div class="list"><h3>On my board every day</h3>${pins.length ? list(pins, 'unpin', 'Unpin') : '<p class="soft">Nothing pinned.</p>'}<button class="btn" data-act="tocat" data-id="home">Find something to pin</button></div>
+  ${hidden.length ? `<div class="list"><h3>Never suggested</h3>${list(hidden, 'unhide', 'Allow')}</div>` : ''}`;
+}
+export function questMenu(s, id, kind) {
+  const a = findActivity(s, id);
+  return `${sheetHead(esc(a.name))}<p class="soft">${esc(a.flavor)}</p><button class="btn gold wide" data-act="swapquest" data-id="${a.id}" data-key="${kind}">${icon('dice')}Swap it for another</button><button class="btn wide" data-act="pin" data-id="${a.id}">${icon('pin')}Keep it on my board every day</button><button class="btn wide" data-act="hidequest" data-id="${a.id}">${icon('x')}Never suggest this</button>`;
+}
 
 const catGrid = (act, cur, extra = '') => `<div class="cats" role="group" aria-label="Category">${Object.entries(CATEGORIES).map(([k, c]) => `<button data-act="${act}" data-id="${k}" ${pressed(cur === k)}>${emblem(k)}<span>${c.name}</span></button>`).join('')}${extra}</div>`;
+const VIEWS = { fav: 'Favorites', recent: 'Recent', mine: 'My own', finished: 'Finished goals' };
+const usesOf = s => { const m = new Map(); for (const e of s.history.slice(-300)) m.set(e.aid, (m.get(e.aid) ?? 0) + 1); return a => (m.get(a.id) ?? 0) + (a.pinned ? 1.5 : 0) + (s.favorites.includes(a.id) ? 2 : 0); };
+const recents = s => recentlyDone(s, 20, id => findActivity(s, id) ?? recentFree(s, 20).find(a => a.id === id)).filter(a => !finished(s, a));
+const pool = (s, view) => view === 'fav' ? s.favorites.map(id => findActivity(s, id)).filter(Boolean) : view === 'recent' ? recents(s)
+  : view === 'mine' ? s.activities.filter(a => !s.seeded.includes(a.id) && !CATALOG_BY_ID[a.id]) : view === 'finished' ? everyActivity(s).filter(a => finished(s, a))
+  : everyActivity(s).filter(a => a.cat === view && !finished(s, a));
+const EMPTY = { fav: 'No favorites yet. Tap the star on anything you do often.', recent: 'Nothing logged yet.', mine: 'You have not made any activities yet.', finished: 'Finished goals will be kept here.' };
+export function actList(s, ui, now) {
+  const q = ui.actQ.trim(), idx = indexToday(s, now), c = CATEGORIES[ui.cat]; let found = q ? search(s, q) : pool(s, ui.cat);
+  if (!q && c) { const uses = usesOf(s); found = found.map(a => [uses(a), a]).sort((x, y) => y[0] - x[0]).map(x => x[1]); }
+  const list = withStatus(s, found.slice(0, ui.actMax), now, idx);
+  return `<div class="head"><h2>${q ? 'Matches' : c ? c.name : VIEWS[ui.cat]}</h2><span class="soft">${q || !c ? plural(found.length, 'activity', 'activities') : `Trains ${c.stat}. ${Math.min(idx.coins[ui.cat] ?? 0, c.dailyCoins)} of ${c.dailyCoins} coins today`}</span></div>
+  ${list.length ? `<ul class="list rows">${list.map(x => row(x, { edit: !x.a.id.startsWith('free-'), again: ui.cat === 'recent', fav: s.favorites })).join('')}</ul>` : `<div class="panel empty"><p>${q ? 'Nothing in the catalog matches. Make it your own.' : EMPTY[ui.cat] ?? 'Nothing here yet.'}</p>${q ? '<button class="btn gold" data-act="edit" data-id="">New activity</button>' : ''}</div>`}${more('actmore', found.length - list.length)}`;
+}
 export function activities(s, ui, now) {
-  const idx = indexToday(s, now), list = withStatus(s, s.activities.filter(a => ui.cat === 'finished' ? finished(s, a) : a.cat === ui.cat && !finished(s, a)), now, idx), c = CATEGORIES[ui.cat];
-  return `<div class="page"><div class="head"><h1>Activities</h1><button class="btn gold" data-act="edit" data-id="">${icon('plus')}New activity</button></div>${catGrid('cat', ui.cat)}
-  <section class="list"><div class="head"><h2>${c ? c.name : 'Finished goals'}</h2><span class="soft">${c ? `Trains ${c.stat}. ${Math.min(idx.coins[ui.cat] ?? 0, c.dailyCoins)} of ${c.dailyCoins} coins today` : ''}</span></div>
-  ${list.length ? `<ul class="list rows">${list.map(x => row(x, { edit: true })).join('')}</ul>` : '<p class="panel empty">Nothing here yet.</p>'}</section>
-  <button class="btn" data-act="cat" data-id="${c ? 'finished' : 'home'}">${c ? 'See finished goals' : 'Back to activities'}</button></div>`;
+  return `<div class="page"><div class="head"><h1>Activities</h1><button class="btn gold" data-act="edit" data-id="">${icon('plus')}New activity</button></div>
+  <input type="search" id="act-q" aria-label="Search every activity" placeholder="Search ${everyActivity(s).length} activities" value="${esc(ui.actQ)}" maxlength="${LIMITS.nameLength}" autocomplete="off">${catGrid('cat', ui.cat)}
+  <div class="chips" role="group" aria-label="Lists">${Object.entries(VIEWS).map(([k, n]) => `<button class="chip" data-act="cat" data-id="${k}" ${pressed(ui.cat === k)}>${n}</button>`).join('')}</div>
+  <section id="act-list">${actList(s, ui, now)}</section></div>`;
 }
 
 // ---- character creation. `m` is the draft: { look, wear, section, hats }.
@@ -116,22 +172,30 @@ export function avatar(s, ui) {
   const slot = ui.slot;
   if (ui.make) return `<div class="page"><div class="head"><h1>Character creator</h1><button class="btn" data-act="leavemaker">Cancel</button></div><div class="two making"><div class="makerstage"><section class="stage round" aria-label="Live preview">${makerStage(ui.make)}</section><div class="acts">${makerTools}<button class="btn gold" data-act="savelook">${icon('check')}Save</button></div></div>
   <div class="panel">${hatSwitch(ui.make)}${makerControls(ui.make)}</div></div></div>`;
-  const mine = COSMETICS.filter(c => c.slot === slot && owns(s, c.id));
+  const mine = COSMETICS.filter(c => c.slot === slot && owns(s, c.id)), shown = mine.slice(0, ui.shopMax);
   return `<div class="page"><div class="head"><h1>Avatar</h1><button class="btn" data-act="rename">${icon('edit')}Rename</button></div><div class="two"><div class="makerstage"><section class="stage round" aria-label="Your hero">${figure(s)}</section><button class="btn gold wide" data-act="make">${icon('palette')}Edit character</button></div><div class="list wardrobe">
-  <div class="chips" role="group" aria-label="Wardrobe">${[['outfits', 'Outfits'], ...Object.entries(SLOTS).map(([k, v]) => [k, v.name])].map(([k, n]) => `<button class="chip" data-act="slot" data-id="${k}" ${pressed(slot === k)}>${n}</button>`).join('')}</div>
-  ${slot === 'outfits' ? outfits(s) : `${mine.length ? `<ul class="items">${mine.map(c => card(s, c)).join('')}</ul>` : `<div class="panel empty"><p>You have nothing for this yet.</p></div>`}
+  <div class="chips" role="group" aria-label="Wardrobe">${[['outfits', 'Outfits'], ...Object.entries(SLOTS).map(([k, v]) => [k, v.name])].map(([k, n]) => `<button class="chip" data-act="slot" data-id="${k}" ${pressed(slot === k)}>${n}${k === 'outfits' ? '' : ` <span class="num count">${COSMETICS.filter(c => c.slot === k && owns(s, c.id)).length}</span>`}</button>`).join('')}</div>
+  ${slot === 'outfits' ? outfits(s) : `${mine.length ? `<ul class="items">${shown.map(c => card(s, c)).join('')}</ul>${more('shopmore', mine.length - shown.length)}` : `<div class="panel empty"><p>You have nothing for this yet.</p></div>`}
   <button class="btn" data-act="toshop" data-id="${AISLES.find(a => a.test({ slot })).id}">${icon('shop')}Browse the shop</button>`}</div></div></div>`;
 }
 export const outfitSheet = (s, o) => `${sheetHead(o ? 'Edit outfit' : 'Save outfit')}<form id="outfit-form" class="dlg bare" novalidate data-id="${o ? esc(o.id) : ''}"><div class="preview">${figure(o ? { ...s, equipped: o.equipped } : s)}</div><label class="f">Outfit name<input type="text" id="outfit-name" maxlength="${LIMITS.outfitNameLength}" value="${o ? esc(o.name) : ''}" placeholder="Festival night" autocomplete="off"></label>
   ${o ? `<label class="switch"><input type="checkbox" id="outfit-replace">Replace with what I am wearing now</label>` : ''}<p class="err" id="outfit-err" role="alert"></p><div class="acts">${o ? `<button type="button" class="btn bad" data-act="dropoutfit" data-id="${esc(o.id)}">Delete</button>` : ''}<button class="btn gold">Save outfit</button></div></form>`;
 
+// Owned items never appear here. They live in the Avatar screen.
+const aisleOf = c => AISLES.find(a => a.test(c));
+const forSale = s => COSMETICS.filter(c => c.rarity !== 'starter' && !c.reward?.journey && !owns(s, c.id));
+const RANK = Object.keys(RARITIES);
 export function shop(s, ui) {
-  const aisle = AISLES.find(a => a.id === ui.shop), list = COSMETICS.filter(c => c.rarity !== 'starter' && (aisle ? aisle.test(c) && AISLES.find(a => a.test(c)) === aisle : ui.shop === 'earned' ? c.reward : true) && !(ui.hideOwned && owns(s, c.id)));
-  list.sort((a, b) => !!a.reward - !!b.reward || a.price - b.price);
-  return `<div class="page"><div class="head"><h1>Shop</h1><label class="switch"><input type="checkbox" id="hide-owned" ${ui.hideOwned ? 'checked' : ''}>Hide owned</label></div>
-  <div class="chips" role="group" aria-label="Filter by type">${[['all', 'Everything'], ['earned', 'Exclusive rewards'], ...AISLES.map(a => [a.id, a.name])].map(([k, n]) => `<button class="chip" data-act="shopslot" data-id="${k}" ${pressed(ui.shop === k)}>${n}</button>`).join('')}</div>
-  ${ui.shop === 'earned' ? '<p class="soft">Coins cannot buy these. Each one waits at a stat milestone, a level or an achievement.</p>' : ''}
-  ${list.length ? `<ul class="items">${list.map(c => card(s, c)).join('')}</ul>` : '<p class="panel empty">You own everything here.</p>'}</div>`;
+  const all = forSale(s), inAisle = id => all.filter(c => id === 'all' ? true : id === 'earned' ? c.reward : aisleOf(c).id === id), here = inAisle(ui.shop);
+  const list = here.filter(c => ui.rarity === 'all' || c.rarity === ui.rarity).sort((a, b) => !!a.reward - !!b.reward || RANK.indexOf(a.rarity) - RANK.indexOf(b.rarity) || a.price - b.price);
+  const kinds = Object.entries(RARITIES).filter(([k]) => k !== 'starter');
+  return `<div class="page"><div class="head"><h1>Shop</h1><a class="btn" href="#avatar">${icon('helm')}What I own</a></div>
+  <div class="filters"><h2 class="mini">Category</h2><div class="chips" role="group" aria-label="Category">${[['all', 'Everything'], ...AISLES.map(a => [a.id, a.name]), ['earned', 'Exclusive rewards']].map(([k, n]) => `<button class="chip" data-act="shopslot" data-id="${k}" ${pressed(ui.shop === k)}>${n} <span class="num count">${inAisle(k).length}</span></button>`).join('')}</div>
+  <h2 class="mini">Rarity</h2><div class="chips" role="group" aria-label="Rarity"><button class="chip" data-act="rarity" data-id="all" ${pressed(ui.rarity === 'all')}>Any</button>${kinds.map(([k, r]) => `<button class="chip" style="--k:${r.color}" data-act="rarity" data-id="${k}" ${pressed(ui.rarity === k)}><i class="gemdot"></i>${r.name} <span class="num count">${here.filter(c => c.rarity === k).length}</span></button>`).join('')}</div></div>
+  ${ui.shop === 'earned' || ui.rarity === 'mythic' ? '<p class="soft">Coins cannot buy these. Each one waits at a stat milestone, a level or an achievement.</p>' : ''}
+  ${list.length ? `<ul class="items">${list.slice(0, ui.shopMax).map(c => card(s, c)).join('')}</ul>${more('shopmore', list.length - ui.shopMax)}`
+    : !here.length ? `<div class="panel empty"><p class="big">Collection complete!</p><p>Everything here is already in your wardrobe.</p><a class="btn" href="#avatar">Open Avatar</a></div>`
+    : `<div class="panel empty"><p>No ${RARITIES[ui.rarity].name.toLowerCase()} items are left in this category.</p><button class="btn" data-act="rarity" data-id="all">Show every rarity</button></div>`}</div>`;
 }
 
 export function progress(s, ui, now) {
@@ -157,14 +221,15 @@ export function statSheet(s, k) {
   <h3>Titles</h3><ul class="hist">${TITLES.filter(x => x.stat === k).map(x => titleRow(s, x)).join('')}</ul><h3>Treasures</h3><ul class="items">${items.map(x => card(s, x)).join('')}</ul><button class="btn gold wide" data-act="tocat" data-id="${k}">See ${c.name.toLowerCase()} activities</button>`;
 }
 
-// With no search and no category, the list leads with what this player logs most.
-export function logList(s, q, cat, now) {
-  const m = q.trim().toLowerCase(), uses = new Map(); for (const e of s.history.slice(-200)) uses.set(e.aid, (uses.get(e.aid) ?? 0) + 1);
-  const score = a => (uses.get(a.id) ?? 0) + (a.pinned ? 1.5 : 0);
-  let pool = [...s.activities.filter(a => !finished(s, a)), ...recentFree(s)].filter(a => m ? `${a.name} ${CATEGORIES[a.cat].name} ${CATEGORIES[a.cat].stat}`.toLowerCase().includes(m) : !cat || a.cat === cat);
-  if (!m && !cat) pool = pool.sort((a, b) => score(b) - score(a)).slice(0, 16);
-  let list = withStatus(s, pool, now).sort(available); if (!m && !cat) list = list.slice(0, 7);
-  return list.length ? `<h3>${m ? 'Matches' : cat ? CATEGORIES[cat].name : 'Your usual deeds'}</h3><ul class="list">${list.map(x => row(x, { again: true })).join('')}</ul>` : '';
+// With no search and no filter, the list leads with what this player logs most.
+export function logList(s, q, view, now, max = PAGE) {
+  const m = q.trim(), uses = usesOf(s); let found;
+  if (m) found = [...search(s, m), ...recentFree(s, 20).filter(a => a.name.toLowerCase().includes(m.toLowerCase()))];
+  else if (view) { found = view === 'recent' ? recents(s) : pool(s, view); if (CATEGORIES[view]) found = found.map(a => [uses(a), a]).sort((x, y) => y[0] - x[0]).map(x => x[1]); }
+  else found = [...s.activities.filter(a => !finished(s, a) && uses(a)), ...recentFree(s)].sort((x, y) => uses(y) - uses(x)).slice(0, 16);
+  let list = withStatus(s, found.filter(a => !finished(s, a)), now); const total = list.length;
+  list = (m || view === 'recent' ? list : list.sort(available)).slice(0, m || view ? max : 7);
+  return list.length ? `<h3>${m ? 'Matches' : CATEGORIES[view]?.name ?? VIEWS[view] ?? 'Your usual deeds'}</h3><ul class="list">${list.map(x => row(x, { again: true, fav: x.a.id.startsWith('free-') ? [] : s.favorites })).join('')}</ul>${m || view ? more('logmore', total - list.length) : ''}` : view && !m ? `<p class="soft">${EMPTY[view] ?? ''}</p>` : '';
 }
 // Free check-in: shown as soon as something is typed. f: { cat, effort }.
 export function logFree(s, q, f, now) {
@@ -176,7 +241,7 @@ export function logFree(s, q, f, now) {
   ${st.state === 'done' && a.schedule === 'once' ? '<p class="soft">You finished this goal already.</p>' : `<button class="btn gold wide" data-act="free">${icon('plus')}${pays ? `Check in for ${e.coins} ${coin} and ${e.xp} ${CATEGORIES[a.cat].stat} XP` : 'Record without a reward'}</button>${pays ? '' : `<p class="soft">${st.state === 'unpaid' && st.why === 'cap' ? `${CATEGORIES[a.cat].stat} rewards are full today.` : 'This already paid out.'} It still counts in your history.</p>`}`}</div>`;
 }
 export const logFrame = (s, cat, now) => `${sheetHead('What did you do?')}<div class="searchline"><input type="search" id="log-q" aria-label="Search activities or type your own" placeholder="Search, or type anything you did" maxlength="${LIMITS.nameLength}" autocomplete="off" enterkeyhint="done"><span id="log-private">${privateToggle(s)}</span></div><div id="log-cats">${logCats(cat)}</div><div id="log-list">${logList(s, '', cat, now)}</div><div id="log-free"></div>`;
-export const logCats = cat => `<div class="chips tight" role="group" aria-label="Category">${Object.entries(CATEGORIES).map(([k, c]) => `<button class="chip" data-act="logcat" data-id="${k}" ${pressed(cat === k)}>${icon(c.icon)}${c.name}</button>`).join('')}</div>`;
+export const logCats = cat => `<div class="chips tight" role="group" aria-label="Lists">${[['', 'Usual'], ['fav', 'Favorites'], ['recent', 'Recent']].map(([k, n]) => `<button class="chip small" data-act="logcat" data-id="${k}" ${pressed(cat === k)}>${n}</button>`).join('')}</div>${catGrid('logcat', cat)}`;
 export const logPrivate = privateToggle;
 
 export function editor(d, isNew, s) {
@@ -192,7 +257,7 @@ export function editor(d, isNew, s) {
   <label class="switch"><input type="checkbox" id="ed-private" ${d.private ? 'checked' : ''}>Never share this with friends</label>
   <p class="soft">${s.privacy.share[d.cat] ? 'If shared, friends see the stat you trained. They never see a name you typed.' : `${CATEGORIES[d.cat].name} is private for you already.`}</p>
   <p class="err" id="ed-err" role="alert"></p>
-  <div class="acts">${isNew ? '' : `<button type="button" class="btn bad" data-act="delete" data-id="${d.id}">Delete</button>`}<button class="btn gold">${isNew ? 'Create activity' : 'Save changes'}</button></div></form>`;
+  <div class="acts">${isNew || !s.activities.some(a => a.id === d.id) ? '' : `<button type="button" class="btn bad" data-act="delete" data-id="${d.id}">${CATALOG_BY_ID[d.id] ? 'Undo my changes' : 'Delete'}</button>`}<button class="btn gold">${isNew ? 'Create activity' : 'Save changes'}</button></div></form>`;
 }
 
 export function itemSheet(s, id) {
@@ -203,7 +268,7 @@ export function itemSheet(s, id) {
     : short > 0 ? `<p>You need ${plural(short, 'more coin', 'more coins')}.</p><button class="btn wide" disabled>${price.toLocaleString()} ${coin}</button>`
     : `<button class="btn gold wide" data-act="buy" data-id="${id}">Buy for ${price.toLocaleString()} ${coin}</button>`;
   const set = !c.pieces ? '' : `<p class="soft">Every piece is its own item. Buy or wear them one at a time, and mix them with anything.</p><ul class="hist">${c.pieces.map(id => { const x = BY_ID[id]; return `<li><span class="grow"><b>${esc(x.name)}</b><small>${slotName(x)}</small></span>${owns(s, id) ? '<span class="on">Owned</span>' : `<button class="opt" data-act="view" data-id="${id}">${x.price} ${coin}</button>`}</li>`; }).join('')}</ul>`;
-  return `${sheetHead(c.name)}<div class="preview tallp">${figure({ ...s, equipped: eq }, `Your hero wearing ${esc(c.name)}`)}</div><p class="rar" style="--k:${r.color}">${r.name} · ${slotName(c)}</p>${set}${act}`;
+  return `${sheetHead(c.name)}<div class="preview tallp">${figure({ ...s, equipped: eq }, `Your hero wearing ${esc(c.name)}`)}</div><p class="rar" style="--k:${r.color}">${r.name} · ${slotName(c)}</p>${c.desc ? `<p>${esc(c.desc)}</p>` : ''}${set}${act}`;
 }
 
 export const welcome = (s, m, name) => `<div data-stay></div><div class="preview sticky">${makerStage(m)}</div><div><h1 id="sheet-title">Create your hero</h1><p class="soft">Look like yourself, or like nothing on earth. You can change it all later, for free.</p></div>
@@ -213,7 +278,7 @@ export const welcome = (s, m, name) => `<div data-stay></div><div class="preview
 
 // One celebration covers a level, new titles and new treasures together.
 export function celebrate(s, { levelUp, titles, items }) {
-  const shopNews = levelUp ? COSMETICS.filter(c => !c.reward && c.level === levelUp) : [], t = titles.at(-1);
+  const shopNews = levelUp ? COSMETICS.filter(c => !c.reward && c.level === levelUp && !owns(s, c.id)).slice(0, 4) : [], t = titles.at(-1);
   return `<div class="levelup dlg bare"><div class="preview"><span class="rays"></span>${figure(s, undefined, { fx: true })}</div><p class="big" id="sheet-title">${levelUp ? `Level ${levelUp}` : t ? t.name : items[0].name}</p>
   <p>${levelUp ? `Your real life made ${esc(s.name)} stronger.` : t ? 'A new title is yours, forever.' : 'A new treasure is yours.'}</p>
   <ul class="hist">${titles.map(x => `<li><span><b>${x.name}</b><small>New title${x.stat ? ` for ${CATEGORIES[x.stat].stat} ${x.level}` : ''}</small></span>${(s.title ?? s.titles.at(-1)) === x.id ? '<span class="on">Equipped</span>' : `<button class="opt" data-act="title" data-id="${x.id}">Equip</button>`}</li>`).join('')}
