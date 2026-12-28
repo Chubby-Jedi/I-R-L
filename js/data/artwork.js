@@ -51,6 +51,6 @@ export const EXACT = {
 };
 export const BLUSHES = ['#ffe0c7', '#f6c7a0', '#dfa274', '#f59ac4']; // skin the pink cheeks suit
 
-// Backgrounds that are pictures: assets/pixel/scenes/<id>.png, 480 x 300. Any other background is drawn by SCENES in core/art.js.
+// Backgrounds that are pictures: assets/pixel/scenes/<id>.png, 480 x 300, painted by tools/paint-backgrounds.mjs.
 // The hero stands on the ground at y = 264. Keep the middle calm, because the hero and pet cover it.
-export const PIXEL_SCENES = ['bg-bedroom', 'bg-beach', 'bg-city', 'bg-frost', 'bg-sunken', 'bg-stars', 'journey-garden'];
+export const PIXEL_SCENES = ['bg-meadow', 'bg-village', 'bg-pines', 'bg-tavern', 'bg-library', 'bg-cavern', 'bg-peak', 'bg-citadel', 'bg-sea', 'bg-bedroom', 'bg-beach', 'bg-city', 'bg-frost', 'bg-sunken', 'bg-stars', 'journey-garden'];

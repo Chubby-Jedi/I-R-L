@@ -1,7 +1,7 @@
 // Paints the pixel backgrounds from code, so any of them can be changed and painted again.
 //   node tools/paint-backgrounds.mjs                 all of them
 //   node tools/paint-backgrounds.mjs bg-pines ...    only these
-// Live backgrounds go to assets/pixel/scenes. Proposals not yet listed in PIXEL_SCENES go to art-tests/backgrounds.
+// Live backgrounds go to assets/pixel/scenes. New ones not yet listed in PIXEL_SCENES go to art-tests/backgrounds.
 // OUT=folder writes everything somewhere else.
 import { deflateSync, crc32 } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';

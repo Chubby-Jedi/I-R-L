@@ -45,7 +45,7 @@ Then open http://localhost:8080.
 | `tools/paint-backgrounds.mjs` | Paints the pixel backgrounds from code |
 | `js/core/save.js` | Save format, validation, storage |
 | `js/core/avatar.js` | Stacks the pixel layers into a hero |
-| `js/core/art.js` | Painted backgrounds |
+| `js/core/art.js` | Turns heroes and backgrounds into page elements |
 | `js/ui/heroes.js` | Loads the artwork and animates heroes |
 | `js/social/` | Demo Fellowship, and the only code allowed to share anything |
 | `assets/pixel/` | One transparent PNG per item and per feature |

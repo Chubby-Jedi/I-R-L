@@ -141,7 +141,7 @@ test('saved outfits remember gloves and switch cleanly', () => {
 test('no two items share a picture, and every pixel background is 480 x 300 and opaque', () => {
   const seen = new Map();
   for (const c of COSMETICS.filter(c => !c.pieces)) {
-    const path = c.slot === 'background' ? (PIXEL_SCENES.includes(c.id) ? `scenes/${c.id}.png` : null) : `items/${c.slot}/${c.id}.png`; if (!path) continue;
+    const path = c.slot === 'background' ? `scenes/${c.id}.png` : `items/${c.slot}/${c.id}.png`;
     const key = createHash('sha1').update(readFileSync(new URL(ART + path, root))).digest('hex'); assert.ok(!seen.has(key), `${c.id} repeats ${seen.get(key)}`); seen.set(key, c.id);
     if (c.slot === 'background') { const b = readFileSync(new URL(ART + path, root)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20), b[25]], [480, 300, 3], c.id); }
   }
