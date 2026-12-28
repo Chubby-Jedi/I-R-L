@@ -1,14 +1,13 @@
 // The catalogue. Artwork for each `art` key lives in core/art.js.
-// price: 0 = starter. level: player level needed to buy. reward: earned, never sold.
+// price: 0 = starter. level: player level needed to buy.
+// reward: earned, never sold. { level }, { achievement } or { stat, level }.
+import { STAT_ITEM_LEVELS } from './config.js';
+// Slots decide what can be worn together. Anyone can wear anything.
 export const SLOTS = {
-  hair:       { name: 'Hair',        required: true },
-  hat:        { name: 'Hats' },
-  shirt:      { name: 'Shirts',      required: true },
-  jacket:     { name: 'Jackets' },
-  pants:      { name: 'Pants',       required: true },
-  shoes:      { name: 'Shoes',       required: true },
-  back:       { name: 'Back' },
-  accessory:  { name: 'Accessories' },
+  hat: { name: 'Headwear' }, face: { name: 'Glasses' }, neck: { name: 'Neckwear' },
+  shirt: { name: 'Shirts', required: true }, jacket: { name: 'Jackets and armor' }, costume: { name: 'Costumes' },
+  pants: { name: 'Pants', required: true }, shoes: { name: 'Shoes', required: true },
+  back: { name: 'Capes and wings' }, held: { name: 'Held items' }, pet: { name: 'Pets' }, aura: { name: 'Auras' },
   background: { name: 'Backgrounds', required: true },
 };
 export const RARITIES = {
@@ -16,20 +15,24 @@ export const RARITIES = {
   common:    { name: 'Common',    color: '#c9d2ee', range: [25, 75] },
   uncommon:  { name: 'Uncommon',  color: '#5fdc9a', range: [100, 200] },
   rare:      { name: 'Rare',      color: '#5cb8ff', range: [250, 500] },
+  epic:      { name: 'Epic',      color: '#c58bff', range: [501, 749] },
   legendary: { name: 'Legendary', color: '#ffb43d', range: [750, 1500] },
-  earned:    { name: 'Earned',    color: '#ff93d0' },
+  mythic:    { name: 'Mythic',    color: '#ff6fae', range: [1501, 5000] },
 };
+// Shop aisles. An item may appear in one aisle: the first that matches.
+export const AISLES = [
+  ['armor', 'Armor and robes', c => c.armor], ['hat', 'Hats and helmets', c => c.slot === 'hat'], ['tops', 'Shirts and jackets', c => c.slot === 'shirt' || c.slot === 'jacket'],
+  ['pants', 'Pants and skirts', c => c.slot === 'pants'], ['shoes', 'Shoes and boots', c => c.slot === 'shoes'], ['jewelry', 'Glasses and jewelry', c => c.slot === 'face' || c.slot === 'neck'],
+  ['back', 'Capes and wings', c => c.slot === 'back'], ['held', 'Held items', c => c.slot === 'held'], ['costume', 'Costumes', c => c.slot === 'costume'], ['pet', 'Pets', c => c.slot === 'pet'],
+  ['background', 'Backgrounds', c => c.slot === 'background'], ['aura', 'Auras and effects', c => c.slot === 'aura'],
+].map(([id, name, test]) => ({ id, name, test }));
+export const aisleOf = c => AISLES.find(a => a.test(c)).id;
 const i = (slot, id, name, rarity, price = 0, extra = {}) => ({ slot, id, name, rarity, price, level: 1, ...extra });
 const free = (slot, id, name) => i(slot, id, name, 'starter');
-const won = (slot, id, name, reward) => i(slot, id, name, 'earned', 0, { reward });
+const trained = (slot, id, name, stat, tier, extra) => i(slot, id, name, ['rare', 'epic', 'mythic'][tier], 0, { reward: { stat, level: STAT_ITEM_LEVELS[tier] }, ...extra });
+const won = (slot, id, name, reward) => i(slot, id, name, 'epic', 0, { reward });
 
 export const COSMETICS = [
-  free('hair', 'hair-crop', 'Cropped'), free('hair', 'hair-bob', 'Bob'), free('hair', 'hair-curls', 'Curls'),
-  free('hair', 'hair-long', 'Long'), free('hair', 'hair-shaved', 'Shaved'),
-  i('hair', 'hair-topknot', 'Topknot', 'common', 40),
-  i('hair', 'hair-braids', 'Shieldmaiden Braids', 'common', 50),
-  i('hair', 'hair-mane', 'Wild Mane', 'uncommon', 120),
-  i('hair', 'hair-flame', 'Living Flame', 'rare', 300, { level: 4 }),
 
   i('hat', 'hat-wool', 'Wool Cap', 'common', 30),
   i('hat', 'hat-straw', 'Harvest Straw Hat', 'common', 40),
@@ -44,8 +47,8 @@ export const COSMETICS = [
   i('shirt', 'shirt-blue', "Dyer's Blue Tunic", 'common', 25),
   i('shirt', 'shirt-stripe', 'Harbor Stripes', 'common', 35),
   i('shirt', 'shirt-guild', 'Guild Doublet', 'uncommon', 150),
-  i('shirt', 'shirt-rune', 'Runewoven Robe', 'rare', 320, { level: 5 }),
-  i('shirt', 'shirt-scale', 'Dragonscale Mail', 'legendary', 1100, { level: 9 }),
+  i('shirt', 'shirt-rune', 'Runewoven Robe', 'rare', 320, { level: 5, armor: true }),
+  i('shirt', 'shirt-scale', 'Dragonscale Mail', 'legendary', 1100, { level: 9, armor: true }),
   won('shirt', 'shirt-oath', 'Oathbound Tabard', { achievement: 'ten' }),
 
   i('jacket', 'jacket-vest', 'Tinker Vest', 'common', 60),
@@ -72,16 +75,16 @@ export const COSMETICS = [
   i('back', 'back-phoenix', 'Phoenix Wings', 'legendary', 1500, { level: 12 }),
   won('back', 'back-banner', 'Banner of the Six', { achievement: 'six' }),
 
-  i('accessory', 'acc-specs', 'Round Spectacles', 'common', 35),
-  i('accessory', 'acc-scarf', 'Knitted Scarf', 'common', 45),
-  i('accessory', 'acc-staff', 'Walking Staff', 'common', 65),
-  i('accessory', 'acc-lantern', 'Wayfinder Lantern', 'uncommon', 110),
-  i('accessory', 'acc-tome', 'Spellbook', 'uncommon', 175),
-  i('accessory', 'acc-shield', 'Oaken Shield', 'rare', 260, { level: 3 }),
-  i('accessory', 'acc-drake', 'Ember Drakeling', 'legendary', 1400, { level: 10 }),
-  won('accessory', 'acc-sword', "Dragonslayer's Blade", { achievement: 'dragon' }),
+  i('face', 'acc-specs', 'Round Spectacles', 'common', 35),
+  i('neck', 'acc-scarf', 'Knitted Scarf', 'common', 45),
+  i('held', 'acc-staff', 'Walking Staff', 'common', 65),
+  i('held', 'acc-lantern', 'Wayfinder Lantern', 'uncommon', 110),
+  i('held', 'acc-tome', 'Spellbook', 'uncommon', 175),
+  i('held', 'acc-shield', 'Oaken Shield', 'rare', 260, { level: 3 }),
+  i('pet', 'acc-drake', 'Ember Drakeling', 'legendary', 1400, { level: 10 }),
+  won('held', 'acc-sword', "Dragonslayer's Blade", { achievement: 'dragon' }),
 
-  free('background', 'bg-meadow', 'Moonlit Meadow'),
+  free('background', 'bg-meadow', 'Moonlit Road'),
   i('background', 'bg-village', 'Lantern Village', 'common', 75),
   i('background', 'bg-pines', 'Misty Pines', 'uncommon', 120),
   i('background', 'bg-tavern', 'Tavern Hearth', 'uncommon', 150),
@@ -89,19 +92,30 @@ export const COSMETICS = [
   i('background', 'bg-cavern', 'Crystal Cavern', 'rare', 450, { level: 6 }),
   i('background', 'bg-peak', "Dragon's Peak", 'legendary', 1300, { level: 10 }),
   won('background', 'bg-citadel', 'Citadel in the Clouds', { level: 10 }),
+
+  // One set per stat.
+  trained('shirt', 'shirt-apron', "Hearthkeeper's Apron", 'home', 0), trained('held', 'acc-broom', 'Enchanted Broom', 'home', 1),
+  trained('shoes', 'shoes-strider', 'Strider Boots', 'health', 0), trained('shirt', 'shirt-iron', 'Ironheart Plate', 'health', 1, { armor: true }),
+  trained('hat', 'hat-scholar', "Scholar's Cap", 'growth', 0), trained('jacket', 'jacket-sage', "Archsage's Robe", 'growth', 1, { armor: true }),
+  trained('pants', 'pants-oath', 'Oathkeeper Greaves', 'work', 0), trained('hat', 'hat-resolve', 'Helm of Resolve', 'work', 1),
+  trained('hat', 'hat-dawn', 'Dawn Circlet', 'self', 0), trained('back', 'back-spirit', "Spiritwarden's Veil", 'self', 1),
+  trained('held', 'acc-tankard', 'Fireside Tankard', 'social', 0), trained('back', 'back-mantle', "Bannerbearer's Mantle", 'social', 1),
+  trained('held', 'acc-brush', "Giant's Paintbrush", 'creative', 0), trained('jacket', 'jacket-maker', "Master Crafter's Coat", 'creative', 1),
+  trained('neck', 'acc-satchel', "Coinkeeper's Satchel", 'finance', 0), trained('hat', 'hat-vault', "Vaultwarden's Crown", 'finance', 1),
+  trained('back', 'back-bedroll', "Pathfinder's Bedroll", 'explore', 0), trained('background', 'bg-sea', 'The Edge of the Map', 'explore', 1),
+  trained('held', 'acc-beacon', 'Beacon Staff', 'community', 0), trained('back', 'back-hope', 'Wings of Hope', 'community', 1),
+
+  // Mastery rewards, for reaching the top title of a stat.
+  trained('jacket', 'jacket-titan', 'Titanborn Armor', 'health', 2, { armor: true }), trained('jacket', 'jacket-oracle', "Oracle's Ceremonial Robes", 'growth', 2, { armor: true }),
+  trained('hat', 'hat-keeper', 'Crown of the Keeper', 'home', 2), trained('aura', 'aura-dreams', 'Architect of Dreams', 'creative', 2),
+
+  i('costume', 'costume-tux', 'Midnight Tuxedo', 'uncommon', 150),
+  i('face', 'face-monocle', "Baron's Monocle", 'common', 45), i('neck', 'neck-moon', 'Moonstone Amulet', 'uncommon', 120),
+  i('pet', 'pet-cat', 'Midnight Cat', 'uncommon', 180), i('aura', 'aura-fireflies', 'Firefly Dance', 'uncommon', 160), i('aura', 'aura-embers', 'Emberstorm', 'epic', 600, { level: 6 }),
 ];
 export const BY_ID = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
 
-// Free appearance options, always available.
-export const LOOKS = {
-  skin: ['#ffe0c7', '#f6c7a0', '#dfa274', '#bd7c4f', '#8f5736', '#5f3826', '#9ccf8f', '#a8b8ec'],
-  hairColor: ['#2b2233', '#5a3524', '#96552e', '#e0b050', '#d9512f', '#dfe4f2', '#3f8f83', '#8a5cd0'],
-  eyes: ['#3a2a24', '#2f6fb5', '#2f8a56', '#8a5cd0', '#b5702a'],
-  face: ['cheerful', 'resolute', 'calm', 'smirk'],
-  feature: ['none', 'freckles', 'scar', 'stubble', 'moustache', 'beard'],
-};
-export const DEFAULT_LOOK = { skin: LOOKS.skin[2], hairColor: LOOKS.hairColor[1], eyes: LOOKS.eyes[0], face: 'cheerful', feature: 'none' };
 export const DEFAULT_EQUIP = {
-  hair: 'hair-crop', hat: null, shirt: 'shirt-linen', jacket: null, pants: 'pants-brown',
-  shoes: 'shoes-worn', back: null, accessory: null, background: 'bg-meadow',
+  hat: null, face: null, neck: null, shirt: 'shirt-linen', jacket: null, costume: null, pants: 'pants-brown',
+  shoes: 'shoes-worn', back: null, held: null, pet: null, aura: null, background: 'bg-meadow',
 };

@@ -1,15 +1,17 @@
 // Every tunable number in the economy lives here.
 export const SAVE_KEY = 'irl.save';
-export const SAVE_VERSION = 1;
+export const SOCIAL_KEY = 'irl.social.demo';
+export const SAVE_VERSION = 2;
 
 // Effort decides the reward. Change these and the whole game follows.
+// xp is paid twice: once to the hero, once to the activity's stat.
 export const EFFORTS = {
-  quick:     { name: 'Quick',      hint: 'A minute or two',        coins: 2,  xp: 5 },
-  easy:      { name: 'Easy',       hint: 'About ten minutes',      coins: 5,  xp: 10 },
-  moderate:  { name: 'Moderate',   hint: 'About twenty minutes',   coins: 10, xp: 20 },
-  demanding: { name: 'Demanding',  hint: 'Half an hour of focus',  coins: 15, xp: 30 },
-  heroic:    { name: 'Heroic',     hint: 'Real sweat or real grit', coins: 20, xp: 40 },
-  grand:     { name: 'Grand goal', hint: 'A major goal, one time only', coins: 50, xp: 100 },
+  quick:     { name: 'Quick',      size: 'Small task',       hint: 'A minute or two',         coins: 2,  xp: 2 },
+  easy:      { name: 'Easy',       size: 'Small task',       hint: 'About ten minutes',       coins: 5,  xp: 5 },
+  moderate:  { name: 'Moderate',   size: 'Standard task',    hint: 'About twenty minutes',    coins: 10, xp: 10 },
+  demanding: { name: 'Demanding',  size: 'Significant task', hint: 'Half an hour of focus',   coins: 15, xp: 15 },
+  heroic:    { name: 'Heroic',     size: 'Significant task', hint: 'Real sweat or real grit', coins: 20, xp: 20 },
+  grand:     { name: 'Grand goal', size: 'Major goal',       hint: 'One time only',           coins: 50, xp: 50 },
 };
 
 export const SCHEDULES = {
@@ -20,16 +22,23 @@ export const SCHEDULES = {
 };
 
 export const LIMITS = {
-  dailyCoins: 250,            // activity coins per day; later deeds are still recorded
-  undoMs: 10 * 60 * 1000,     // the latest deed can be undone for this long
+  undoMs: 10 * 60 * 1000,            // the latest deed can be undone for this long
   minCooldown: 5, maxCooldown: 1440, // minutes
   maxPerDay: 20,
   nameLength: 60, playerNameLength: 20,
+  outfits: 20, outfitNameLength: 24,
+  freeCooldown: 60, freePerDay: 3,   // the same custom check-in, written the same way
+  againMs: 60 * 1000,                // unpaid repeats closer than this count as an accidental tap
+  showcase: 3,                       // achievements a player can feature on their profile
 };
+// Each category's daily coin limit is `dailyCoins` in data/activities.js.
 
-// XP to go from this level to the next.
-export const xpForLevel = level => 60 + 30 * (level - 1);
-export const xpForStat = level => 40 + 20 * (level - 1);
+// XP needed to leave a level: base + step for every level already gained.
+export const LEVEL_CURVE = { base: 30, step: 15 };
+export const STAT_CURVE = { base: 20, step: 10 };
+// Stat levels that unlock each stat's titles and cosmetics, in order.
+export const STAT_TITLE_LEVELS = [2, 5, 9, 14];
+export const STAT_ITEM_LEVELS = [3, 7, 14]; // the last is mastery
 
 export const WEEKLY_GOALS = [
   { id: 'deeds', name: 'Complete 15 activities', target: 15, coins: 30 },

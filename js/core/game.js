@@ -1,21 +1,30 @@
 // The rules. Pure functions over the save: no page, no storage, time passed in.
-import { EFFORTS, LIMITS, WEEKLY_GOALS, xpForLevel, xpForStat } from '../data/config.js';
+import { EFFORTS, LIMITS, WEEKLY_GOALS, LEVEL_CURVE, STAT_CURVE } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
-import { ACHIEVEMENTS, CLASSES, RANKS } from '../data/progression.js';
-import { BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
-import { dayKey, weekKey } from './time.js';
+import { ACHIEVEMENTS, TITLES, TITLE } from '../data/progression.js';
+import { COSMETICS, BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
+import { dayKey, weekKey, duration } from './time.js';
 
-const climb = need => xp => { let level = 1; while (xp >= need(level)) xp -= need(level++); return { level, into: xp, need: need(level) }; };
-export const levelOf = climb(xpForLevel);
-export const statOf = climb(xpForStat);
+const climb = ({ base, step }) => xp => { const need = l => base + step * (l - 1); let level = 1; while (xp >= need(level)) xp -= need(level++); return { level, into: xp, need: need(level) }; };
+export const levelOf = climb(LEVEL_CURVE);
+export const statOf = climb(STAT_CURVE);
 const fail = error => ({ ok: false, error });
 export const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-export const todayCoins = (s, now) => { const d = dayKey(now); return s.history.reduce((n, e) => n + (e.day === d ? e.coins : 0), 0); };
+// One pass over the history, reused for every activity on screen.
+export function indexToday(s, now) {
+  const day = dayKey(now), coins = {}, byActivity = new Map();
+  for (const e of s.history) {
+    if (!byActivity.has(e.aid)) byActivity.set(e.aid, []);
+    byActivity.get(e.aid).push(e);
+    if (e.day === day) coins[e.cat] = (coins[e.cat] ?? 0) + e.coins;
+  }
+  return { coins, byActivity };
+}
 
 // ready | unpaid (records only) | cooldown | done
-export function status(s, a, now) {
-  const mine = s.history.filter(e => e.aid === a.id), day = dayKey(now), last = mine.at(-1);
+export function status(s, a, now, idx = indexToday(s, now)) {
+  const mine = idx.byActivity.get(a.id) ?? [], day = dayKey(now), last = mine.at(-1);
   const today = mine.filter(e => e.day === day).length;
   if (a.schedule === 'once' && last) return { state: 'done', last, today };
   if (a.schedule === 'daily' && today) return { state: 'done', last, today };
@@ -25,7 +34,7 @@ export function status(s, a, now) {
     if (wait > 0 && now >= last.t) return { state: 'cooldown', wait, last, today };
     if (today >= a.max) return { state: 'unpaid', why: 'limit', last, today };
   }
-  if (todayCoins(s, now) >= LIMITS.dailyCoins) return { state: 'unpaid', why: 'cap', last, today };
+  if ((idx.coins[a.cat] ?? 0) >= CATEGORIES[a.cat].dailyCoins) return { state: 'unpaid', why: 'cap', last, today };
   return { state: 'ready', last, today };
 }
 
@@ -52,13 +61,15 @@ export function weeklyGoals(s, now, sum = summarize(s)) {
   return WEEKLY_GOALS.map(g => ({ ...g, value: v[g.id], done: !!s.goals[key]?.includes(g.id) }));
 }
 
-export function classOf(catXp) {
-  const [[a, x], [b, y]] = Object.entries(catXp).sort((p, q) => q[1] - p[1]);
-  if (statOf(x).level < 2) return 'wanderer';
-  return y * 2 <= x ? a : [a, b].sort().join('+');
+export const statLevel = (s, cat) => statOf(s.catXp[cat]).level;
+// One rule for every unlock, used by titles and by cosmetic rewards.
+export const unlocked = (s, need) => need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
+export function grantTitles(s) {
+  const got = TITLES.filter(t => !t.retired && !s.titles.includes(t.id) && unlocked(s, t));
+  s.titles.push(...got.map(t => t.id));
+  return got;
 }
-export const rankOf = level => RANKS.find(([l]) => level >= l)[1];
-export const titleOf = s => `${rankOf(levelOf(s.xp).level)} ${CLASSES[s.title ?? s.titles.at(-1)]}`;
+export const titleOf = s => TITLE[s.title ?? s.titles.at(-1)].name;
 
 function award(s, now) {
   const sum = summarize(s), ach = ACHIEVEMENTS.filter(a => !s.achievements[a.id] && a.value(sum) >= a.target);
@@ -66,25 +77,57 @@ function award(s, now) {
   return ach;
 }
 
-export function complete(s, id, now) {
-  const a = s.activities.find(x => x.id === id);
+const EARNED = COSMETICS.filter(c => c.reward);
+// Reduces "Washed the dishes" and "Wash dishes" to the same words, so one deed is one deed.
+const FILLER = new Set('a an the my our some of for to with at in on and i did do does done go goes going went take takes took taking had have get got make made'.split(' '));
+export const wordsOf = name => [...new Set(name.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, '').split(/ +/).filter(w => w && !FILLER.has(w)).map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w.replace(/s$/, '')))].sort();
+const hash = str => { let a = 5381, b = 52711; for (const ch of str) { a = Math.imul(a, 33) ^ ch.codePointAt(0); b = Math.imul(b, 31) ^ ch.codePointAt(0); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+// A free check-in. If it describes an activity the player already has, it becomes that activity,
+// so a quest and a check-in can never both pay for the same deed.
+export function freeActivity(s, typed, cat, effort) {
+  const name = typed.trim().replace(/\s+/g, ' ').slice(0, LIMITS.nameLength), key = wordsOf(name).join(' ') || name.toLowerCase(), known = s.activities.find(a => wordsOf(a.name).join(' ') === key);
+  if (known) return { activity: known, known: true };
+  return { known: false, activity: { id: 'free-' + hash(key), cat, name, flavor: '', icon: CATEGORIES[cat].icon, effort, schedule: effort === 'grand' ? 'once' : 'repeat', cooldown: LIMITS.freeCooldown, max: LIMITS.freePerDay, pinned: false, private: false } };
+}
+
+// The category whose known activities share the most words with what was typed.
+export function guessCategory(s, name) {
+  const words = new Set(wordsOf(name)), score = {};
+  for (const a of s.activities) for (const w of wordsOf(a.name)) if (words.has(w)) score[a.cat] = (score[a.cat] ?? 0) + 1;
+  for (const c in CATEGORIES) if (words.has(CATEGORIES[c].name.toLowerCase()) || words.has(CATEGORIES[c].stat.toLowerCase())) score[c] = (score[c] ?? 0) + 2;
+  return Object.keys(score).sort((a, b) => score[b] - score[a])[0] ?? null;
+}
+// Custom check-ins the player made lately, ready to log again.
+export function recentFree(s, max = 4) {
+  const seen = new Map();
+  for (let i = s.history.length - 1; i >= 0 && seen.size < max; i--) { const e = s.history[i]; if (e.aid.startsWith('free-') && !seen.has(e.aid)) { const { activity, known } = freeActivity(s, e.name, e.cat, e.effort); if (!known && e.effort !== 'grand') seen.set(e.aid, activity); } }
+  return [...seen.values()];
+}
+
+// `what` is an activity id, or an activity from freeActivity().
+// again: record it even though it has already paid, without a reward.
+export function complete(s, what, now, { shared = false, again = false } = {}) {
+  const a = typeof what === 'string' ? s.activities.find(x => x.id === what) : what;
   if (!a) return fail('That activity no longer exists.');
   const st = status(s, a, now);
-  if (st.state === 'done') return fail('Already completed.');
-  if (st.state === 'cooldown') return fail('Still on cooldown.');
+  if (a.schedule === 'once' && st.state === 'done') return fail('You have already completed this goal.');
+  if (again && st.last && now - st.last.t >= 0 && now - st.last.t < LIMITS.againMs) return fail('You logged that a moment ago.');
+  if (!again && st.state === 'done') return fail('Already completed.');
+  if (!again && st.state === 'cooldown') return fail(`Rewards for this return in ${duration(st.wait)}.`);
   const paid = st.state === 'ready', { coins, xp } = paid ? EFFORTS[a.effort] : { coins: 0, xp: 0 };
   const before = levelOf(s.xp).level, statBefore = statOf(s.catXp[a.cat]).level;
-  const entry = { id: newId(), aid: a.id, name: a.name, cat: a.cat, effort: a.effort, t: now, day: dayKey(now), week: weekKey(now), coins, xp, bonus: 0, ach: [], goals: [], titles: [] };
+  const entry = { id: newId(), aid: a.id, name: a.name, cat: a.cat, effort: a.effort, t: now, day: dayKey(now), week: weekKey(now), coins, xp, bonus: 0, ach: [], goals: [], titles: [], shared };
+  const locked = EARNED.filter(c => !owns(s, c.id));
   s.history.push(entry);
   s.coins += coins; s.xp += xp; s.catXp[a.cat] += xp;
   const goals = weeklyGoals(s, now).filter(g => !g.done && g.value >= g.target);
   for (const g of goals) { (s.goals[entry.week] ??= []).push(g.id); s.coins += g.coins; }
-  const ach = award(s, now), cls = classOf(s.catXp), title = !s.titles.includes(cls) ? cls : null;
-  if (title) { s.titles.push(title); entry.titles.push(title); }
+  const ach = award(s, now), titles = grantTitles(s), items = locked.filter(c => owns(s, c.id));
+  entry.titles = titles.map(t => t.id);
   entry.goals = goals.map(g => g.id); entry.ach = ach.map(x => x.id);
   entry.bonus = [...goals, ...ach].reduce((n, x) => n + x.coins, 0);
   const level = levelOf(s.xp).level, stat = statOf(s.catXp[a.cat]).level;
-  return { ok: true, entry, paid, goals, ach, title, levelUp: level > before ? level : 0, statUp: stat > statBefore ? stat : 0 };
+  return { ok: true, entry, paid, goals, ach, titles, items, levelUp: level > before ? level : 0, statUp: stat > statBefore ? stat : 0 };
 }
 
 export const undoable = (s, now) => { const e = s.history.at(-1); return e && now - e.t >= 0 && now - e.t < LIMITS.undoMs ? e : null; };
@@ -98,6 +141,7 @@ export function undo(s, entryId, now) {
   if (s.goals[e.week]) s.goals[e.week] = s.goals[e.week].filter(g => !e.goals.includes(g));
   s.titles = s.titles.filter(t => !e.titles.includes(t));
   if (!s.titles.includes(s.title)) s.title = null;
+  s.privacy.picks = s.privacy.picks.filter(id => s.achievements[id]);
   for (const slot in SLOTS) if (s.equipped[slot] && !owns(s, s.equipped[slot])) s.equipped[slot] = DEFAULT_EQUIP[slot];
   return { ok: true, entry: e };
 }
@@ -105,7 +149,7 @@ export function undo(s, entryId, now) {
 export function owns(s, id) {
   const c = BY_ID[id];
   if (!c) return false;
-  if (c.reward) return c.reward.level ? levelOf(s.xp).level >= c.reward.level : !!s.achievements[c.reward.achievement];
+  if (c.reward) return unlocked(s, c.reward);
   return c.price === 0 || s.purchased.includes(id);
 }
 export function buy(s, id, now) {
@@ -118,10 +162,26 @@ export function buy(s, id, now) {
   s.coins -= c.price; s.spent += c.price; s.purchased.push(id);
   return { ok: true, item: c, ach: award(s, now) };
 }
+const COVERED = ['shirt', 'jacket', 'pants'];
 export function equip(s, slot, id) {
   if (!SLOTS[slot]) return fail('Unknown slot.');
   if (id === null) { if (SLOTS[slot].required) return fail('Something has to go there.'); }
   else if (BY_ID[id]?.slot !== slot || !owns(s, id)) return fail('You do not own that yet.');
+  if (id && COVERED.includes(slot)) s.equipped.costume = null; // a full costume would hide it
   s.equipped[slot] = id;
   return { ok: true };
+}
+
+export function saveOutfit(s, name, id = null) {
+  const n = name.trim().slice(0, LIMITS.outfitNameLength), old = s.outfits.find(o => o.id === id);
+  if (!n) return fail('Give the outfit a name.');
+  if (!old && s.outfits.length >= LIMITS.outfits) return fail(`You can keep ${LIMITS.outfits} outfits.`);
+  if (old) Object.assign(old, { name: n, equipped: { ...s.equipped } }); else s.outfits.push({ id: newId(), name: n, equipped: { ...s.equipped } });
+  return { ok: true };
+}
+export function wearOutfit(s, id) {
+  const o = s.outfits.find(x => x.id === id);
+  if (!o) return fail('That outfit is gone.');
+  for (const slot in SLOTS) s.equipped[slot] = o.equipped[slot] && owns(s, o.equipped[slot]) ? o.equipped[slot] : DEFAULT_EQUIP[slot];
+  return { ok: true, name: o.name };
 }

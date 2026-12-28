@@ -25,10 +25,10 @@ sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.querySel
 sheet.addEventListener('cancel', e => { if (sheet.querySelector('[data-stay]')) e.preventDefault(); });
 export const sheetHead = title => `<div class="head"><h2 id="sheet-title">${title}</h2><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></div>`;
 
-export function toast(title, detail = '', action, ms = 6000) {
+export function toast(title, detail = '', action, ms = 6000, meter = '') {
   const el = document.createElement('div');
   el.className = 'toast';
-  el.innerHTML = `<div>${esc(title)}${detail ? `<small>${esc(detail)}</small>` : ''}</div>`;
+  el.innerHTML = `<div>${esc(title)}${detail ? `<small>${esc(detail)}</small>` : ''}${meter}</div>`;
   if (action) {
     const b = document.createElement('button');
     b.innerHTML = `${icon(action.icon)}${esc(action.label)}`;
@@ -42,7 +42,7 @@ export function toast(title, detail = '', action, ms = 6000) {
 }
 
 // Coins leap out of the button and land in the purse.
-export function coinBurst(from, amount, xp) {
+export function coinBurst(from, amount, gains) {
   if (still() || !from) return;
   const box = fx, to = $('.purse').getBoundingClientRect(), x = from.left + from.width / 2 - 13, y = from.top + from.height / 2 - 13;
   const fly = (el, frames, opt) => { box.append(el); el.animate(frames, { fill: 'both', ...opt }).onfinish = () => el.remove(); };
@@ -56,8 +56,11 @@ export function coinBurst(from, amount, xp) {
       { transform: `translate(${to.left + 6}px,${to.top + 6}px) scale(.7)` },
     ], { duration: 720 + i * 34 });
   }
-  const b = document.createElement('b'); b.textContent = `+${xp} XP`;
-  fly(b, [{ transform: `translate(${Math.min(x - 30, innerWidth - 110)}px,${y - 10}px) scale(.6)`, opacity: 0 }, { transform: `translate(${Math.min(x - 30, innerWidth - 110)}px,${y - 46}px) scale(1.1)`, opacity: 1, offset: .25 }, { transform: `translate(${Math.min(x - 30, innerWidth - 110)}px,${y - 82}px)`, opacity: 0 }], { duration: 1300 });
+  gains.forEach(([text, color], i) => {
+  const b = document.createElement('b'); b.textContent = text; b.style.color = color; b.style.whiteSpace = 'nowrap'; box.append(b);
+  const bx = Math.max(12, Math.min(x - 30, innerWidth - b.offsetWidth - 14)), by = y - 10 - i * 34;
+  fly(b, [{ transform: `translate(${bx}px,${by}px) scale(.6)`, opacity: 0 }, { transform: `translate(${bx}px,${by - 36}px) scale(1.08)`, opacity: 1, offset: .2 }, { transform: `translate(${bx}px,${by - 46}px)`, opacity: 1, offset: .7 }, { transform: `translate(${bx}px,${by - 76}px)`, opacity: 0 }], { duration: 1500, delay: i * 120 });
+  });
 }
 export function countUp(el, from, to) {
   const start = performance.now();

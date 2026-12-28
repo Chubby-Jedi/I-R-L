@@ -1,10 +1,11 @@
 // Creates, checks, loads and stores the save. Nothing here touches the page.
 import { SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS } from '../data/config.js';
 import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
-import { ACHIEVEMENTS, CLASSES } from '../data/progression.js';
-import { BY_ID, SLOTS, LOOKS, DEFAULT_LOOK, DEFAULT_EQUIP } from '../data/cosmetics.js';
+import { ACHIEVEMENTS, TITLE, oldTitleId } from '../data/progression.js';
+import { BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
+import { DEFAULT_LOOK, cleanLook, lookFromV1 } from '../data/character.js';
 import { dayKey, weekKey } from './time.js';
-import { owns } from './game.js';
+import { owns, grantTitles } from './game.js';
 
 const APP = 'i-r-l';
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -21,9 +22,10 @@ export const newSave = (now = Date.now()) => ({
   catXp: Object.fromEntries(Object.keys(CATEGORIES).map(c => [c, 0])),
   activities: structuredClone(STARTER_ACTIVITIES), seeded: STARTER_ACTIVITIES.map(a => a.id),
   history: [], purchased: [], achievements: {}, goals: {},
-  titles: ['wanderer'], title: null,
-  look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP },
-  settings: { calm: false },
+  titles: ['newcomer'], title: null,
+  look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [],
+  settings: { calm: false, private: false },
+  privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, picks: [] },
 });
 
 export function cleanActivity(a) {
@@ -33,9 +35,10 @@ export function cleanActivity(a) {
   return {
     id: a.id, cat: a.cat, name, flavor: text(a.flavor, 80), icon: okId(a.icon) ? a.icon : CATEGORIES[a.cat].icon,
     effort: a.effort, schedule: a.effort === 'grand' ? 'once' : has(SCHEDULES, a.schedule) ? a.schedule : 'daily',
-    cooldown: int(a.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(a.max, 1, LIMITS.maxPerDay, 3), pinned: a.pinned === true,
+    cooldown: int(a.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(a.max, 1, LIMITS.maxPerDay, 3), pinned: a.pinned === true, private: a.private === true,
   };
 }
+const cleanOutfit = (raw, may) => Object.fromEntries(Object.keys(SLOTS).map(slot => { const id = raw?.[slot]; return [slot, has(BY_ID, id) && BY_ID[id].slot === slot && may(id) ? id : DEFAULT_EQUIP[slot]]; }));
 const cleanEntry = e => {
   if (!isObj(e) || !okId(e.id) || !okId(e.aid) || !has(CATEGORIES, e.cat) || !okTime(e.t)) return null;
   const key = v => typeof v === 'string' && /^\d{4,6}-\d\d-\d\d$/.test(v);
@@ -45,9 +48,25 @@ const cleanEntry = e => {
     effort: has(EFFORTS, e.effort) ? e.effort : 'quick',
     day: key(e.day) ? e.day : dayKey(e.t), week: key(e.week) ? e.week : weekKey(e.t),
     coins: int(e.coins, 0, 1000), xp: int(e.xp, 0, 1000), bonus: int(e.bonus, 0, 1e4),
-    ach: ids(e.ach), goals: ids(e.goals), titles: ids(e.titles),
+    ach: ids(e.ach), goals: ids(e.goals), titles: ids(e.titles), shared: e.shared === true,
   };
 };
+
+// Version 1 paid twice the XP against curves twice as steep, so halving both keeps every level.
+// It also sold hairstyles, which are free now, so their price comes back.
+const HAIR_PRICES = { 'hair-topknot': 40, 'hair-braids': 50, 'hair-mane': 120, 'hair-flame': 300 };
+function fromV1(raw) {
+  const half = v => Number.isFinite(v) ? Math.ceil(v / 2) : v, title = t => typeof t === 'string' ? oldTitleId(t) : t;
+  const refund = Array.isArray(raw.purchased) ? uniq(raw.purchased).reduce((n, id) => n + (HAIR_PRICES[id] ?? 0), 0) : 0;
+  const { hair, accessory, ...worn } = isObj(raw.equipped) ? raw.equipped : {};
+  return {
+    ...raw, version: 2, coins: Number.isFinite(raw.coins) ? raw.coins + refund : raw.coins, look: lookFromV1(raw.look, hair),
+    equipped: has(BY_ID, accessory) ? { ...worn, [BY_ID[accessory].slot]: accessory } : worn, xp: half(raw.xp), title: raw.title ? title(raw.title) : null,
+    catXp: isObj(raw.catXp) ? Object.fromEntries(Object.entries(raw.catXp).map(([k, v]) => [k, half(v)])) : {},
+    titles: Array.isArray(raw.titles) ? raw.titles.map(title) : [],
+    history: Array.isArray(raw.history) ? raw.history.map(e => isObj(e) ? { ...e, xp: half(e.xp), titles: Array.isArray(e.titles) ? e.titles.map(title) : [] } : e) : raw.history,
+  };
+}
 
 // Turns unknown data into a safe save, or throws a message fit to show the player.
 export function validate(raw) {
@@ -56,6 +75,7 @@ export function validate(raw) {
   if (raw.version > SAVE_VERSION) throw new Error('This save comes from a newer version of I-R-L.');
   for (const k of ['coins', 'xp']) if (!Number.isFinite(raw[k]) || raw[k] < 0) throw new Error(`This save is damaged: "${k}" is not a valid number.`);
   for (const k of ['activities', 'history', 'purchased']) if (!Array.isArray(raw[k])) throw new Error(`This save is damaged: "${k}" is missing.`);
+  if (raw.version === 1) raw = fromV1(raw);
   const s = newSave(okTime(raw.createdAt) ? raw.createdAt : Date.now());
   s.name = text(raw.name, LIMITS.playerNameLength, 'Hero');
   s.onboarded = raw.onboarded === true;
@@ -71,14 +91,17 @@ export function validate(raw) {
   s.purchased = uniq(raw.purchased).filter(id => has(BY_ID, id) && BY_ID[id].price > 0);
   for (const { id } of ACHIEVEMENTS) if (okTime(raw.achievements?.[id])) s.achievements[id] = raw.achievements[id];
   if (isObj(raw.goals)) for (const [w, ids] of Object.entries(raw.goals)) if (/^\d{4,6}-\d\d-\d\d$/.test(w) && Array.isArray(ids)) s.goals[w] = uniq(ids.filter(okId));
-  if (Array.isArray(raw.titles)) s.titles = uniq(['wanderer', ...raw.titles.filter(t => has(CLASSES, t))]);
+  if (Array.isArray(raw.titles)) s.titles = uniq(['newcomer', ...raw.titles.filter(t => has(TITLE, t))]);
+  grantTitles(s); // titles added in a later release reach players who already qualify
   s.title = s.titles.includes(raw.title) ? raw.title : null;
-  for (const k in LOOKS) if (LOOKS[k].includes(raw.look?.[k])) s.look[k] = raw.look[k];
-  for (const slot in SLOTS) {
-    const id = raw.equipped?.[slot];
-    if (has(BY_ID, id) && BY_ID[id].slot === slot && owns(s, id)) s.equipped[slot] = id;
-  }
-  s.settings.calm = raw.settings?.calm === true;
+  s.look = cleanLook(raw.look);
+  s.equipped = cleanOutfit(raw.equipped, id => owns(s, id));
+  if (Array.isArray(raw.outfits)) s.outfits = raw.outfits.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.outfits).map(o => ({ id: o.id, name: text(o.name, LIMITS.outfitNameLength, 'Outfit'), equipped: cleanOutfit(o.equipped, () => true) }));
+  s.settings.calm = raw.settings?.calm === true; s.settings.private = raw.settings?.private === true;
+  for (const c in CATEGORIES) if (typeof raw.privacy?.share?.[c] === 'boolean') s.privacy.share[c] = raw.privacy.share[c];
+  if (typeof raw.privacy?.stats === 'boolean') s.privacy.stats = raw.privacy.stats;
+  if (typeof raw.privacy?.achievements === 'boolean') s.privacy.achievements = raw.privacy.achievements;
+  if (Array.isArray(raw.privacy?.picks)) s.privacy.picks = uniq(raw.privacy.picks).filter(id => s.achievements[id]).slice(0, LIMITS.showcase);
   return s;
 }
 
