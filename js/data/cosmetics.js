@@ -1,8 +1,11 @@
 // The catalogue. Each id is also the name of its picture file: see data/artwork.js.
 // pieces: a set. It has no artwork of its own; it is a bundle of ordinary items, each worn separately.
 // price: 0 = starter. level: player level needed to buy.
-// reward: earned, never sold. { level }, { achievement } or { stat, level }.
+// reward: earned, never sold. { level }, { achievement }, { stat, level } or { journey, day }.
+// More items: data/collection.js (200 more) and data/journeys.js (login rewards). All of them meet in COSMETICS.
 import { STAT_ITEM_LEVELS } from './config.js';
+import { COLLECTION } from './collection.js';
+import { JOURNEYS } from './journeys.js';
 // Slots decide what can be worn together. Anyone can wear anything.
 export const SLOTS = {
   hat: { name: 'Headwear' }, face: { name: 'Glasses' }, neck: { name: 'Neckwear' },
@@ -25,7 +28,7 @@ export const RARITIES = {
 export const AISLES = [
   ['armor', 'Armor and robes', c => c.armor], ['hat', 'Hats and helmets', c => c.slot === 'hat'], ['tops', 'Shirts and jackets', c => c.slot === 'shirt' || c.slot === 'jacket'],
   ['pants', 'Pants and skirts', c => c.slot === 'pants'], ['shoes', 'Shoes and boots', c => c.slot === 'shoes'], ['gloves', 'Gloves', c => c.slot === 'gloves'], ['jewelry', 'Glasses and jewelry', c => c.slot === 'face' || c.slot === 'neck'],
-  ['back', 'Capes and wings', c => c.slot === 'back'], ['held', 'Held items', c => c.slot === 'held'], ['costume', 'Full sets', c => c.slot === 'costume'], ['pet', 'Pets', c => c.slot === 'pet'],
+  ['back', 'Capes and wings', c => c.slot === 'back'], ['held', 'Held items', c => c.slot === 'held'], ['costume', 'Full sets', c => !!c.pieces], ['pet', 'Pets', c => c.slot === 'pet'],
   ['background', 'Backgrounds', c => c.slot === 'background'], ['aura', 'Auras and effects', c => c.slot === 'aura'],
 ].map(([id, name, test]) => ({ id, name, test }));
 export const aisleOf = c => AISLES.find(a => a.test(c)).id;
@@ -119,6 +122,8 @@ export const COSMETICS = [
   i('pants', 'pants-shorts', 'Rambling Shorts', 'common', 30), i('shoes', 'shoes-casual', "Cobbler's Runabouts", 'common', 35), i('shoes', 'shoes-tall', 'Marshstrider Boots', 'common', 60),
   i('gloves', 'gloves-leather', 'Work Gloves', 'common', 30), i('gloves', 'gloves-wool', 'Winter Mittens', 'common', 35),
   i('gloves', 'gloves-silk', 'Opera Gloves', 'uncommon', 110), i('gloves', 'gloves-gauntlet', 'Sunforged Gauntlets', 'rare', 260, { level: 3 }),
+
+  ...COLLECTION, ...JOURNEYS.flatMap(j => j.items),
 ];
 export const BY_ID = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
 

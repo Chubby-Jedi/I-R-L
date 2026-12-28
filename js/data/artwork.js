@@ -15,14 +15,24 @@ const WIDE_SLOTS = ['back', 'held', 'face', 'neck', 'pet', 'aura'];
 export const frameWidth = path => WIDE_SLOTS.some(s => path.startsWith(`items/${s}/`)) ? WIDE : NARROW;
 
 // Items with a second file in front of the clothes.
-export const FRONTS = ['back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll'];
+export const FRONTS = ['back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll',
+  'back-school', 'back-towel', 'back-quiver', 'back-guitar', 'back-swords', 'back-shell', 'back-leaf', 'back-mech', 'back-dawn', 'journey-satchel', 'journey-cloak', 'journey-cape'];
 // Hats that close over the head: hair above the line tucks inside. Open crowns leave hair alone.
 const BRIM = 62;
-export const COVERS = Object.fromEntries(['hat-wool', 'hat-straw', 'hat-feather', 'hat-horned', 'hat-wizard', 'hat-scholar', 'hat-resolve'].map(id => [id, BRIM]));
-export const NO_HORNS = ['hat-horned'];            // this helm has horns of its own
-export const OVER_SHOES = ['pants-skirt'];         // hems that fall over tall boots
-export const OVER_SLEEVES = ['gloves-gauntlet'];   // cuffs that close over a sleeve
-export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword']; // the hand closes over these
+export const COVERS = {
+  ...Object.fromEntries(['hat-wool', 'hat-straw', 'hat-feather', 'hat-horned', 'hat-wizard', 'hat-scholar', 'hat-resolve',
+    'hat-beanie', 'hat-cap', 'hat-chef', 'hat-bucket', 'hat-tophat', 'hat-cowboy', 'hat-pirate', 'hat-beret', 'hat-mushroom', 'hat-witch', 'hat-jester', 'hat-plume', 'hat-kraken',
+    'journey-cap', 'journey-tophat'].map(id => [id, BRIM])),
+  'hat-frog': 98, 'hat-knight': 112, // these close around the cheeks too
+};
+export const NO_HORNS = ['hat-horned',
+  'hat-knight', 'hat-frog', 'hat-antlers', 'hat-kraken', 'hat-mushroom', 'hat-jester', 'hat-storm'];            // this helm has horns of its own
+export const OVER_SHOES = ['pants-skirt',
+  'pants-bell', 'pants-hakama', 'pants-gown', 'pants-harem'];         // hems that fall over tall boots
+export const OVER_SLEEVES = ['gloves-gauntlet',
+  'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
+export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
+  'acc-balloon', 'acc-umbrella', 'acc-fishing', 'acc-pan', 'acc-axe', 'acc-bow', 'acc-frost', 'acc-scythe', 'acc-trident', 'acc-hammer', 'acc-world', 'journey-wand', 'journey-inferno']; // the hand closes over these
 export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane'];
 
 // Color ramps, dark to light. Parts are painted in the first ramp of their kind and recolored to match the player.
