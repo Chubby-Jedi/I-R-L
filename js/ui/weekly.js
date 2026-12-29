@@ -1,28 +1,49 @@
-// The Weekly tab on Home, and the quests a player pinned from it.
+// The tabs on Home, their pinned activities, and the sheet that pins one.
 import { CATEGORIES } from '../data/activities.js';
 import { weeklyGoals } from '../core/game.js';
-import { pinnedWeekly, weeklyQuest } from '../core/quests.js';
+import { pinnedWeekly, plansFor, weeklyQuest } from '../core/quests.js';
 import { weekDays } from '../core/time.js';
+import { SCHEDULES, EFFORTS } from '../data/config.js';
 import { icon, coin } from '../core/icons.js';
-import { esc, plural } from './dom.js';
+import { esc, plural, sheetHead } from './dom.js';
 import { bar, emblem, pressed } from './parts.js';
 
 export function weekLeft(now) {
   const s = weekDays(now)[0], end = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7), h = Math.ceil((end - now) / 36e5);
   return h > 48 ? `${Math.floor(h / 24)} days left` : `${plural(h, 'hour')} left`;
 }
+export function dayLeft(now) {
+  const d = new Date(now), m = Math.ceil((new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - now) / 6e4);
+  return m > 90 ? `${Math.round(m / 60)} hours left` : `${plural(m, 'minute')} left`;
+}
+const lastDay = now => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth() + 1, 0); };
+export const monthEnd = now => lastDay(now).toLocaleDateString([], { month: 'long', day: 'numeric' });
+export function monthLeft(now) { const n = lastDay(now).getDate() - new Date(now).getDate(); return n ? `${plural(n + 1, 'day')} left` : dayLeft(now); }
+export const PLAN = {
+  daily: { name: 'Daily', left: dayLeft, done: 'Done today', on: 'Pinned to today', says: () => 'On the Daily tab every day. Due by midnight.' },
+  weekly: { name: 'Weekly', left: weekLeft, done: 'Done this week', on: 'Pinned to this week', says: () => 'On the Weekly tab every week. Due by Sunday night.' },
+  monthly: { name: 'By the end of the month', left: monthLeft, done: 'Done this month', on: 'Pinned to this month', says: now => `On the Monthly tab. Due by ${monthEnd(now)}.` },
+};
+// The pin of one activity: pressed while it is on, and it always opens the same choices.
+export const pinButton = (a, plan) => `<button class="iconbtn pin" data-act="pinsheet" data-id="${esc(a.id)}" ${pressed(!!plan)} aria-label="${plan ? `${PLAN[plan].on}. Change the pin of` : 'Pin'} ${esc(a.name)}" title="${plan ? PLAN[plan].on : 'Pin'}">${icon('pin')}</button>`;
+export function pinSheet(a, plan, now) {
+  const may = plansFor(a), once = a.schedule === 'once', e = EFFORTS[a.effort];
+  return `${sheetHead(plan ? 'Change this pin' : 'Pin to Home')}<p class="freename">${esc(a.name)}</p><div class="list plans">${Object.entries(PLAN).map(([k, p]) => `<button class="btn wide plan" data-act="setpin" data-id="${esc(a.id)}" data-key="${k}" ${pressed(plan === k)} ${may.includes(k) ? '' : 'disabled'}><span><b>${p.name}</b><small>${may.includes(k) ? p.says(now) : `Not for this one. It pays ${SCHEDULES[a.schedule].name.toLowerCase()}.`}</small></span>${plan === k ? icon('check') : ''}</button>`).join('')}
+  ${plan ? `<button class="btn wide" data-act="setpin" data-id="${esc(a.id)}" data-key="">${icon('x')}Unpin</button>` : ''}</div>
+  <p class="soft">${once ? 'This is a one-time task. It leaves the list once it is done and does not come back.' : 'It comes back each time until you unpin it. Missing one costs nothing.'} A pin never changes the reward: ${e.coins} coins and ${e.xp} XP. ${SCHEDULES[a.schedule].hint}.</p>`;
+}
 const prize = q => `<span class="inpay">+${q.coins} ${coin}<span class="sr"> coins</span>${q.xp ? ` +${q.xp} XP` : ''}${q.a?.schedule === 'few' ? ' each time' : ''}</span>`;
 // One weekly quest or goal: what it pays, how far along it is, how long is left, and its pin.
-export function weekCard(s, q, now, { pinned = false, swap = false, tight = false } = {}) {
-  const color = q.a ? CATEGORIES[q.a.cat].color : 'var(--gold)', ready = q.a && q.st.state === 'ready', done = q.done || (q.a && ['done', 'cooldown'].includes(q.st.state));
+export function weekCard(s, q, now, { pinned = false, swap = false, tight = false, plan = 'weekly' } = {}) {
+  const color = q.a ? CATEGORIES[q.a.cat].color : 'var(--gold)', ready = q.a && !q.done && q.st.state === 'ready', done = q.done || (q.a && ['done', 'cooldown'].includes(q.st.state));
   const button = !q.a ? '' : ready ? `<button class="do" data-act="complete" data-id="${esc(q.a.id)}" aria-label="Complete ${esc(q.name)}">${icon('check')}</button>`
-    : q.st.state === 'unpaid' ? `<button class="opt record" data-act="complete" data-id="${esc(q.a.id)}" aria-label="Record ${esc(q.name)} without a reward">Record</button>` : `<span class="do done" role="img" aria-label="Completed">${icon('check')}</span>`;
-  return `<li class="row wquest ${done ? 'is-done' : 'is-ready'}" ${q.a ? `data-row="${esc(q.a.id)}"` : ''} style="--c:${color}">${q.a ? emblem(q.a.cat, q.a.icon) : `<span class="goalmark">${icon('flag')}</span>`}<div class="txt"><b>${esc(q.name)}</b><small>${prize(q)} · ${q.done ? 'Finished this week' : q.a?.schedule === 'few' && q.st.state === 'done' ? 'Done today, pays again tomorrow' : weekLeft(now)}</small>
-  <div class="prog">${bar(q.value, q.target, q.done ? 'var(--good)' : color, `Progress on ${esc(q.name)}`)}<span class="num">${q.value} of ${q.target}</span></div>
-  ${q.done || tight ? '' : `<div class="mini"><button class="opt" data-act="weekpin" data-id="${esc(q.id)}" ${pressed(pinned)} aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(q.name)}">${icon('pin')}${pinned ? 'Unpin' : 'Pin'}</button>${swap && q.a ? `<button class="opt" data-act="questmenu" data-id="${esc(q.a.id)}" data-key="weekly" aria-label="Swap ${esc(q.name)}">${icon('dice')}Swap</button>` : ''}</div>`}</div>${tight ? `<button class="iconbtn unpin" data-act="weekpin" data-id="${esc(q.id)}" aria-label="Unpin ${esc(q.name)}" title="Unpin">${icon('pin')}</button>` : ''}${button}</li>`;
+    : !q.done && q.st.state === 'unpaid' ? `<button class="opt record" data-act="complete" data-id="${esc(q.a.id)}" aria-label="Record ${esc(q.name)} without a reward">Record</button>` : `<span class="do done" role="img" aria-label="Completed">${icon('check')}</span>`;
+  return `<li class="row wquest ${done ? 'is-done' : 'is-ready'}" ${q.a ? `data-row="${esc(q.a.id)}"` : ''} style="--c:${color}">${q.a ? emblem(q.a.cat, q.a.icon) : `<span class="goalmark">${icon('flag')}</span>`}<div class="txt"><b>${esc(q.name)}</b><small>${prize(q)} · ${q.done ? PLAN[plan].done : q.a?.schedule === 'few' && q.st.state === 'done' ? 'Done today, pays again tomorrow' : PLAN[plan].left(now)}${q.a?.schedule === 'once' ? ' · One time' : ''}</small>
+  ${q.a && q.target < 2 ? '' : `<div class="prog">${bar(q.value, q.target, q.done ? 'var(--good)' : color, `Progress on ${esc(q.name)}`)}<span class="num">${q.value} of ${q.target}</span></div>`}
+  ${q.done || tight ? '' : `<div class="mini"><button class="opt" data-act="${q.a ? 'pinsheet' : 'weekpin'}" data-id="${esc(q.id)}" ${pressed(pinned)} aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(q.name)}">${icon('pin')}${pinned ? 'Unpin' : 'Pin'}</button>${swap && q.a ? `<button class="opt" data-act="questmenu" data-id="${esc(q.a.id)}" data-key="weekly" aria-label="Swap ${esc(q.name)}">${icon('dice')}Swap</button>` : ''}</div>`}</div>${!tight ? '' : q.a ? pinButton(q.a, plan) : `<button class="iconbtn unpin" data-act="weekpin" data-id="${esc(q.id)}" aria-label="Unpin ${esc(q.name)}" title="Unpin">${icon('pin')}</button>`}${button}</li>`;
 }
-export const pinnedSection = (s, now, list) => list.length ? `<section class="list pinned"><div class="head"><h2>${icon('pin')}Pinned this week</h2><span class="soft">${weekLeft(now)}</span></div><ul class="list">${list.map(q => weekCard(s, q, now, { tight: true })).join('')}</ul></section>` : '';
-export const homeTabs = (tab, open) => `<div class="hometabs" role="group" aria-label="Quests">${[['daily', 'Daily'], ['weekly', 'Weekly']].map(([k, n]) => `<button data-act="hometab" data-id="${k}" ${pressed(tab === k)}>${n}<span class="num count">${open[k]}<span class="sr"> open</span></span></button>`).join('')}</div>`;
+export const pinnedSection = (s, now, list, plan) => `<section class="list pinned"><div class="head"><h2>${icon('pin')}Pinned</h2><span class="soft">${list.length ? `${list.filter(q => q.done).length} of ${list.length} done` : ''}</span></div>${list.length ? `<ul class="list">${list.map(q => weekCard(s, q, now, { tight: true, plan })).join('')}</ul>` : `<p class="soft">Nothing pinned for the ${plan === 'weekly' ? 'week' : 'month'}. Tap the ${icon('pin')}<span class="sr">pin</span> on any activity and choose ${plan === 'weekly' ? 'Weekly' : 'By the end of the month'}.</p>`}</section>`;
+export const homeTabs = (tab, open) => `<div class="hometabs" role="group" aria-label="Quests">${[['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(([k, n]) => `<button data-act="hometab" data-id="${k}" ${pressed(tab === k)}>${n}<span class="num count">${open[k]}<span class="sr"> open</span></span></button>`).join('')}</div>`;
 export function weeklyGoalList(s, now, sum, idx) {
   const pins = new Set(pinnedWeekly(s, now, idx).map(q => q.id)), goals = weeklyGoals(s, now, sum);
   return `<section class="list"><div class="head"><h2>Goals for the week</h2><span class="soft">Pay out on their own</span></div><ul class="list">${goals.map(g => weekCard(s, weeklyQuest(s, 'goal-' + g.id, now, idx, goals), now, { pinned: pins.has('goal-' + g.id) })).join('')}</ul></section>`;

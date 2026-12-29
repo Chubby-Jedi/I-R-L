@@ -7,6 +7,7 @@ import { COSMETICS, BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
 import { deedKey, sameAs, similar } from './match.js';
 import { dayKey, weekKey, monthOf, duration } from './time.js';
 import { spent } from './rhythm.js';
+import { limitsAt, sameRule } from './custom.js';
 import { stepsFor, climbTiers, dropTiers } from './tiers.js';
 import { PATHS, TIER } from '../data/paths.js';
 import { HIDDEN_BY } from '../data/artwork.js';
@@ -25,7 +26,7 @@ const fail = error => ({ ok: false, error });
 export const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 // Everything a player can log: their own list first, then the catalog. An edited catalog activity lives in their list.
-export function everyActivity(s) { const mine = new Set(s.activities.map(a => a.id)); return [...s.activities, ...CATALOG.filter(a => !mine.has(a.id))]; }
+export function everyActivity(s) { const mine = new Set(s.activities.map(a => a.id)); return [...s.activities.filter(a => !a.archived), ...CATALOG.filter(a => !mine.has(a.id))]; }
 export const findActivity = (s, id) => s.activities.find(a => a.id === id) ?? (Object.hasOwn(CATALOG_BY_ID, id) ? CATALOG_BY_ID[id] : undefined);
 
 // One pass over the history, reused for every activity on screen. Deeds are filed under what they stand for,
@@ -34,18 +35,31 @@ export function indexToday(s, now) {
   const day = dayKey(now), coins = {}, byActivity = new Map();
   for (const e of s.history) {
     const key = deedKey(e.aid, e.name);
-    if (!byActivity.has(key)) byActivity.set(key, []);
-    byActivity.get(key).push(e);
+    for (const k of key === e.aid ? [key] : [key, e.aid]) { if (!byActivity.has(k)) byActivity.set(k, []); byActivity.get(k).push(e); }
     if (e.day === day) coins[e.cat] = (coins[e.cat] ?? 0) + e.coins;
   }
   return { coins, byActivity };
 }
 
-// ready | unpaid (records only) | cooldown | done
+// Every deed that counts as this activity, whatever it was called at the time.
+export function deedsOf(idx, a) {
+  const id = deedKey(a.id, a.name), under = idx.byActivity.get(id) ?? [], own = id === a.id ? [] : idx.byActivity.get(a.id) ?? [];
+  return own.length ? [...new Set([...under, ...own])].sort((x, y) => x.t - y.t) : under;
+}
+// ready | unpaid (records only) | cooldown | done.   by: set when a limit from before an edit is what decides
+const HOLDS = ['repeat', 'daily', 'few', 'weekly', 'monthly', 'seasonal', 'yearly', 'once'];
 export function status(s, a, now, idx = indexToday(s, now)) {
   const id = deedKey(a.id, a.name), twin = id !== a.id && findActivity(s, id);
   if (twin) { const st = status(s, twin, now, idx); if (st.state !== 'ready') return st; } // the player's own version of a catalog deed obeys both sets of limits
-  const mine = idx.byActivity.get(id) ?? [], day = dayKey(now), last = mine.at(-1);
+  const mine = deedsOf(idx, a); let st, rank = -1; // when several limits hold it back, the one that lasts longest is the one to tell about
+  for (const r of limitsAt(s, a, { t: now, day: dayKey(now), week: weekKey(now) })) {
+    const by = { ...a, ...r }, was = standing(by, mine, now, idx), long = was.state === 'ready' ? -1 : r.schedule === 'few' && was.week < r.max ? 1 : HOLDS.indexOf(r.schedule);
+    if (!st || long > rank) { st = sameRule(r, a) ? was : { ...was, by }; rank = long; }
+  }
+  return st;
+}
+function standing(a, mine, now, idx) {
+  const day = dayKey(now), last = mine.at(-1);
   const today = mine.filter(e => e.day === day).length, week = a.schedule === 'few' ? mine.filter(e => e.week === weekKey(now) && e.coins + e.xp > 0).length : 0;
   if (a.schedule === 'once' && last) return { state: 'done', last, today };
   if (a.schedule !== 'repeat' && today) return { state: 'done', last, today, week };
@@ -125,9 +139,10 @@ export const wordsOf = name => { let w = wordCache.get(name); if (!w) { if (word
 // so a quest and a check-in can never both pay for the same deed.
 export function freeActivity(s, typed, cat, effort) {
   const name = typed.trim().replace(/\s+/g, ' ').slice(0, LIMITS.nameLength), key = wordsOf(name).join(' ') || name.toLowerCase(), all = everyActivity(s);
-  const known = all.find(a => wordsOf(a.name).join(' ') === key) ?? findActivity(s, sameAs(name));
+  const known = all.find(a => wordsOf(a.name).join(' ') === key) ?? findActivity(s, sameAs(name))
+    ?? s.activities.find(a => a.id === 'free-' + hash(key) || (a.archived && wordsOf(a.name).join(' ') === key)); // a task that was renamed or archived is still that task
   if (known) return { activity: known, known: true };
-  return { known: false, activity: { id: 'free-' + hash(key), cat, name, flavor: '', icon: CATEGORIES[cat].icon, effort, schedule: effort === 'grand' ? 'once' : 'repeat', cooldown: LIMITS.freeCooldown, max: LIMITS.freePerDay, pinned: false, private: false } };
+  return { known: false, activity: { id: 'free-' + hash(key), cat, name, flavor: '', icon: CATEGORIES[cat].icon, effort, schedule: effort === 'grand' ? 'once' : 'repeat', cooldown: LIMITS.freeCooldown, max: LIMITS.freePerDay, pinned: false, private: false, loose: true } }; // loose: not in the player's own list
 }
 // Activities a typed deed might be: close, but not certain. The player decides.
 export const lookalikes = (s, typed, max = 3) => similar(typed, [...everyActivity(s).filter(a => a.schedule !== 'once' || !s.history.some(e => e.aid === a.id)), ...recentFree(s, 20)], max);

@@ -231,9 +231,10 @@ function spreadOut(layer, look, file, frame, tones, face) {
 
 // Remembers placed layers, so trying on a hat redraws a hat and not a whole hero.
 export function createComposer(limit = 120) {
-  const kept = new Map();
+  const kept = new Map(), numbers = new WeakMap(); let count = 0;
+  const no = file => { if (!file) return 0; let n = numbers.get(file); if (!n) numbers.set(file, n = ++count); return n; }; // a stand-in and the real file it stood in for are two files
   const placed = (layer, look, file, frame, tones, face) => {
-    const key = JSON.stringify([layer.path, layer.up ? look.height : 0, layer.half ?? 0, tones.length ? layer.tones : 0, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? [look.skin, look.eyeColor, colorOf(layer.tint, look)] : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, frame, layer.within ?? 0, layer.dye ?? 0, layer.mix ? [layer.mix, look.hairColor2] : 0]);
+    const key = JSON.stringify([layer.path, no(file), tones.map(no), no(face), layer.up ? look.height : 0, layer.half ?? 0, tones.length ? layer.tones : 0, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? [look.skin, look.eyeColor, colorOf(layer.tint, look)] : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, frame, layer.within ?? 0, layer.dye ?? 0, layer.mix ? [layer.mix, look.hairColor2] : 0]);
     let hit = kept.get(key); if (hit) { kept.delete(key); kept.set(key, hit); return hit; }
     hit = place(layer, look, file, frame, tones, face); kept.set(key, hit);
     if (kept.size > limit) kept.delete(kept.keys().next().value);

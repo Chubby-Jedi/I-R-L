@@ -2,14 +2,19 @@
 import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 import { unpack } from '../core/png.js';
+import { resize } from '../core/shrink.js';
+import { STANDINS, standinFor } from '../data/standins.js';
 const { w: W, h: H } = CANVAS, TICK = 120, FX_TICK = 80, FX_FRAMES = 16, ROOM = 40e6; // ROOM: bytes of artwork kept ready
 const files = new Map(), waiting = new Map(), live = new Set(), compose = createComposer();
 // The preview build can hand over the files directly instead of fetching them.
 const source = path => globalThis.IRL_ART?.[path] ?? ART + path;
 const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w), height: Math.max(1, h) });
-// Phones give all canvases together a fixed amount of memory and free it late. Handing it back at once keeps the next picture paintable.
-const free = s => { if (s) s.width = s.height = 0; };
-function release(c) { free(c.body); free(c.shut); c.held?.forEach(free); c.body = c.held = c.shut = null; }
+// THE ONE RULE HERE: once a canvas has been copied to another, it is never changed again. iPhones may copy late, and then the copy shows
+// whatever the canvas holds by that time. A shared canvas once put the hat slot's sample where the hero's head belonged.
+// So every hero has canvases of its own, pictures that never move are written pixel by pixel, and nothing is copied at all.
+// Phones give all canvases together a fixed amount of memory and free it late, so canvases are handed back as soon as late copies are done.
+const free = s => { if (s) s.width = s.height = 0; }, retire = s => { if (s) setTimeout(free, 1000, s); };
+function release(c) { retire(c.body); retire(c.shut); c.held?.forEach(retire); c.body = c.held = c.shut = null; }
 // True when reading a canvas gives back exactly what was drawn. See core/png.js for when it does not.
 let honest;
 function readsTrue() {
@@ -42,26 +47,37 @@ function tidy(now) {
 }
 // Returns the file, or null while it loads. `canvas` is repainted when it arrives.
 function read(path, canvas) {
-  if (files.has(path)) { const f = files.get(path); if (f) f.used = performance.now(); return f; }
+  if (files.has(path)) { const f = files.get(path); if (f) f.used = performance.now(); return f ?? spare.get(standinFor(path)) ?? null; }
   let set = waiting.get(path);
   if (!set) {
     waiting.set(path, set = new Set());
     const done = file => { if (file) file.used = performance.now(); files.set(path, file); waiting.delete(path); tidy(performance.now()); for (const c of set) if (c.isConnected) queue(c); };
-    fetchArt(path).then(done, () => { console.warn('Missing artwork', path); done(null); later(path); });
+    fetchArt(path).then(done, async () => { console.warn('Missing artwork', path); await standin(path); done(null); later(path); });
   }
   if (canvas) set.add(canvas);
   return null;
 }
 const loaded = path => files.has(path);
 // A dropped connection or a full memory is no reason to leave an item off the hero, so a picture gets several tries.
-const PAUSES = [250, 800, 2000], wait = ms => new Promise(ok => setTimeout(ok, ms));
+const PAUSES = [250, 800, 2000], PATIENCE = 8000, wait = ms => new Promise(ok => setTimeout(ok, ms));
+const inTime = job => { let t; return Promise.race([job, new Promise((_, no) => { t = setTimeout(() => no(new Error('slow')), PATIENCE); })]).finally(() => clearTimeout(t)); };
 async function fetchArt(path) {
   for (let n = 0; ; n++) try {
     const img = new Image(); img.src = source(path); // unpacked away from the main thread, so scrolling stays smooth
-    await img.decode(); return open(img, path, readsTrue() ? null : await unpack(source(path)));
-  } catch (e) { if (n >= PAUSES.length) throw e; await wait(PAUSES[n]); }
+    await inTime(img.decode()); const file = open(img, path, readsTrue() ? null : await inTime(unpack(source(path))));
+    // A browser short of memory can call a picture ready and then draw nothing. Every hero file has something in its first frame.
+    return /^(look|items\/(?!aura))/.test(path) && !file.at(0).w ? open(img, path, await inTime(unpack(source(path)))) : file;
+  } catch (e) { if (e.message === 'slow' || n >= PAUSES.length) throw e; await wait(PAUSES[n]); }
 }
-// Still missing: the hero is shown without it and says so (data-missing), and it is tried again until it arrives.
+// A plain body, face and hair travel with the code itself. They step in for a file that cannot be had, so nobody ever stands there without a head.
+const spare = new Map();
+async function standin(path) {
+  const kind = standinFor(path); if (!kind || spare.has(kind)) return;
+  const from = STANDINS[kind];
+  try { const px = await unpack(from); spare.set(kind, open({ naturalWidth: px.w, naturalHeight: px.h }, `look/${kind}.png`, px)); }
+  catch { try { const img = new Image(); img.src = from; await img.decode(); spare.set(kind, open(img, `look/${kind}.png`, null)); } catch { /* a browser that cannot read its own code's pictures */ } }
+}
+// Still missing: the hero is shown with a stand-in or without it and says so (data-missing), and it is tried again until it arrives.
 function later(path) {
   const again = () => { removeEventListener('online', again); clearTimeout(timer); if (files.get(path) === null) { files.delete(path); for (const c of document.querySelectorAll('canvas[data-missing]')) { c.zoom = 0; queue(c); } } };
   const timer = setTimeout(again, 10000); addEventListener('online', again);
@@ -70,14 +86,18 @@ function later(path) {
 // Art pixels stay hard when there is room to show them all. A thumbnail has fewer pixels than the art, so it is averaged down.
 const zoomFor = fit => fit < 1 ? Math.max(1 / 8, Math.ceil(fit * 16 - .05) / 16) : Math.min(4, Math.ceil(fit - .15));
 const pen = (c, z) => { const g = c.getContext('2d'); g.imageSmoothingEnabled = z < 1; g.imageSmoothingQuality = 'high'; return g; };
-let scratch, sheet; // one shared hero at true size
-function stamp(who, eq, options, v, z) {
-  scratch ??= new ImageData(W, H + HEADROOM); sheet ??= surface(W, H + HEADROOM);
-  compose(who, eq, p => read(p), { ...options, room: HEADROOM, rows: [v[1] + HEADROOM, v[1] + v[3] + HEADROOM], into: new Uint32Array(scratch.data.buffer) });
-  sheet.getContext('2d').putImageData(scratch, 0, 0, v[0], v[1] + HEADROOM, v[2], v[3]);
-  z = Math.min(z, 1); // kept at the size it was drawn. Enlarging happens on the page, by whole pixels
-  const c = surface(Math.round(v[2] * z), Math.round(v[3] * z)); pen(c, z).drawImage(sheet, v[0], v[1] + HEADROOM, v[2], v[3], 0, 0, c.width, c.height);
-  return c;
+let scratch, second; // plain memory for one hero at true size, and one for a weapon that goes on top
+// The finished pixels of a hero. `over`: also paint these layers on top, as the moving hero does with an animated weapon.
+function pixels(who, eq, options, v, z, over) {
+  const draw = (into, o) => compose(who, eq, p => read(p), { ...o, room: HEADROOM, rows: [v[1] + HEADROOM, v[1] + v[3] + HEADROOM], into });
+  const px = draw(scratch ??= new Uint32Array(W * (H + HEADROOM)), options);
+  if (over) { const top = draw(second ??= new Uint32Array(px.length), over); for (let i = (v[1] + HEADROOM) * W, end = i + v[3] * W; i < end; i++) if (top[i]) px[i] = top[i]; }
+  const image = new ImageData(Math.round(v[2] * z), Math.round(v[3] * z));
+  resize(px, W, v[0], v[1] + HEADROOM, v[2], v[3], image.width, image.height, new Uint32Array(image.data.buffer));
+  return image;
+}
+function stamp(who, eq, options, v, z) { // kept at the size it was drawn. Enlarging happens on the page, by whole pixels
+  const image = pixels(who, eq, options, v, Math.min(z, 1)), c = surface(image.width, image.height); c.getContext('2d').putImageData(image, 0, 0); return c;
 }
 function strip(g, path, frame, v, z) {
   const f = read(path); if (!f?.img) return;
@@ -108,22 +128,29 @@ function paint(c) {
   const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1);
   if (fresh) {
     release(c); c.toggleAttribute('data-missing', filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null));
+    if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
     c.zoom = z; c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z);
+    const weapon = l => alone(l) && l.slot === 'held';
+    if (!spec.rich) { // small pictures never move, and a full shop holds hundreds, so they keep nothing but their own pixels
+      const g = pen(c, z); g.putImageData(pixels(spec.who, spec.eq, { pick: still }, v, z, spin > 1 && { frame: 0, pick: weapon }), 0, 0);
+      g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
+      c.dataset.ready = ''; return;
+    }
     c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null;
     // An animated weapon is painted over the finished hero, so it works with every body and outfit.
-    c.held = spin > 1 ? Array.from({ length: spec.rich ? spin : 1 }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: l => alone(l) && l.slot === 'held' }, v, z)) : null;
+    c.held = spin > 1 ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z)) : null;
     c.born ??= now; c.last = '';
   }
   const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const beat = spec.rich && !calm ? Math.floor(now / TICK) : 0, breath = spec.rich && !calm && Math.floor(now / 900) % 2 ? 1 : 0;
-  const wink = spec.rich && !calm && !UNBLINKING.includes(spec.who.eyes) && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
+  const beat = !calm ? Math.floor(now / TICK) : 0, breath = !calm && Math.floor(now / 900) % 2 ? 1 : 0;
+  const wink = !calm && !UNBLINKING.includes(spec.who.eyes) && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
   const fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
   const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
   const key = `${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
   const g = pen(c, z); g.clearRect(0, 0, c.width, c.height);
   if (aura) strip(g, aura, beat % count, v, z);
   if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
-  if (v[3] > 500 && !spec.solo) for (const [y, r] of SHADOW) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); }
+  shadow(g, spec, z);
   const small = Math.min(z, 1), k = z / small, split = Math.round((WAIST - v[1]) * small), dip = Math.max(1, Math.round(2 * z));
   for (const s of [wink ? c.shut : c.body, c.held?.[beat % c.held.length]]) if (s) {
     if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
@@ -131,9 +158,9 @@ function paint(c) {
   }
   if (fx < FX_FRAMES) strip(g, FX[1], fx, v, z);
   c.dataset.ready = '';
-  if (!spec.rich) release(c); // small pictures never move, and a full shop holds hundreds
 }
 const WAIST = 372, SHADOW = Array.from({ length: 10 }, (_, i) => [582 + i * 2, Math.round(116 * Math.sqrt(1 - ((i - 4.5) / 5.6) ** 2))]); // a soft oval under the feet
+function shadow(g, { view: v, solo }, z) { if (v[3] > 500 && !solo) for (const [y, r] of SHADOW) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); } }
 
 // Visible heroes are painted before the browser shows the page, so nothing flickers. The rest wait for scrolling.
 const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); queue(e.target); } }, { rootMargin: '400px' });
@@ -151,7 +178,6 @@ function queue(c) {
 function attempt(c) {
   try { paint(c); c.tries = 0; } catch (e) {
     release(c); c.zoom = 0; for (const x of live) if (!x.isConnected) { release(x); free(x); live.delete(x); resized.unobserve(x); }
-    if (scratch && !sheet?.getContext('2d')) sheet = null;
     c.tries = (c.tries ?? 0) + 1; if (c.tries < 6) setTimeout(() => c.isConnected && queue(c), 150 * c.tries); else console.warn('Could not paint a hero', e.message);
   }
 }

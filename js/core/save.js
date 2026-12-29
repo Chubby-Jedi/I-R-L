@@ -34,7 +34,8 @@ export const newSave = (now = Date.now()) => ({
   titles: ['newcomer'], title: null,
   look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [], colors: {},
   settings: { calm: false, private: false },
-  interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {}, pins: { week: '', ids: [] } }, journeys: {},
+  interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {}, pins: { week: '', ids: [] }, plan: {} }, journeys: {},
+  oldRules: {}, // limits that activities had before they were edited. See core/custom.js
   referral: { claimed: [], welcome: false }, // written by the server only
   tiers: {}, paths: { goals: {}, follow: [], hidden: [] }, // finished tiers with the time they were reached, and the player's own choices about paths
   privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, milestones: false, picks: [] },
@@ -45,9 +46,9 @@ export function cleanActivity(a) {
   const name = text(a.name, LIMITS.nameLength);
   if (!name) return null;
   return {
-    id: a.id, cat: a.cat, name, flavor: text(a.flavor, 80), icon: okId(a.icon) ? a.icon : CATEGORIES[a.cat].icon,
+    id: a.id, cat: a.cat, name, flavor: text(a.flavor, LIMITS.noteLength), icon: okId(a.icon) ? a.icon : CATEGORIES[a.cat].icon,
     effort: a.effort, schedule: a.effort === 'grand' ? 'once' : has(SCHEDULES, a.schedule) ? a.schedule : 'daily',
-    cooldown: int(a.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(a.max, 1, a.schedule === 'few' ? LIMITS.perWeek : LIMITS.maxPerDay, 3), pinned: a.pinned === true, private: a.private === true,
+    cooldown: int(a.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(a.max, 1, a.schedule === 'few' ? LIMITS.perWeek : LIMITS.maxPerDay, 3), pinned: a.pinned === true, private: a.private === true, ...(a.archived === true ? { archived: true } : {}),
   };
 }
 function cleanOutfit(raw, may) {
@@ -146,6 +147,11 @@ export function validate(raw) {
     if (Array.isArray(raw.quests.hidden)) s.quests.hidden = uniq(raw.quests.hidden.map(moved)).filter(okId).slice(0, 700);
     if (isObj(raw.quests.pins) && okDay(raw.quests.pins.week) && Array.isArray(raw.quests.pins.ids)) s.quests.pins = { week: raw.quests.pins.week, ids: uniq(raw.quests.pins.ids).filter(okId).slice(0, PINNED_QUESTS) };
     if (isObj(raw.quests.skip)) for (const [k, ids] of Object.entries(raw.quests.skip).slice(-6)) if (okDay(k.slice(1)) && Array.isArray(ids)) s.quests.skip[k] = uniq(ids).filter(okId).slice(0, 100);
+  }
+  if (isObj(raw.quests?.plan)) for (const [id, kind] of Object.entries(raw.quests.plan).slice(0, LIMITS.plan)) if (okId(id) && ['weekly', 'monthly'].includes(kind)) s.quests.plan[moved(id)] = kind;
+  if (isObj(raw.oldRules)) for (const [id, list] of Object.entries(raw.oldRules).slice(-500)) {
+    const kept = okId(id) && Array.isArray(list) ? list.filter(r => isObj(r) && has(SCHEDULES, r.schedule) && okTime(r.t) && okDay(r.day) && okDay(r.week)).slice(-6) : [];
+    if (kept.length) s.oldRules[id] = kept.map(r => ({ schedule: r.schedule, cooldown: int(r.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(r.max, 1, LIMITS.maxPerDay, 3), t: r.t, day: r.day, week: r.week }));
   }
   s.equipped = cleanOutfit(raw.equipped, id => owns(s, id));
   if (Array.isArray(raw.outfits)) s.outfits = raw.outfits.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.outfits).map(o => ({ id: o.id, name: text(o.name, LIMITS.outfitNameLength, 'Outfit'), equipped: cleanOutfit(o.equipped, () => true) }));

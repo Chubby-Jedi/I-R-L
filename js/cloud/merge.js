@@ -24,6 +24,8 @@ export function merge(base, mine, theirs) {
   }
   // Colors join up item by item, so a hat painted here and boots painted there both keep their paint.
   for (const id of new Set([...Object.keys(mine.colors), ...Object.keys(base.colors)])) if (!same(mine.colors[id], base.colors[id])) { if (mine.colors[id]) s.colors[id] = structuredClone(mine.colors[id]); else delete s.colors[id]; }
+  // Limits from before an edit on either device both stay in force.
+  for (const [id, list] of Object.entries(mine.oldRules)) for (const r of list) if (!s.oldRules[id]?.some(x => same(x, r))) (s.oldRules[id] ??= []).push(r);
   // A deed undone here is undone there too.
   const left = new Set(mine.history.map(e => e.id));
   for (const e of [...s.history].reverse()) if (old.has(e.id) && !left.has(e.id)) {

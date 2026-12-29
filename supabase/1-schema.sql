@@ -208,25 +208,63 @@ create or replace function irl.period(p_schedule text, p_day text, p_week text) 
   select case p_schedule when 'weekly' then p_week when 'few' then p_week when 'monthly' then left(p_day, -3) when 'yearly' then left(p_day, -6) when 'once' then 'once'
     when 'seasonal' then left(p_day, -5) || 'q' || ((nullif(regexp_replace(left(right(p_day, 5), 2), '\D', '', 'g'), '')::integer + 2) / 3) else p_day end $$;
 
+-- Limits that activities had before they were edited or deleted, each with the last deed it paid for. The device keeps them too (js/core/custom.js).
+-- They are worked out again here, so a save that leaves them out changes nothing.
+create or replace function irl.old_rules(p_old jsonb, p_state jsonb) returns jsonb language sql immutable set search_path = '' as $$
+  with was as (select a ->> 'id' as id, a from jsonb_array_elements(irl.list(p_old -> 'activities')) a),
+  now_ as (select a ->> 'id' as id, a from jsonb_array_elements(irl.list(p_state -> 'activities')) a),
+  told as (select k as id, r, src, n from (values (0, p_old -> 'oldRules'), (1, p_state -> 'oldRules')) v(src, rules), jsonb_each(case when jsonb_typeof(rules) = 'object' then rules else '{}' end) e(k, list), jsonb_array_elements(irl.list(list)) with ordinality x(r, n) where jsonb_typeof(r) = 'object'),
+  changed as (select was.id, jsonb_build_object('schedule', was.a -> 'schedule', 'cooldown', was.a -> 'cooldown', 'max', was.a -> 'max', 't', d.e -> 't', 'day', d.e -> 'day', 'week', d.e -> 'week') as r, 2 as src, 1::bigint as n
+    from was left join now_ on now_.id = was.id
+    cross join lateral (select e from jsonb_array_elements(irl.list(p_old -> 'history')) e where e ->> 'aid' = was.id and irl.whole(e -> 'coins') + irl.whole(e -> 'xp') > 0 order by irl.whole(e -> 't', 9000000000000) desc limit 1) d
+    where now_.id is null or was.a ->> 'schedule' is distinct from now_.a ->> 'schedule' or (was.a ->> 'schedule' = 'repeat' and was.a -> 'cooldown' is distinct from now_.a -> 'cooldown')
+      or (was.a ->> 'schedule' in ('repeat', 'few') and was.a -> 'max' is distinct from now_.a -> 'max')),
+  -- The same limit twice: the later deed counts. No more than six for one activity.
+  one as (select distinct on (id, r -> 'schedule', r -> 'cooldown', r -> 'max') id, r, src, n from (select * from told union all select * from changed) q order by id, r -> 'schedule', r -> 'cooldown', r -> 'max', irl.whole(r -> 't', 9000000000000) desc),
+  last as (select id, r, row_number() over (partition by id order by irl.whole(r -> 't', 9000000000000) desc, src desc, n desc) as back from one)
+  select coalesce(jsonb_object_agg(id, list), '{}') from (select id, jsonb_agg(r order by back desc) as list from last where back <= 6 group by id) g $$;
+
+-- The limit an activity had at some moment, if it was edited afterwards. Null: the one it has now.
+-- An activity whose limit is the same as in the stored save was not edited, whatever the new save says.
+create or replace function irl.rule_then(p_old jsonb, p_state jsonb, p_id text, p_t bigint) returns jsonb language sql immutable set search_path = '' as $$
+  select o from jsonb_array_elements(irl.list(p_state #> array['oldRules', p_id])) o
+  where irl.whole(o -> 't', 9000000000000) >= p_t and not exists (select 1 from jsonb_array_elements(irl.list(p_old -> 'activities')) a, jsonb_array_elements(irl.list(p_state -> 'activities')) b
+    where a ->> 'id' = p_id and b ->> 'id' = p_id and a -> 'schedule' = b -> 'schedule' and a -> 'cooldown' = b -> 'cooldown' and a -> 'max' = b -> 'max')
+  order by irl.whole(o -> 't', 9000000000000) limit 1 $$;
+
 -- Looks only at deeds that are new in this save. One that should not have paid stays in the history, without its reward.
 -- Deeds stored before keep whatever they earned.
 create or replace function irl.judge(p_old jsonb, p_state jsonb) returns jsonb language plpgsql stable set search_path = '' as $$
-declare s jsonb := p_state; ledger jsonb; d record; r record; k text; twins jsonb; bad boolean; refused text[] := '{}'; c bigint; x bigint; cx bigint;
+declare s jsonb := p_state; ledger jsonb; d record; r record; k text; twins jsonb; mark jsonb; bad boolean; refused text[] := '{}'; c bigint; x bigint; cx bigint;
 begin
   with old as (select distinct e ->> 'id' as id from jsonb_array_elements(irl.list(p_old -> 'history')) e),
-  paid as (select e ->> 'aid' as aid, coalesce(e ->> 'name', '') as name, jsonb_build_object('t', irl.whole(e -> 't', 9000000000000), 'day', e ->> 'day', 'week', e ->> 'week') as v
+  paid as (select e ->> 'aid' as aid, coalesce(e ->> 'name', '') as name, jsonb_build_object('id', e ->> 'id', 't', irl.whole(e -> 't', 9000000000000), 'day', e ->> 'day', 'week', e ->> 'week') as v
     from jsonb_array_elements(irl.list(s -> 'history')) e where irl.whole(e -> 'coins') + irl.whole(e -> 'xp') > 0 and e ->> 'id' in (select id from old)),
   keys as materialized (select aid, name, irl.deed_key(aid, name) as key from (select distinct aid, name from paid) q)
-  select coalesce(jsonb_object_agg(key, list), '{}') into ledger from (select key, jsonb_agg(v) as list from paid join keys using (aid, name) where key is not null group by key) l;
+  -- Filed under what the deed stands for and under the activity itself, so a new name does not start a new count.
+  select coalesce(jsonb_object_agg(key, list), '{}') into ledger from (select key, jsonb_agg(v) as list from (select key, v from paid join keys using (aid, name) union select aid, v from paid) f where key is not null group by key) l;
+  s := s || jsonb_build_object('oldRules', irl.old_rules(p_old, s));
   for d in select e, irl.whole(e -> 't', 9000000000000) as t from jsonb_array_elements(irl.list(s -> 'history')) e
     where irl.whole(e -> 'coins') + irl.whole(e -> 'xp') > 0 and not exists (select 1 from jsonb_array_elements(irl.list(p_old -> 'history')) o where o ->> 'id' = e ->> 'id') order by 2 loop
-    k := coalesce(irl.deed_key(d.e ->> 'aid', coalesce(d.e ->> 'name', '')), ''); twins := coalesce(ledger -> k, '[]'); bad := false;
+    k := coalesce(irl.deed_key(d.e ->> 'aid', coalesce(d.e ->> 'name', '')), ''); bad := false;
+    select coalesce(jsonb_agg(distinct v), '[]') into twins from jsonb_array_elements(coalesce(ledger -> k, '[]') || coalesce(ledger -> (d.e ->> 'aid'), '[]')) v;
     for r in
       select coalesce(own.a ->> 'schedule', g.schedule, case when d.e ->> 'effort' = 'grand' then 'once' else 'repeat' end) as schedule,
         coalesce(nullif(irl.whole(own.a -> 'cooldown', 1440), 0), g.cooldown, 60) as cooldown, coalesce(nullif(irl.whole(own.a -> 'max', 20), 0), g.most, 3) as most
       from (select distinct unnest(array[d.e ->> 'aid', k]) as id) ids
+      left join lateral (select irl.rule_then(p_old, s, ids.id, d.t) as o) past on true
       left join lateral (select a from jsonb_array_elements(irl.list(s -> 'activities')) a where a ->> 'id' = ids.id limit 1) own on true
       left join public.activity_rules g on g.id = ids.id
+      where past.o is null
+      union all -- the limit it had when the deed was logged, if it was edited after that
+      select o ->> 'schedule', coalesce(nullif(irl.whole(o -> 'cooldown', 1440), 0), 60), coalesce(nullif(irl.whole(o -> 'max', 20), 0), 3)
+      from (select distinct unnest(array[d.e ->> 'aid', k]) as id) ids, lateral (select irl.rule_then(p_old, s, ids.id, d.t) as o) past where o is not null
+      union all -- limits from before an edit, until the time they were used in is over
+      select case o ->> 'schedule' when 'once' then 'daily' else o ->> 'schedule' end, coalesce(nullif(irl.whole(o -> 'cooldown', 1440), 0), 60), coalesce(nullif(irl.whole(o -> 'max', 20), 0), 3)
+      from (select distinct unnest(array[d.e ->> 'aid', k]) as id) ids, jsonb_array_elements(irl.list(s #> array['oldRules', ids.id])) o
+      where irl.whole(o -> 't', 9000000000000) < d.t and case when o ->> 'schedule' in ('daily', 'once') then o ->> 'day' = d.e ->> 'day'
+        when o ->> 'schedule' = 'repeat' then o ->> 'day' = d.e ->> 'day' or abs(irl.whole(o -> 't', 9000000000000) - d.t) < coalesce(nullif(irl.whole(o -> 'cooldown', 1440), 0), 60) * 60000
+        else irl.period(o ->> 'schedule', o ->> 'day', o ->> 'week') = irl.period(o ->> 'schedule', d.e ->> 'day', d.e ->> 'week') end
     loop
       bad := bad or case r.schedule when 'once' then jsonb_array_length(twins) > 0
         when 'daily' then exists (select 1 from jsonb_array_elements(twins) w where w ->> 'day' = d.e ->> 'day')
@@ -242,7 +280,10 @@ begin
       refused := refused || (d.e ->> 'id'); c := irl.whole(d.e -> 'coins', 1000); x := irl.whole(d.e -> 'xp', 1000); cx := irl.whole(s #> array['catXp', d.e ->> 'cat']);
       s := s || jsonb_build_object('coins', greatest(0, irl.whole(s -> 'coins') - c), 'xp', greatest(0, irl.whole(s -> 'xp') - x));
       if d.e ->> 'cat' is not null and jsonb_typeof(s -> 'catXp') = 'object' then s := jsonb_set(s, array['catXp', d.e ->> 'cat'], to_jsonb(greatest(0, cx - x))); end if;
-    else ledger := ledger || jsonb_build_object(k, twins || jsonb_build_object('t', d.t, 'day', d.e ->> 'day', 'week', d.e ->> 'week')); end if;
+    else
+      mark := jsonb_build_object('id', d.e ->> 'id', 't', d.t, 'day', d.e ->> 'day', 'week', d.e ->> 'week');
+      ledger := ledger || jsonb_build_object(k, coalesce(ledger -> k, '[]') || mark); if d.e ->> 'aid' is distinct from k then ledger := ledger || jsonb_build_object(d.e ->> 'aid', coalesce(ledger -> (d.e ->> 'aid'), '[]') || mark); end if;
+    end if;
   end loop;
   if cardinality(refused) > 0 then
     s := jsonb_set(s, '{history}', (select jsonb_agg(case when e ->> 'id' = any (refused) then e || '{"coins": 0, "xp": 0}' else e end order by o) from jsonb_array_elements(s -> 'history') with ordinality q(e, o)));

@@ -1,10 +1,10 @@
 // Picks each day's, week's and month's suggested quests, and the paths on Home. Nothing is stored: the same player and the same day always
 // give the same list, so a refresh or a second tab cannot reroll it. Suggestions pay what the activity always pays.
-import { EFFORTS, PINNED_QUESTS } from '../data/config.js';
+import { EFFORTS, LIMITS, PINNED_QUESTS } from '../data/config.js';
 import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
 import { CATALOG_BY_ID, MERGED } from '../data/catalog.js';
 import { PATHS, PATH, PATHS_OF } from '../data/paths.js';
-import { everyActivity, findActivity, status, indexToday, weeklyGoals } from './game.js';
+import { deedsOf, everyActivity, findActivity, status, indexToday, weeklyGoals } from './game.js';
 import { indexSteps, pathState, currentTier } from './tiers.js';
 import { deedKey } from './match.js';
 import { dayKey, weekKey, monthOf, daysBetween } from './time.js';
@@ -95,9 +95,9 @@ function pick(s, kind, now, idx, taken) {
     return daysBetween(done, start) >= (RENEWS[a.schedule] ?? 1);
   };
   const turnOf = a => { const t = TURNS[kind](a); return (Math.floor(chance(`${s.createdAt}|turn|${a.id}`) * t) + turn) % t === 0; };
-  const able = everyActivity(s).filter(a => {
+  const planned = new Set(plannedIds(s, now)), able = everyActivity(s).filter(a => {
     const note = NOTES[a.id] ?? a;
-    return fits[kind](a) && !a.pinned && !a.private && !note.private && !note.needed && (!note.some || last.has(deedKey(a.id, a.name))) && a.effort !== 'grand' && a.schedule !== 'once' && !Object.hasOwn(MERGED, a.id) && !skip.has(a.id) && due(a);
+    return fits[kind](a) && !planned.has(a.id) && !a.private && !note.private && !note.needed && (!note.some || last.has(deedKey(a.id, a.name))) && a.effort !== 'grand' && a.schedule !== 'once' && !Object.hasOwn(MERGED, a.id) && !skip.has(a.id) && due(a);
   }).map(a => ({ a, luck: roll(a.id) })).sort((x, y) => y.luck - x.luck).map(x => x.a);
   // Spread them out: with several interests, or none, no category takes the whole list.
   const most = s.interests.length === 1 ? Math.max(1, n - 1) : Math.max(1, Math.ceil(n / Math.max(2, Math.min(s.interests.length || 3, 3)))), used = {}, out = [], kin = new Set(taken);
@@ -120,7 +120,7 @@ function pick(s, kind, now, idx, taken) {
 export function questBoard(s, now, idx = indexToday(s, now), steps = indexSteps(s)) {
   const paths = homePaths(s, now, steps), month = new Set(), monthly = pick(s, 'monthly', now, idx, month), week = new Set(month), weekly = pick(s, 'weekly', now, idx, week);
   const day = new Set(week); for (const p of paths) { day.add('p' + p.p.id); for (const id of p.p.any) for (const k of kinOf({ id, name: '' })) day.add(k); }
-  for (const a of s.activities) if (a.pinned) for (const k of kinOf(a)) day.add(k);
+  for (const id of plannedIds(s, now)) for (const k of kinOf(findActivity(s, id) ?? { id, name: '' })) day.add(k);
   return { paths, daily: pick(s, 'daily', now, idx, day), weekly, monthly };
 }
 export const suggested = (s, kind, now, idx = indexToday(s, now)) => questBoard(s, now, idx)[kind];
@@ -133,14 +133,46 @@ export function skipQuest(s, kind, id, now) {
   return { ok: true };
 }
 export const hideQuest = (s, id, hide = true) => { s.quests.hidden = s.quests.hidden.filter(x => x !== id); if (hide) s.quests.hidden.push(id); return { ok: true }; };
-// A pinned activity is on the board every day. Pinning one from the catalog copies it into the player's own list.
+// ---- pins. A pin puts an activity on the Daily, Weekly or Monthly tab of Home until it is taken off. It never changes what the activity pays.
+//   daily: `pinned` on the activity itself (a catalog activity is copied into the player's own list)    weekly, monthly: quests.plan
+export const PLANS = ['daily', 'weekly', 'monthly'];
+// Something that pays once a month has no place among today's tasks.
+export const plansFor = a => ({ weekly: ['weekly', 'monthly'], monthly: ['monthly'], seasonal: ['monthly'], yearly: ['monthly'] })[a.schedule] ?? PLANS;
+export function planOf(s, a, now) {
+  if (s.quests.plan[a.id]) return plansFor(a).includes(s.quests.plan[a.id]) ? s.quests.plan[a.id] : plansFor(a)[0];
+  return s.activities.some(x => x.id === a.id && x.pinned) ? plansFor(a)[0] : pinsNow(s, now).includes(a.id) ? plansFor(a).at(-2) ?? 'weekly' : null;
+}
+const plannedIds = (s, now) => [...new Set([...s.activities.filter(a => a.pinned && !a.archived).map(a => a.id), ...pinsNow(s, now).filter(id => !id.startsWith('goal-')), ...Object.keys(s.quests.plan)])];
 export function pinQuest(s, id, pinned) {
   const own = s.activities.find(a => a.id === id); if (own) { own.pinned = pinned; return { ok: true }; }
   const a = everyActivity(s).find(x => x.id === id); if (!a) return { ok: false, error: 'That activity no longer exists.' };
-  const { some, ...copy } = a; s.activities.push({ ...copy, pinned }); return { ok: true };
+  const { some, needed, month, ...copy } = a; s.activities.push({ ...copy, pinned }); return { ok: true };
+}
+// kind: daily, weekly, monthly, or null to take the pin off.
+export function setPlan(s, id, kind) {
+  const a = findActivity(s, id); if (!a || a.archived) return { ok: false, error: 'That activity no longer exists.' };
+  if (kind && !plansFor(a).includes(kind)) return { ok: false, error: 'That activity pays less often than that.' };
+  if (kind && kind !== 'daily' && !s.quests.plan[id] && Object.keys(s.quests.plan).length >= LIMITS.plan) return { ok: false, error: `You can pin ${LIMITS.plan} activities for the week or the month.` };
+  delete s.quests.plan[id]; s.quests.pins.ids = s.quests.pins.ids.filter(x => x !== id);
+  const own = s.activities.find(x => x.id === id); if (own) own.pinned = false;
+  if (kind === 'daily') return pinQuest(s, id, true);
+  if (kind) s.quests.plan[id] = kind;
+  return { ok: true };
+}
+const within = (kind, now) => { const day = dayKey(now), week = weekKey(now), month = monthOf(day); return kind === 'daily' ? e => e.day === day : kind === 'weekly' ? e => e.week === week : e => monthOf(e.day) === month; };
+// What is pinned for a day, week or month, with how far along it is. A finished one-time task stays until that day, week or month ends, and never comes back.
+export function planned(s, kind, now, idx = indexToday(s, now)) {
+  const now_ = within(kind, now), out = [];
+  for (const id of plannedIds(s, now)) {
+    const a = findActivity(s, id); if (!a || a.archived || planOf(s, a, now) !== kind) continue;
+    const all = deedsOf(idx, a), deeds = all.filter(now_); if (a.schedule === 'once' && all.length && !deeds.length) continue;
+    const target = kind === 'weekly' && a.schedule === 'few' ? a.max : 1, value = Math.min(target, new Set(deeds.map(e => e.day)).size), e = EFFORTS[a.effort];
+    out.push({ id, a, st: status(s, a, now, idx), kind, name: a.name, value, target, coins: e.coins, xp: e.xp, done: value >= target });
+  }
+  return out;
 }
 
-// ---- pinned weekly quests. A pin is an activity id, or "goal-<id>" for one of the week's goals. Pins belong to one week.
+// ---- pins that last one week: "goal-<id>" for one of the week's goals, and activities pinned before there were schedules.
 // Finished ones leave by themselves, and come back if the deed that finished them is undone.
 export function weeklyQuest(s, id, now, idx = indexToday(s, now), goals = weeklyGoals(s, now)) {
   if (id.startsWith('goal-')) { const g = goals.find(x => 'goal-' + x.id === id); return g ? { id, goal: g, name: g.name, value: Math.min(g.value, g.target), target: g.target, coins: g.coins, xp: 0, done: g.done || g.value >= g.target } : null; }
@@ -148,7 +180,7 @@ export function weeklyQuest(s, id, now, idx = indexToday(s, now), goals = weekly
   const st = status(s, a, now, idx), target = a.schedule === 'few' ? a.max : 1, value = Math.min(target, a.schedule === 'few' ? st.week ?? 0 : st.state === 'done' ? 1 : 0), e = EFFORTS[a.effort];
   return { id, a, st, name: a.name, value, target, coins: e.coins, xp: e.xp, done: value >= target };
 }
-const pinsNow = (s, now) => s.quests.pins.week === weekKey(now) ? s.quests.pins.ids : [];
+function pinsNow(s, now) { return s.quests.pins.week === weekKey(now) ? s.quests.pins.ids : []; }
 export const weekPins = (s, now, idx) => pinsNow(s, now).map(id => weeklyQuest(s, id, now, idx)).filter(Boolean);
 export const pinnedWeekly = (s, now, idx) => weekPins(s, now, idx).filter(q => !q.done);
 export function toggleWeeklyPin(s, id, now) {

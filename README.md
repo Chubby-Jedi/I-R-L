@@ -25,7 +25,8 @@ Then open http://localhost:8080.
 - **Quests** are suggested each day, week and month from a catalog of 551 activities, leaning toward the interests a player picks and matched to how often each deed happens in real life.
 - **Paths** are 56 chains of three to five tiers. Each takes one step a day at most, waits as long as it has to, and pays a prize for every finished tier. Health paths use a goal the player sets. Any catalog activity can be logged at any time.
 - **Adventurer's Journey** gives one reward on each day a player shows up. Missed days change nothing.
-- **Weekly quests** have their own tab on Home. Up to six can be pinned. A pin leaves when its quest is done or the week ends.
+- **Pins:** the pin on any activity puts it on the Daily, Weekly or Monthly tab of Home until it is taken off. It never changes what the activity pays, only offers what fits how often it pays, and has nothing to do with favorites. Goals of the week can be pinned too, up to six, for one week.
+- **Own tasks** can be edited, archived and deleted under Activities, My own. History stays. A looser limit starts once the day, week or month that was already paid for is over (`js/core/custom.js`, and `irl.judge` in the database).
 - **Exceptional Effort** adds 25% to a deed from today, three times a day at most, once per activity. Exercise, food, sleep, spending and screen time are left out. The numbers are in `BOOST` in `js/data/config.js`, and again in the `boost_rules` table, which `tools/build-catalog-sql.mjs` fills from there.
 - **Colors:** hats, tops, armor, legwear, shoes, gloves, capes, wings and horns can be recolored for free, in up to three parts. Colors are saved per item and never make a new item.
 - **Collections** counts every item once, from the catalog. Friend rewards and retired or limited items are shown beside the total and never hold it back.
@@ -94,7 +95,7 @@ npm install && npx playwright install chromium
 npm run test:browser
 ```
 
-They split into `play`, `taps`, `rpg`, `journey`, `shop`, `wardrobe`, `paths`, `beta`, `colors` and `layout`, for example `node tests/browser.mjs wardrobe`.
+They split into `tasks`, `play`, `taps`, `rpg`, `journey`, `shop`, `wardrobe`, `paths`, `beta`, `colors` and `layout`, for example `node tests/browser.mjs wardrobe`.
 
 `npm test` also checks the database rules when it finds a disposable Postgres on port 5544, and marks them as skipped when it does not. Never point it at the real project. One way to start such a database:
 
@@ -110,6 +111,7 @@ Set `PGURL` to use a database elsewhere. Sign-in is a stand-in there; the databa
 
 ```bash
 node tests/cloud-browser.mjs
+node tests/heads.mjs        # every race on every screen, in browsers that misbehave
 ```
 
 `node tests/preview.mjs iphone` (or `android`) tries items on under bad conditions: slow or failing downloads, too little memory, private browsing, hurried taps. It is Chromium imitating a phone, so check a real one before a release.

@@ -32,7 +32,8 @@ export const LIMITS = {
   undoMs: 10 * 60 * 1000,            // the latest deed can be undone for this long
   minCooldown: 5, maxCooldown: 1440, // minutes
   maxPerDay: 20,
-  nameLength: 60, playerNameLength: 20,
+  nameLength: 60, playerNameLength: 20, noteLength: 140,
+  plan: 60,                          // activities pinned for the week or the month
   outfits: 20, outfitNameLength: 24,
   freeCooldown: 60, freePerDay: 3,   // the same custom check-in, written the same way
   againMs: 60 * 1000,                // unpaid repeats closer than this count as an accidental tap
@@ -71,7 +72,7 @@ export const MONTHLY_GOALS = [
 ];
 
 // Shown in the feedback form and sent with every report.
-export const APP_VERSION = '2026.12.31-beta';
+export const APP_VERSION = '2027.01.02-beta';
 
 // Exceptional Effort: a bonus on a deed that went well beyond the usual. See core/boost.js for what qualifies.
 // supabase/1-schema.sql applies the same two numbers in irl.boosts().
