@@ -52,6 +52,8 @@ export function createDemoSocial(storage, clock = Date.now) {
   const settle = st => { let any = false; for (const [id, t] of Object.entries(st.sent)) if (clock() - t >= ACCEPT_AFTER) { drop(st, id); st.friends.push(id); any = true; } if (any) save(st); return st; };
   if (!load().saved) save({ ...load(), saved: true });
   return {
+    // A new game meets the demo friends for the first time: nobody added, removed, blocked or waiting from before.
+    reset() { save({ ...fresh(), saved: true }); },
     async snapshot() {
       const st = settle(load()), now = clock(), people = (ids, friend) => ids.map(id => profile(WHO[id], now, st.start, friend)), friends = people(st.friends, true);
       const feed = friends.flatMap(p => p.events).sort((a, b) => b.t - a.t).slice(0, 40).map(e => {

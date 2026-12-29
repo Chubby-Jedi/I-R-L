@@ -7,7 +7,7 @@ import { JOURNEY } from '../data/journeys.js';
 import { TRAITS, PRESETS, DEFAULT_LOOK, allows, cleanLook, keep, reroll } from '../data/character.js';
 import { cloudReady, currentUser, lastAccount, openAccount, retireGuest, signIn, call } from '../cloud/account.js';
 import { createLiveSocial } from '../social/live.js';
-import { createStore, cleanActivity, parseSave, newSave } from '../core/save.js';
+import { createStore, cleanActivity, parseSave, newSave, resetCharacter } from '../core/save.js';
 import * as game from '../core/game.js';
 import * as quests from '../core/quests.js';
 import * as tiers from '../core/tiers.js';
@@ -41,7 +41,8 @@ try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storag
 // A guest's save lives on this device. A signed-in player's store is the account's copy, kept in step by cloud/account.js.
 let guest = createStore(storage), store = guest, account = null;
 const demo = createDemoSocial(storage), live = createLiveSocial(call); let social = demo;
-const ui = { cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, fel: 'feed', query: '', results: [] };
+const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, fel: 'feed', query: '', results: [] });
+const ui = freshUi();
 let fellows = null; // latest social snapshot
 const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
 const ROUTES = [...TABS.map(t => t[0]), 'journey', 'paths', 'collections']; // the first two open from Home, the last from Avatar
@@ -379,8 +380,14 @@ const actions = {
   import: () => review($('#import-text').value),
   'import-yes': () => account || adopt(pending, 'Save restored'),
   restore: () => { const b = store.backup(); if (b) adopt(b, 'Earlier save restored'); },
-  reset: () => account || openSheet(view.confirmSheet('Start over?', `This clears ${view.saveSummary(store.state)}. You can bring it back once from Settings.`, 'Start over', 'reset-yes')),
-  'reset-yes': () => adopt(newSave(), 'A new story begins'),
+  reset: () => account || openSheet(view.resetSheet(store.state, true)),
+  resetlook1: () => openSheet(view.resetSheet(store.state, false)),
+  'resetlook-yes': () => { const r = act(resetCharacter); if (!r.ok) return; closeSheet(); location.hash = 'avatar'; ui.make = newDraft(store.state); render(); scrollTo(0, 0); toast('Your hero is a blank page', 'Everything you earned is still yours.'); },
+  'reset-yes': () => {
+    if (account) return;
+    demo.reset(); dropToasts(() => true); $('#fx').replaceChildren(); hold(false); for (const k in ui) delete ui[k]; Object.assign(ui, freshUi()); fellows = null; // nothing on screen remembers the last hero
+    if (tab() !== 'home') history.replaceState(null, '', location.pathname); adopt(newSave(), 'A new story begins'); sync();
+  },
 };
 document.addEventListener('click', e => { const owed = pressDone(); try { press(e); } finally { if (owed) setTimeout(owed); } }, false);
 function press(e) {

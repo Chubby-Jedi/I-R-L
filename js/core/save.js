@@ -174,6 +174,9 @@ export function parseSave(str) {
 
 // Storage wrapper. Every change re-reads first, so two open tabs cannot pay twice.
 // OLD is where the release before version 3 kept the same save. It is read once, when there is no new one, and never written.
+// Back to a new hero's face and starter clothes. Everything earned stays, and so do saved outfits and item colors.
+export function resetCharacter(s) { const n = newSave(); s.look = n.look; s.equipped = n.equipped; return { ok: true }; }
+
 export function createStore(storage, SAVE_KEY = GUEST_KEY, OLD = SAVE_KEY === GUEST_KEY ? OLD_SAVE_KEY : null) {
   let state, saved = true;
   const read = () => { try { return storage.getItem(SAVE_KEY) ?? (OLD && storage.getItem(OLD)); } catch { return null; } };

@@ -8,11 +8,12 @@ import { PRESETS } from '../js/data/character.js';
 import { CANVAS, frameWidth } from '../js/data/artwork.js';
 import { COSMETICS, DEFAULT_EQUIP } from '../js/data/cosmetics.js';
 import { complete, undo, status, coinsOf, summarize, findActivity, coveredBy } from '../js/core/game.js';
-import { newSave, validate, cleanActivity } from '../js/core/save.js';
+import { newSave, validate, cleanActivity, resetCharacter } from '../js/core/save.js';
 import { EFFORTS } from '../js/data/config.js';
 import { CATEGORIES } from '../js/data/activities.js';
 import { questBoard, planOf, redraw, setInterests, setPlan } from '../js/core/quests.js';
 import { merge } from '../js/cloud/merge.js';
+import { createDemoSocial } from '../js/social/demo.js';
 
 const at = (d, h = 9, m = 0) => new Date(2026, 5, d, h, m).getTime(); // 1 June 2026 is a Monday
 const add = (s, o) => { const a = cleanActivity({ id: 'x' + s.activities.length, cat: 'home', name: 'Test ' + s.activities.length, effort: 'heroic', schedule: 'once', ...o }); s.activities.push(a); return a.id; };
@@ -77,4 +78,15 @@ test('for 400 mixed outfits, the page says hidden when it is and stays quiet whe
     const part = visible(c, eq), said = coveredBy({ equipped: eq }, c); told += said.by.length > 0;
     if (said.all ? part > .2 : said.by.length ? part > .45 : part < .08) bad.push(`${c.id} shows ${part.toFixed(2)}, said ${JSON.stringify(said)} in ${JSON.stringify(eq)}`); }
   assert.deepEqual(bad, []); assert.ok(told > 10);
+});
+
+// ---- reset
+test('resetting the character changes only the face and the clothes', () => {
+  const s = newSave(at(1)); s.name = 'Rhea'; s.coins = 77; s.purchased = ['hat-wizard']; s.equipped.hat = 'hat-wizard'; s.look = { ...PRESETS.orc.look }; s.outfits = [{ id: 'o1', name: 'Wizard', equipped: { ...s.equipped } }]; s.colors = { 'hat-wizard': ['#ff0000', null, null] }; s.interests = ['fun']; complete(s, 'dishes', at(1));
+  const was = structuredClone(s); assert.ok(resetCharacter(s).ok); const { look: l1, equipped: e1, ...rest } = s, { look: l2, equipped: e2, ...before } = was; assert.deepEqual(rest, before); assert.notDeepEqual(l1, l2); assert.deepEqual(e1, newSave().equipped); assert.notDeepEqual(e1, e2);
+});
+test('a full reset leaves no demo friend, request or block behind', async () => {
+  const m = new Map(), store = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, d = createDemoSocial(store), first = await d.snapshot(), names = x => [x.friends, x.incoming, x.sent, x.blocked].map(l => l.map(p => p.id));
+  await d.block(first.friends[0].id); await d.remove(first.friends[1].id); await d.respond(first.incoming[0].id, true); await d.react(first.feed[0].id, 'cheers'); assert.notDeepEqual(names(await d.snapshot()), names(first));
+  d.reset(); assert.deepEqual(names(await d.snapshot()), names(first)); assert.ok((await createDemoSocial(store).snapshot()).feed.every(e => e.reactions.every(r => !r.mine)));
 });

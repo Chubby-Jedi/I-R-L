@@ -1,5 +1,5 @@
 // The January playtest, replayed in a real browser: missed clicks, celebrations in the way, blank heroes and leftovers.
-//   node tests/playtest.mjs clicks | loading | screens      (no argument: all)      ONLY=phone, android or desktop
+//   node tests/playtest.mjs clicks | loading | resets | screens      (no argument: all)      ONLY=phone, android or desktop
 // APP=folder runs it against another copy of the app, for example the release before, to see the bugs themselves. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -82,6 +82,21 @@ async function loading(name, size) {
   });
   assert.deepEqual(p.errors, []); await p.context().close();
 }
-const parts = { clicks, loading };
+
+async function resets(name, size) {
+  const p = await open(size, { coins: 90, purchased: ['hat-wizard'] }), test = step(name, p), tap = l => size[1].hasTouch ? l.tap() : l.click();
+  await test('Reset my character keeps the progress, says so first, and Cancel changes nothing', async () => {
+    const a = await save(p); await p.locator('[data-act=settings]').click(); await tap(p.locator('[data-act=resetlook1]')); const said = await p.locator('#sheet').innerText(); assert.match(said, /Kept[^]*90 coins, level 1/); await tap(p.locator('#sheet .acts [data-act=close]')); assert.deepEqual(await save(p), a);
+    await p.locator('[data-act=settings]').click(); await tap(p.locator('[data-act=resetlook1]')); await p.waitForTimeout(650); await tap(p.locator('[data-act=resetlook-yes]')); const b = await save(p); assert.deepEqual([b.coins, b.purchased, b.name], [a.coins, a.purchased, a.name]); await p.locator('[data-act=leavemaker]').first().click();
+  });
+  await test('Erase all progress leaves nothing of the last hero behind', async () => {
+    await go(p, 'fellowship'); await p.waitForSelector('.post'); await p.evaluate(async () => { const k = 'irl.social.demo', x = JSON.parse(localStorage.getItem(k)); x.blocked = x.friends.splice(0, 2); x.friends.push(...x.incoming.splice(0)); localStorage.setItem(k, JSON.stringify(x)); }); await patch(p, { interests: ['fun'], favorites: ['dishes'], coins: 90 });
+    await go(p, 'shop'); await p.locator('[data-act=afford]').click(); await p.locator('[data-act=settings]').click(); await tap(p.locator('[data-act=reset]')); assert.match(await p.locator('#sheet').innerText(), /Erased[^]*90 coins[^]*Demo friends[^]*Kept/); await tap(p.locator('#sheet [data-act=reset-yes]')); await p.getByRole('button', { name: 'Begin the journey' }).click();
+    const s = await save(p), social = await p.evaluate(() => JSON.parse(localStorage.getItem('irl.social.demo'))); assert.deepEqual([s.coins, s.interests, s.favorites, s.history, social.blocked], [0, [], [], [], []]); assert.ok(social.incoming.length); await go(p, 'shop'); assert.equal(await p.locator('[data-act=afford][aria-pressed=true]').count(), 0);
+    await p.locator('[data-act=settings]').click(); await tap(p.locator('[data-act=restore]')); assert.equal((await save(p)).coins, 90, 'the old save can come back');
+  });
+  assert.deepEqual(p.errors, []); await p.context().close();
+}
+const parts = { clicks, loading, resets };
 for (const [n, f] of Object.entries(parts)) if (part === 'all' || part === n) await Promise.all(sizes.map(([name, size]) => f(name, size).catch(e => { failed.push(`${name}: ${n}`); console.log(`FAIL ${name}: ${n}\n     ${e.message.split('\n').slice(0, 4).join('\n     ')}`); })));
 await browser.close(); server.close(); console.log(`${passed} passed, ${failed.length} failed`); process.exit(failed.length ? 1 : 0);
