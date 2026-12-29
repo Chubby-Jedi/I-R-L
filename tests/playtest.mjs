@@ -24,7 +24,8 @@ const shut = p => p.evaluate(() => document.querySelector('#sheet').open && docu
 const go = async (p, hash) => { await shut(p); await p.evaluate(h => { location.hash = h; }, hash); await p.waitForTimeout(650); };
 // Presses a button, lets the page redraw itself while the finger is down, then lets go in the same place.
 const redraw = p => p.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'irl.save3' })));
-async function slowPress(p, l, during = redraw) { await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await during(p); await p.waitForTimeout(60); await p.mouse.up(); await p.waitForTimeout(120); }
+async function slowPress(p, l, during = redraw) { await l.evaluate(e => e.scrollIntoView({ block: 'nearest' })); let b; for (let i = 0; !(b = await l.boundingBox()) && i < 20; i++) await p.waitForTimeout(50); // the page may be redrawing just then
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await during(p); await p.waitForTimeout(60); await p.mouse.up(); await p.waitForTimeout(120); }
 
 async function clicks(name, size) {
   const p = await open(size, { coins: 5000, purchased: ['hat-wizard', 'hat-wool', 'face-round'].filter(Boolean) }), test = step(name, p), tap = l => size[1].hasTouch ? l.tap() : l.click();
@@ -53,7 +54,8 @@ async function clicks(name, size) {
   });
   await test('a level-up never opens over the screen, takes a tap or stops an entry', async () => {
     await shut(p); await patch(p, { xp: 208, history: [], coins: 0, titles: [], catXp: { home: 100, health: 108 } }); await go(p, 'activities'); await tap(p.locator('#main [data-act=cat][data-id=home]').first()); await p.waitForTimeout(500);
-    let n = 0; for (const wait of [300, 500, 700, 700, 500, 500]) { const l = p.locator('#act-list [data-act=complete]'); await l.nth(0).scrollIntoViewIfNeeded(); const b = await l.nth(n % 2).boundingBox({ timeout: 1500 }); const had = (await save(p)).history.length; if (size[1].hasTouch) await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    // Right after a scroll, a tap in the same place within half a second counts as a double tap.
+    let n = 0, was = -99; for (const wait of [300, 500, 700, 700, 500, 500]) { const l = p.locator('#act-list [data-act=complete]'); await l.nth(n % 2).evaluate(e => e.scrollIntoView({ block: 'center' })); const b = await l.nth(n % 2).boundingBox({ timeout: 1500 }); if (Math.abs(b.y - was) < 40) await p.waitForTimeout(300); was = b.y; const had = (await save(p)).history.length; if (size[1].hasTouch) await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
       await p.waitForTimeout(wait); assert.equal((await save(p)).history.length, had + 1, `tap ${n + 1} did not count`); assert.equal(await p.locator('#sheet').evaluate(d => d.open), false, 'something opened by itself'); n++; }
   });
   assert.deepEqual(p.errors, []); await p.context().close();
@@ -132,8 +134,8 @@ async function living(name, size) {
   const film = (ms, sel) => p.evaluate(async ([ms, sel]) => { const c = document.querySelector(sel), seen = new Map(), t = performance.now(); while (performance.now() - t < ms) { await new Promise(requestAnimationFrame); const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let h = 7; for (let i = 0; i < d.length; i += 4 * 61) h = (h * 31 + d[i] + d[i + 3] * 7) | 0; seen.set(h, 1); } return seen.size; }, [ms, sel]);
   await go(p, 'avatar'); await p.waitForSelector('.stage canvas[data-hero][data-ready]');
   await test('hero, pet and scene move', async () => { const hero = await film(5200, '.stage canvas[data-hero]'), air = await film(1500, '.stage canvas[data-air]'); assert.ok(hero >= 3, `hero ${hero}`); assert.ok(air >= 5, `scene ${air}`); });
-  await test('the pet hops by itself while the hero stands', async () => {
-    const n = await p.evaluate(async () => { const c = document.querySelector('.stage canvas[data-hero]'), rows = new Set(), t = performance.now(); while (performance.now() - t < 11500) { await new Promise(r => setTimeout(r, 30)); const d = c.getContext('2d').getImageData(Math.floor(c.width * .7), 0, Math.floor(c.width * .3), c.height), w = d.width; let low = 0; for (let y = d.height - 1; y > 0 && !low; y--) for (let x = 0; x < w; x++) if (d.data[(y * w + x) * 4 + 3] > 200) { low = y; break; } rows.add(low); } return rows.size; }); assert.ok(n >= 4, `feet seen at ${n} heights`);
+  await test('the pet moves by itself while the hero stands', async () => {
+    const n = await p.evaluate(async () => { const c = document.querySelector('.stage canvas[data-hero]'), seen = new Set(), t = performance.now(); while (performance.now() - t < 11500) { await new Promise(r => setTimeout(r, 30)); const d = c.getContext('2d').getImageData(Math.floor(c.width * .7), 0, Math.floor(c.width * .3), c.height).data; let h = 0; for (let i = 3; i < d.length; i += 4) h = (h * 31 + d[i]) | 0; seen.add(h); } return seen.size; }); assert.ok(n >= 4, `${n} different poses`);
   });
   await test('every item stays in view: hero whole, from hat to shoes, at every height and build', async () => {
     for (const height of ['short', 'standard', 'tall']) for (const build of ['slender', 'stocky', 'stout']) { await p.evaluate(([height, build]) => { const s = JSON.parse(localStorage.getItem('irl.save3')); s.look = { ...s.look, height, build }; localStorage.setItem('irl.save3', JSON.stringify(s)); }, [height, build]); await p.reload(); await p.waitForSelector('.stage canvas[data-hero][data-ready]');

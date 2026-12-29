@@ -90,3 +90,8 @@ input[type=date],select{color-scheme:dark}
 @media(max-width:899px){.fitleft{display:contents}.fitleft .stage{order:0;height:clamp(210px,36svh,380px)}.fitleft .underpic{order:1}.fitgrid>.list{order:2}.fitleft .bill{order:3}.fitgrid{gap:12px}}
 .pairs select{appearance:none;-webkit-appearance:none;min-height:48px;padding:10px 38px 10px 14px;border-radius:12px;border:1px solid #6d73b8;color:var(--cream);font:inherit;background:#0b0e2a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffcb4e' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center/12px}
 @media(max-width:520px){.parts>button{padding-inline:3px;font-size:15px}}
+/* Reward messages: only the card itself is solid, so the page beside it can still be pressed. */
+#toasts{pointer-events:none}#toasts .toast{pointer-events:auto}
+@media(min-width:900px){body>#toasts{background:none;border:0;align-items:end}}
+/* What gets the focus must not end up under the pinned hero, the top bar or the messages. */
+@media(max-width:899px){.two.wide .doll button,.two.wide .wardrobe button{scroll-margin:calc(80px + var(--st) + clamp(250px,45svh,440px)) 0 200px}.fitgrid .fits button,.fitgrid .chips button{scroll-margin:calc(90px + var(--st) + 45svh) 0 110px}}
