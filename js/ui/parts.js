@@ -7,9 +7,10 @@ import { WEEKLY_GOALS, MONTHLY_GOALS } from '../data/config.js';
 import { SLOTS, RARITIES, slotName } from '../data/cosmetics.js';
 import { levelOf, owns, priceOf, wearing, showOff } from '../core/game.js';
 import { lookOf } from '../core/colors.js';
-import { hero, scene, CROPS } from '../core/art.js';
+import { hero, scene, CROPS, itemView } from '../core/art.js';
 import { icon, coin } from '../core/icons.js';
 import { air } from './ambience.js';
+import { heart } from './wishes.js';
 import { esc, plural, sheetHead } from './dom.js';
 
 export const pressed = v => `aria-pressed="${!!v}"`;
@@ -39,14 +40,15 @@ export const coinSources = e => [...(e.coins ? [`${e.coins} for the deed`] : [])
 export const without = eq => ({ ...eq, hat: null, face: null, gloves: null, back: null, held: null, neck: null, pet: null, aura: null });
 export function preview(s, c) {
   if (c.slot === 'background') return scene(c.id);
-  return hero(lookOf(s), showOff({ ...without(s.equipped), jacket: null }, c).equipped, { view: CROPS[c.slot], solo: c.slot === 'pet' ? 'pet' : '' }); // a pet poses alone, or half a leg gets in the picture
+  if (c.pieces) return hero(lookOf(s), showOff({ ...without(s.equipped), jacket: null }, c).equipped, { view: CROPS[c.slot] }); // a full set is shown on somebody
+  return hero(lookOf(s), { [c.slot]: c.id }, { view: itemView(c), solo: c.slot });
 }
 export function card(s, c) {
   const own = owns(s, c.id), on = wearing(s, c), price = priceOf(s, c), rar = RARITIES[c.rarity], locked = !own && (c.reward || levelOf(s.xp).level < c.level);
   const act = own ? (on ? (c.pieces || SLOTS[c.slot].required ? `<button class="btn" disabled>Equipped</button>` : `<button class="btn" data-act="unequip" data-key="${c.slot}">Take off</button>`) : `<button class="btn good" data-act="equip" data-id="${c.id}">Equip</button>`)
     : locked ? `<p class="need">${need(c.reward ?? { level: c.level })}${c.price ? `, ${c.price.toLocaleString()} coins` : ''}</p>`
     : `<button class="btn ${s.coins >= price ? 'gold' : ''}" data-act="view" data-id="${c.id}" aria-label="Buy ${esc(c.name)} for ${price} coins">${price.toLocaleString()} ${coin}</button>`;
-  return `<li class="item k-${c.rarity} ${on ? 'on' : ''}"><button class="pic ${locked ? 'locked' : ''}" data-act="view" data-id="${c.id}" aria-label="Try on ${esc(c.name)}">${preview(s, c)}${locked ? icon('lock') : on ? icon('check') : ''}</button><div><div><b>${esc(c.name)}</b><div class="rar">${rar.name}</div></div>${act}</div></li>`;
+  return `<li class="item k-${c.rarity} ${on ? 'on' : ''}"><button class="pic ${locked ? 'locked' : ''}" data-act="view" data-id="${c.id}" aria-label="Try on ${esc(c.name)}">${preview(s, c)}${locked ? icon('lock') : on ? icon('check') : ''}</button>${own ? '' : heart(s, c)}<div><div><b>${esc(c.name)}</b><div class="rar">${rar.name}</div></div>${act}</div></li>`;
 }
 export const confirmSheet = (title, body, yes, act, extra = '') => `${sheetHead(title)}<p>${body}</p><div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="${act}" ${extra}>${yes}</button></div>`;
 export const kindOf = c => `${RARITIES[c.rarity].name} · ${slotName(c)}`;

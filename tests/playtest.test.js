@@ -7,7 +7,10 @@ import { createComposer } from '../js/core/avatar.js';
 import { PRESETS } from '../js/data/character.js';
 import { CANVAS, frameWidth } from '../js/data/artwork.js';
 import { COSMETICS, DEFAULT_EQUIP } from '../js/data/cosmetics.js';
-import { complete, undo, owns, equip, status, coinsOf, summarize, findActivity, coveredBy } from '../js/core/game.js';
+import { settleWishes, toggleWish, wishState } from '../js/core/wishes.js';
+import { ITEM_BOX } from '../js/data/frames.js';
+import { itemView } from '../js/core/art.js';
+import { buy, freeActivity, complete, undo, owns, equip, status, coinsOf, summarize, findActivity, coveredBy } from '../js/core/game.js';
 import { newSave, validate, cleanActivity, resetCharacter } from '../js/core/save.js';
 import { EFFORTS } from '../js/data/config.js';
 import { CATEGORIES } from '../js/data/activities.js';
@@ -117,3 +120,16 @@ test('new suggestions replace only what is not done, keep pins, follow a changed
   setInterests(s, ['home'], now); const third = suggested(s, 'daily', now); assert.ok(third.some(x => x.a.id === first[0])); assert.ok(third.every(x => x.a.id === first[0] || x.a.cat === 'home'));
   assert.deepEqual(planned(s, 'daily', now).map(q => q.id), pins); assert.deepEqual([s.coins, s.xp], [coins, xp]); assert.equal(complete(s, first[0], now + 5000).ok && s.coins > coins, false);
 });
+
+test('a wish shows the price, the coins and what is missing, follows an achievement, and is granted once', () => {
+  const now = Date.UTC(2027, 0, 13, 15), s = newSave(now), c = COSMETICS.find(c => c.price === 25 && c.level === 1), a = COSMETICS.find(c => c.reward?.achievement === 'ten');
+  s.coins = 10; assert.ok(toggleWish(s, c.id).main); assert.equal(toggleWish(s, a.id).main, false); assert.equal(toggleWish(s, 'shirt-linen').ok, false);
+  const w = wishState(s, c.id); assert.deepEqual([w.price, w.left, w.ready], [25, 15, false]); assert.deepEqual(wishState(s, a.id).steps.map(x => [x.kind, x.value, x.target]), [['achievement', 0, 10]]);
+  s.coins = 40; assert.ok(wishState(s, c.id).ready); assert.ok(buy(s, c.id, now).ok); assert.equal(s.bought[c.id], now); assert.deepEqual(settleWishes(s, now), [c.id]); assert.deepEqual(settleWishes(s, now), []); assert.equal(s.wishes.main, a.id);
+  const back = validate(JSON.parse(JSON.stringify(s))); assert.deepEqual(back.wishes, s.wishes); assert.deepEqual(back.bought, s.bought);
+  let last; for (let i = 0; i < 10; i++) last = complete(s, freeActivity(s, `Odd job number ${'abcdefghij'[i]}x`, 'home', 'quick').activity, now + i * 1000); assert.ok(last.ok, last.error); assert.deepEqual(settleWishes(s, now), [a.id]); assert.equal(s.wishes.main, null);
+  undo(s, last.entry.id, now + 20000); assert.deepEqual(settleWishes(s, now), []); assert.deepEqual(s.wishes.ids, [a.id], 'an undone unlock is a wish again');
+  const old = JSON.parse(JSON.stringify(newSave(now))); delete old.wishes; delete old.bought; delete old.fellowship; assert.deepEqual(validate(old).wishes, { main: null, ids: [], got: [] });
+});
+test('two devices keep one wishlist: the one that changed it wins', () => { const base = newSave(1e12), mine = structuredClone(base); toggleWish(mine, 'hat-dragon'); assert.deepEqual(merge(base, mine, structuredClone(base)).wishes.ids, ['hat-dragon']); });
+test('every item card frames its item, inside the canvas and big enough to see', () => { for (const c of COSMETICS) if (!c.pieces && !['background', 'aura'].includes(c.slot)) { const [x, y, w, h] = ITEM_BOX[c.id], v = itemView(c); assert.ok(v[0] <= x && v[1] <= y && v[0] + v[2] >= x + w && v[1] + v[3] >= y + h, c.id + ' is cut off'); assert.ok(Math.max(w / v[2], h / v[3]) > .3, `${c.id} is tiny`); } });

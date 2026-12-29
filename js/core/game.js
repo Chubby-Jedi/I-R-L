@@ -240,7 +240,7 @@ export function buy(s, id, now) {
   if (levelOf(s.xp).level < c.level) return fail(`Reach level ${c.level} to buy this.`);
   const price = priceOf(s, c);
   if (s.coins < price) return fail(`You need ${price - s.coins} more coins.`);
-  s.coins -= price; s.spent += price; s.purchased.push(id);
+  s.coins -= price; s.spent += price; s.purchased.push(id); s.bought[id] = now;
   const ach = award(s, now); return { ok: true, item: c, ach, titles: grantTitles(s) };
 }
 // Changes one slot. Nothing else the player wears is touched.

@@ -40,6 +40,7 @@ export const LIMITS = {
   perWeek: 7,                        // most paid days a week for an activity done a few times a week
   follow: 6,                         // paths a player can follow at a time
   favorites: 60, quests: 6,           // most favorites, and most suggested quests of each kind
+  wishes: 30,                        // most items on the wishlist
   showcase: 3,                       // achievements a player can feature on their profile
 };
 // Each category's daily coin limit is `dailyCoins` in data/activities.js.

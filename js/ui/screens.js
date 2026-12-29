@@ -24,12 +24,14 @@ import { badge } from './badges.js';
 import { steady } from './steady.js';
 import { statCard, medals } from './path.js';
 import { pathsOnHome } from './climb.js';
+import { wishOnHome } from './wishes.js';
 import { journeyNotice } from './journey.js';
 import { wardrobe } from './wardrobe.js';
 export * from './journey.js';
 export * from './shop.js';
 export { pinSheet } from './weekly.js';
 export { paths, pathSheet, tierUp } from './climb.js';
+export { wishSheet } from './wishes.js';
 export { outfitSheet } from './wardrobe.js';
 export { collections } from './collection.js';
 export { confirmSheet } from './parts.js';
@@ -122,7 +124,7 @@ export function home(s, now, live, ui = {}) {
   const again = kind => `<button class="chip small" data-act="redraw" data-id="${kind}">${icon('dice')}New suggestions</button>`, thin = kind => s.interests.length && s.quests[kind] && !fresh.length ? `<p class="soft">Nothing in ${s.interests.map(c => CATEGORIES[c].name).join(' or ')} fits a ${kind === 'daily' ? 'day' : kind.slice(0, -2)} right now. Add another interest under Choose my quests to see more here.</p>` : '';
   const tune = `<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button>`;
   return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}</section>
-  <div class="page">${journeyNotice(s, now)}${homeTabs(tab, { daily: [...board, ...daily].filter(open).length, weekly: [...goalPins, ...mine.weekly].filter(q => !q.done).length + weekly.filter(open).length, monthly: mine.monthly.filter(q => !q.done).length + monthly.filter(open).length })}
+  <div class="page">${journeyNotice(s, now)}${wishOnHome(s, sum)}${homeTabs(tab, { daily: [...board, ...daily].filter(open).length, weekly: [...goalPins, ...mine.weekly].filter(q => !q.done).length + weekly.filter(open).length, monthly: mine.monthly.filter(q => !q.done).length + monthly.filter(open).length })}
   ${today_ ? `<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done · ` : ''}${dayLeft(now)}</span></div><div class="opts">${privateToggle(s, live)}${tune}</div>
   ${G.board.length ? `<h2 class="sub">${icon('pin')}Pinned</h2>${list(G.board)}` : board.length ? '<p class="soft">Everything you pinned is done for now.</p>' : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>
   ${G.fresh.length ? `<section class="list"><div class="head"><div><h2>Suggested today</h2><small class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</small></div>${again('daily')}</div>${list(G.fresh, { swap: 'daily' })}</section>` : thin('daily')}${pathsOnHome(s, paths, now, idx)}`

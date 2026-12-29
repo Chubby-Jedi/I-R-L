@@ -4,6 +4,7 @@ import { levelOf, owns, priceOf, wearing, showOff, coveredBy } from '../core/gam
 import { partsOf } from '../core/colors.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead } from './dom.js';
+import { heart, wishButton } from './wishes.js';
 import { ACH, card, figure, more, need, pressed, rarityTag } from './parts.js';
 
 const aisleOf = c => AISLES.find(a => a.test(c));
@@ -30,7 +31,7 @@ export function shopList(s, ui) {
   <p class="sr" role="status">${filtered ? plural(list.length, 'item') : ''}</p>
   ${list.length ? `<ul class="items">${list.slice(0, ui.shopMax).map(c => card(s, c)).join('')}</ul>${more('shopmore', list.length - ui.shopMax)}` : none()}`;
 }
-export const shop = (s, ui) => `<div class="page"><div class="head"><h1>Shop</h1><a class="btn" href="#avatar">${icon('helm')}What I own</a></div>
+export const shop = (s, ui) => `<div class="page"><div class="head"><h1>Shop</h1><span class="headbtns">${wishButton(s)}<a class="btn" href="#avatar">${icon('helm')}What I own</a></span></div>
   <div class="searchline"><input type="search" id="shop-q" aria-label="Search the shop" placeholder="Search items" value="${esc(ui.shopQ)}" maxlength="40" autocomplete="off" enterkeyhint="search"><button class="chip" data-act="afford" ${pressed(ui.afford)}>${coin}Affordable only</button></div>
   <div id="shop-list" class="list">${shopList(s, ui)}</div></div>`;
 
@@ -48,5 +49,5 @@ export function itemSheet(s, id) {
   // What would cover the piece is put aside on the picture only, and the page says so.
   const show = showOff(s.equipped, c), names = ids => ids.map(x => esc(BY_ID[x].name)).join(' and '), over = on ? coveredBy(s, c) : { by: [] }, aside = names(show.off),
     note = over.by.length ? `Right now ${over.all ? 'this is' : 'most of this is'} hidden under your ${names(over.by)}.` : aside && !on ? `Shown without your ${aside}, so you can see all of it.` : '', dye = own && partsOf(id) ? `<button class="btn wide" data-act="dye" data-id="${id}">${icon('palette')}Change colors</button>` : '';
-  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}${own ? '' : '<span class="trying">Just trying it on</span>'}</div>${note ? `<p class="soft aside">${icon('eye')}${note}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${dye}`;
+  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}${own ? '' : '<span class="trying">Just trying it on</span>'}</div>${note ? `<p class="soft aside">${icon('eye')}${note}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${own ? '' : heart(s, c, true)}${dye}`;
 }

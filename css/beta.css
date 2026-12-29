@@ -50,3 +50,23 @@ a.collection{color:inherit;text-decoration:none;display:grid;gap:5px}a.collectio
 h2.sub{display:flex;align-items:center;gap:8px;font-size:18px}h2.sub .i{width:19px;height:19px;color:var(--gold)}.head .chip.small{margin-left:auto}
 .pathpay{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0}.pathpay div{background:#0e1236a8;border-radius:10px;padding:6px 10px;min-width:0}.pathpay dt{font-size:14px;color:var(--soft)}.pathpay dd{margin:0;font-weight:700;font-size:15px;line-height:1.3}.pathpay .i,.pathpay .coin{vertical-align:-3px}.less{color:var(--gold);font-weight:700}.climbfacts b{color:var(--cream)}
 @media(max-width:520px){.pathpay{grid-template-columns:1fr;gap:4px}.pathpay div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}}
+
+/* Wishlist */
+.item{position:relative}.wish{position:absolute;top:4px;right:4px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:#fff;filter:drop-shadow(0 1px 0 #0b0e20) drop-shadow(0 0 3px #0b0e20)}.wish .i{width:25px;height:25px;fill-opacity:.25}.wish[aria-pressed=true]{color:#ff6d8d}.btn[data-act=wish][aria-pressed=true] .i{color:#ff6d8d}
+.pic>.i{right:auto;left:8px}
+.wishcard{display:flex;gap:14px;align-items:center;padding:12px;border-radius:16px;background:linear-gradient(100deg,color-mix(in srgb,var(--k) 20%,#191e4c),#151a42 65%);border:1px solid color-mix(in srgb,var(--k) 60%,#3a3f7c)}.wishcard .grow{min-width:0;flex:1}.wishcard.quiet{--k:#5fdc9a}.wishcard.quiet p{margin:0;display:grid}.wishdone{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--good);color:#10143a}.wishdone .i{width:26px;height:26px}
+.wishpic{width:104px;height:112px;flex:none;border-radius:12px;overflow:hidden;position:relative;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--k) 55%,#232a62),#171b48 85%)}
+.wishcard .eyebrow{display:flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--soft)}.wishcard .eyebrow .i{width:16px;height:16px;color:#ff6d8d}.wishname{font:800 19px/1.15 var(--serif)}
+.wishbar{margin-top:7px;display:grid;gap:4px}.wishbar .top{display:flex;justify-content:space-between;gap:10px;font-size:15px;color:var(--soft)}.wishbar .top b{color:var(--cream);white-space:nowrap}.wishacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.wishacts .btn{padding:6px 14px;min-height:44px;font-size:16px}.wishacts .on{display:inline-flex;gap:6px;align-items:center}.wishacts .on .i{width:18px;height:18px}
+.wishlist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+@media(max-width:480px){.wishpic{width:88px;height:104px}}
+.wishcard .grow,.wishbar{min-width:0;grid-template-columns:minmax(0,1fr)}.wishpic{grid-template:minmax(0,1fr)/minmax(0,1fr)}.wishpic>.hero{width:100%;height:100%;object-fit:contain;padding:5px}
+.wish .i{fill-opacity:.75}.wish[aria-pressed=true] .i{fill-opacity:1}
+
+/* Rarity frames: each step up adds one thing. Color is never the only sign, the name is always written out. */
+.item.k-rare .pic{background:repeating-linear-gradient(135deg,#ffffff0d 0 10px,#0000 10px 22px),radial-gradient(circle at 50% 42%,#2b6fb0,#171b48 85%)}
+.item.k-epic .pic{background:conic-gradient(from 45deg at 50% 46%,#0000 0 12%,#d9b0ff2e 12% 13%,#0000 13% 37%,#d9b0ff2e 37% 38%,#0000 38% 62%,#d9b0ff2e 62% 63%,#0000 63% 87%,#d9b0ff2e 87% 88%,#0000 88%),radial-gradient(circle at 50% 42%,#7a46b8,#171b48 85%)}
+.item.k-legendary .pic{background:repeating-conic-gradient(from 0deg at 50% 46%,#ffd98a26 0 9deg,#0000 9deg 24deg),radial-gradient(circle at 50% 44%,#a5702a,#1f1a48 82%)}
+.item.k-mythic .pic{background:repeating-conic-gradient(from 6deg at 50% 46%,#ffb3dd2b 0 7deg,#0000 7deg 20deg),radial-gradient(circle at 50% 44%,#a02a7c,#241248 82%)}
+.item:is(.k-legendary,.k-mythic) .pic::after{content:"";position:absolute;inset:6px;border:1px solid color-mix(in srgb,var(--k) 65%,#0000);border-radius:9px;pointer-events:none;-webkit-mask:conic-gradient(#000 0 0) 0 0/22px 22px no-repeat,conic-gradient(#000 0 0) 100% 0/22px 22px no-repeat,conic-gradient(#000 0 0) 0 100%/22px 22px no-repeat,conic-gradient(#000 0 0) 100% 100%/22px 22px no-repeat;mask:conic-gradient(#000 0 0) 0 0/22px 22px no-repeat,conic-gradient(#000 0 0) 100% 0/22px 22px no-repeat,conic-gradient(#000 0 0) 0 100%/22px 22px no-repeat,conic-gradient(#000 0 0) 100% 100%/22px 22px no-repeat}
+.item:is(.k-legendary,.k-mythic) .rar{letter-spacing:.02em;font-weight:800}

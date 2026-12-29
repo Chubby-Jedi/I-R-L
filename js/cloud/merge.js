@@ -10,7 +10,7 @@ import { validate } from '../core/save.js';
 // Text with keys in one fixed order. The database returns object keys in its own order, which means nothing.
 export const text = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 const same = (a, b) => text(a) === text(b);
-const CHOICES = ['name', 'onboarded', 'look', 'equipped', 'outfits', 'title', 'interests', 'favorites', 'quests', 'paths', 'settings', 'privacy', 'activities', 'seeded'];
+const CHOICES = ['name', 'onboarded', 'look', 'equipped', 'outfits', 'title', 'interests', 'favorites', 'quests', 'paths', 'settings', 'privacy', 'activities', 'seeded', 'wishes'];
 
 export function merge(base, mine, theirs) {
   const s = structuredClone(theirs), old = new Set(base.history.map(e => e.id)), have = new Set(s.history.map(e => e.id));
@@ -24,6 +24,7 @@ export function merge(base, mine, theirs) {
   }
   // Colors join up item by item, so a hat painted here and boots painted there both keep their paint.
   for (const id of new Set([...Object.keys(mine.colors), ...Object.keys(base.colors)])) if (!same(mine.colors[id], base.colors[id])) { if (mine.colors[id]) s.colors[id] = structuredClone(mine.colors[id]); else delete s.colors[id]; }
+  s.bought = { ...mine.bought, ...s.bought };
   // Limits from before an edit on either device both stay in force.
   for (const [id, list] of Object.entries(mine.oldRules)) for (const r of list) if (!s.oldRules[id]?.some(x => same(x, r))) (s.oldRules[id] ??= []).push(r);
   // A deed undone here is undone there too.

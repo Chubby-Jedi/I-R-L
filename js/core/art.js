@@ -1,5 +1,6 @@
 // Two kinds of picture: heroes are layered pixel art, scenes are 480 x 300 pixel backdrops.
 // hero() only writes down what to draw. ui/heroes.js paints it once its picture files arrive.
+import { ITEM_BOX } from '../data/frames.js';
 import { ART, CANVAS, HEADROOM, PIXEL_SCENES } from '../data/artwork.js';
 import { lift } from './avatar.js';
 
@@ -12,6 +13,14 @@ export const CROPS = {
   features: [186, 118, 204, 150], chops: [196, 170, 184, 100], mug: [184, 78, 208, 184], skull: [138, 60, 300, 200], hairdo: [118, 0, 340, 330], crest: [104, 0, 368, 270], figure: [108, -HEADROOM, 360, CANVAS.h + HEADROOM], hips: [128, 340, 260, 264], hide: [148, 92, 280, 260],
   held: [204, 0, 344, 608], back: [28, 40, 520, 568], pet: [300, 360, 276, 248], aura: [28, 0, 520, 608],
 };
+// The item itself, big in its frame, with nobody wearing it. Small things such as rings are not blown up past a share of their category's usual frame,
+// so a ring still reads as a ring next to a gauntlet. How it looks on the hero is on the item's own page.
+const LEAST = { hat: .55, face: .62, neck: .55, gloves: .5, shoes: .7, held: .55, back: .6, pet: .55 };
+export function itemView(c) {
+  const box = ITEM_BOX[c.id], crop = CROPS[c.slot]; if (!box) return crop;
+  const [x, y, w, h] = box, least = (LEAST[c.slot] ?? .7) * Math.min(crop[2], crop[3]), side = Math.max(w, h, least), pad = side * .06, vw = Math.max(w, side * .8) + pad * 2, vh = Math.max(h, side * .8) + pad * 2;
+  return [x + w / 2 - vw / 2, y + h / 2 - vh / 2, vw, vh].map(Math.round);
+}
 const attr = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 // A taller or shorter hero moves the picture's edge along with the head. A whole figure only gains room above.
 const HIGH = ['head', 'bust', 'hat', 'face', 'features', 'chops', 'mug', 'skull', 'hairdo', 'crest', 'hide'].map(k => CROPS[k]);

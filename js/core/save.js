@@ -11,6 +11,7 @@ import { DEFAULT_LOOK, cleanLook, lookFromV1 } from '../data/character.js';
 import { dayKey, weekKey } from './time.js';
 import { owns, grantTitles } from './game.js';
 import { cleanColors } from './colors.js';
+import { settleWishes } from './wishes.js';
 import { REFERRALS } from '../data/referrals.js';
 
 const APP = 'i-r-l';
@@ -36,7 +37,8 @@ export const newSave = (now = Date.now()) => ({
   settings: { calm: false, private: false },
   interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {}, keep: {}, pins: { week: '', ids: [] }, plan: {} }, journeys: {},
   oldRules: {}, // limits that activities had before they were edited. See core/custom.js
-  referral: { claimed: [], welcome: false }, // written by the server only
+  referral: { claimed: [], welcome: false }, fellowship: { wins: 0 }, // written by the server only
+  wishes: { main: null, ids: [], got: [] }, bought: {}, // the wishlist, and when each purchase was made (kept since January 2027)
   tiers: {}, paths: { goals: {}, follow: [], hidden: [] }, // finished tiers with the time they were reached, and the player's own choices about paths
   privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, milestones: false, picks: [] },
 });
@@ -126,6 +128,13 @@ export function validate(raw) {
   for (const { id } of ACHIEVEMENTS) if (okTime(raw.achievements?.[id])) s.achievements[id] = raw.achievements[id];
   if (isObj(raw.goals)) for (const [w, ids] of Object.entries(raw.goals)) if (/^\d{4,6}-\d\d-\d\d$/.test(w) && Array.isArray(ids)) s.goals[w] = uniq(ids.filter(okId));
   if (isObj(raw.referral)) s.referral = { claimed: Array.isArray(raw.referral.claimed) ? uniq(raw.referral.claimed).filter(n => REFERRALS.some(r => r.n === n)) : [], welcome: raw.referral.welcome === true };
+  if (isObj(raw.fellowship)) s.fellowship = { wins: int(raw.fellowship.wins, 0, 1e4) };
+  if (isObj(raw.bought)) for (const id of s.purchased) if (okTime(raw.bought[id])) s.bought[id] = raw.bought[id];
+  if (isObj(raw.wishes)) {
+    const real = v => (Array.isArray(v) ? v : []).filter(id => has(BY_ID, id)), w = s.wishes;
+    w.ids = uniq(real(raw.wishes.ids)).slice(0, LIMITS.wishes); w.main = w.ids.includes(raw.wishes.main) ? raw.wishes.main : w.ids[0] ?? null;
+    if (Array.isArray(raw.wishes.got)) w.got = raw.wishes.got.filter(g => isObj(g) && has(BY_ID, g.id) && okTime(g.t)).map(g => ({ id: g.id, t: g.t })).slice(-LIMITS.wishes);
+  }
   s.colors = cleanColors(raw.colors);
   if (Array.isArray(raw.titles)) s.titles = uniq(['newcomer', ...raw.titles.filter(t => has(TITLE, t))]);
   // Titles added in a later release reach players who already qualify. They slot in behind the newest one,
@@ -153,6 +162,7 @@ export function validate(raw) {
     const kept = okId(id) && Array.isArray(list) ? list.filter(r => isObj(r) && has(SCHEDULES, r.schedule) && okTime(r.t) && okDay(r.day) && okDay(r.week)).slice(-6) : [];
     if (kept.length) s.oldRules[id] = kept.map(r => ({ schedule: r.schedule, cooldown: int(r.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(r.max, 1, LIMITS.maxPerDay, 3), t: r.t, day: r.day, week: r.week }));
   }
+  settleWishes(s, Date.now()); // a wish may have been granted on another device
   s.equipped = cleanOutfit(raw.equipped, id => owns(s, id));
   if (Array.isArray(raw.outfits)) s.outfits = raw.outfits.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.outfits).map(o => ({ id: o.id, name: text(o.name, LIMITS.outfitNameLength, 'Outfit'), equipped: cleanOutfit(o.equipped, () => true) }));
   s.settings.calm = raw.settings?.calm === true; s.settings.private = raw.settings?.private === true;

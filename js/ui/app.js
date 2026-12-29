@@ -10,6 +10,7 @@ import { createLiveSocial } from '../social/live.js';
 import { createStore, cleanActivity, parseSave, newSave, resetCharacter } from '../core/save.js';
 import * as game from '../core/game.js';
 import * as quests from '../core/quests.js';
+import { featureWish, settleWishes, toggleWish } from '../core/wishes.js';
 import * as tiers from '../core/tiers.js';
 import { PATH, TIER } from '../data/paths.js';
 import { claim, journeyStatus } from '../core/journey.js';
@@ -77,10 +78,12 @@ function drawTop() {
 const warnIfUnsaved = () => { if (!store.saved) toast('Progress is not being saved', 'This browser is blocking or out of storage.'); };
 // Runs a rule against the save, shows any error, redraws.
 function act(fn) {
-  const r = store.change(fn);
+  let granted = [];
+  const r = store.change(s => { const r = fn(s); if (r?.ok !== false) granted = settleWishes(s, Date.now()); return r; });
   if (r?.ok !== false) account?.soon();
   render();
   if (r?.ok === false) toast(r.error); else warnIfUnsaved();
+  if (granted.length) toast('Wish granted', `${granted.map(id => BY_ID[id].name).join(', ')} ${granted.length > 1 ? 'are' : 'is'} yours.`, null, 5000, '', 'win');
   return r;
 }
 
@@ -352,12 +355,16 @@ const actions = {
   draft: d => { readDraft(); const auto = draft.icon === CATEGORIES[draft.cat].icon; draft[d.key] = d.id; if (d.key === 'cat' && auto) draft.icon = CATEGORIES[d.id].icon; const y = scroller().scrollTop; openSheet(view.editor(draft, draft.isNew, store.state)); scroller().scrollTop = y; $(`[data-key="${d.key}"][data-id="${d.id}"]`, $('#sheet')).focus({ preventScroll: true }); },
   delete: d => CATALOG_BY_ID[d.id] ? actions['delete-yes'](d) : openSheet(view.confirmSheet('Delete this activity?', `${esc(game.findActivity(store.state, d.id)?.name ?? '')} will leave your list. Everything you earned from it stays.`, 'Delete activity', 'delete-yes', `data-id="${d.id}"`)),
   'delete-yes': d => { act(s => deleteActivity(s, d.id, !!CATALOG_BY_ID[d.id])); closeSheet(); toast(CATALOG_BY_ID[d.id] ? 'Back to the original' : 'Activity deleted'); },
+  wishes: () => openSheet(view.wishSheet(store.state)),
+  // The heart. Only the hearts on screen change, so a long shop list stays exactly where it is.
+  wish: d => { const r = act(s => toggleWish(s, d.id)); if (!r.ok) return; if ($('#sheet [data-item]')?.dataset.item === d.id) { const y = scroller().scrollTop; openSheet(view.itemSheet(store.state, d.id)); scroller().scrollTop = y; $('#sheet [data-act=wish]')?.focus({ preventScroll: true }); } toast(r.on ? 'Added to your wishlist' : 'Taken off your wishlist', r.main ? 'It is featured on Home.' : '', null, 2500); },
+  unwish: d => { act(s => toggleWish(s, d.id)); openSheet(view.wishSheet(store.state)); }, feature: d => { const r = act(s => featureWish(s, d.id)); if (r.ok) { openSheet(view.wishSheet(store.state)); toast('Featured on Home', BY_ID[d.id].name, null, 2500); } },
   view: d => openSheet(view.itemSheet(store.state, d.id)),
   buy: async d => {
     let r;
     if (account) {
       if (ui.busy) return; ui.busy = true; r = await account.buy(d.id); ui.busy = false; render(); if (!r.ok) return toast(r.error);
-      r = act(s => { const ach = game.award(s, Date.now()), titles = game.grantTitles(s); game.wear(s, d.id); return { ok: true, item: BY_ID[d.id], ach, titles }; });
+      r = act(s => { s.bought[d.id] ??= Date.now(); const ach = game.award(s, Date.now()), titles = game.grantTitles(s); game.wear(s, d.id); return { ok: true, item: BY_ID[d.id], ach, titles }; });
     } else r = act(s => { const b = game.buy(s, d.id, Date.now()); if (b.ok) game.wear(s, b.item.id); return b; });
     if (!r.ok) return;
     if ($('#sheet [data-item]')?.dataset.item === d.id) closeSheet(); // someone may be looking at another item by now
