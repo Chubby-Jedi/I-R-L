@@ -32,6 +32,7 @@ import { party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
 import { dressingActions } from './dressing.js';
+import { progressActions } from './progress.js';
 import { petActions } from './pets.js';
 import { journalActions } from './journal.js';
 import { dueList, setDue } from '../core/journal.js';
@@ -271,7 +272,7 @@ async function acquire(id, then = () => {}) {
 const planSheet = id => { const s = store.state, a = anyActivity(s, id), now = Date.now(); if (a) openSheet(view.pinSheet(a, quests.planOf(s, a, now), now, a.loose ? '' : view.dateParts(s, a, now))); else toast('That activity no longer exists.'); };
 const app = { ui, state: () => store.state, act, render, acquire, someone, pinAgain: id => { const y = $('#sheet').scrollTop; planSheet(id); $('#sheet').scrollTop = y; } };
 const actions = {
-  ...strongholdActions(app), ...journalActions(app), ...dressingActions(app), ...petActions(app),
+  ...strongholdActions(app), ...journalActions(app), ...dressingActions(app), ...petActions(app), ...progressActions(app),
   close: closeSheet,
   log: () => { ui.logCat = ''; ui.logMax = 20; ui.free = { cat: 'home', effort: 'easy', picked: false, sure: '' }; openSheet(view.logFrame(store.state, '', Date.now(), !!account)); },
   free: d => logFreely(d.rect),
@@ -338,7 +339,7 @@ const actions = {
   titles: () => openSheet(view.titlesSheet(store.state)), 
   stat: d => { ui.road = ui.road === d.id ? '' : d.id; const at = $(`[data-act=stat][data-id="${d.id}"]`).getBoundingClientRect().top; render(); scrollBy(0, $(`[data-act=stat][data-id="${d.id}"]`).getBoundingClientRect().top - at); },
   tocat: d => { ui.cat = d.id; ui.actQ = ''; ui.actMax = 20; closeSheet(); if (tab() === 'activities') render(); location.hash = 'activities'; },
-  title: d => { act(s => { if (s.titles.includes(d.id)) s.title = d.id; }); const y = scroller().scrollTop; openSheet($('#sheet .levelup') ? view.celebrate(store.state, ui.party) : view.titlesSheet(store.state)); scroller().scrollTop = y; },
+  title: d => { act(s => { if (s.titles.includes(d.id)) s.title = d.id; }); if (!sheetOpen()) return toast(`You are now ${game.titleOf(store.state)}`, '', null, 2500); const y = scroller().scrollTop; openSheet($('#sheet .levelup') ? view.celebrate(store.state, ui.party) : view.titlesSheet(store.state)); scroller().scrollTop = y; },
   wear: d => { act(s => game.wear(s, d.id)); openSheet(view.celebrate(store.state, ui.party)); },
   feltab: d => { ui.fel = d.id; render(); if (d.id === 'together') loadChallenges().then(() => { if (tab() === 'fellowship') render(); }); if (d.id === 'invite') loadInvite(); },
   profile: d => { const p = someone(d.id); if (p) openSheet(fel.profileSheet(fellows, p, Date.now())); },
@@ -389,7 +390,6 @@ const actions = {
   archive: d => { const r = act(s => archiveActivity(s, d.id)); if (r.ok) { closeSheet(); toast('Archived', 'It is under My own, at the bottom, with everything you logged.', null, 4000); } },
   restoretask: d => { const r = act(s => archiveActivity(s, d.id, false)); if (r.ok) toast('Restored', '', null, 2500); },
   hidequest: d => { act(s => quests.hideQuest(s, d.id)); closeSheet(); toast('Never suggested again', 'You can allow it under Choose my quests.', null, 3500); },
-  more: () => { ui.history += 40; render(); },
   toshop: d => { ui.shop = d.id; ui.shopQ = ''; ui.afford = false; ui.rarity = 'all'; ui.shopMax = 48; location.hash = 'shop'; },
   edit: d => openEditor(d.id, d.key ? { due: d.key } : {}),
   draft: d => { readDraft(); const auto = draft.icon === CATEGORIES[draft.cat].icon; draft[d.key] = d.id; if (d.key === 'cat' && auto) draft.icon = CATEGORIES[d.id].icon; const y = scroller().scrollTop; openSheet(view.editor(draft, draft.isNew, store.state)); scroller().scrollTop = y; $(`[data-key="${d.key}"][data-id="${d.id}"]`, $('#sheet')).focus({ preventScroll: true }); },
@@ -446,7 +446,7 @@ function press(e) {
 // A fold stays open or closed while the page redraws around it.
 document.addEventListener('toggle', e => { if (e.target.dataset?.fold === 'done') ui.doneOpen = e.target.open; if (e.target.dataset?.fold === 'jdone' && ui.journal) ui.journal.done = e.target.open; if (e.target.dataset?.fold === 'jfilters' && ui.journal) ui.journal.filters = e.target.open; }, true);
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'feedback-form') sendFeedback(); if (e.target.id === 'edit-form') saveDraft(); if (e.target.id === 'outfit-form') saveOutfitForm(e.target); });
-document.addEventListener('input', e => { if (e.target.id === 'fb-text') ui.feedback.text = e.target.value;
+document.addEventListener('input', e => { actions.progTyped(e.target); if (e.target.id === 'fb-text') ui.feedback.text = e.target.value;
   // The controls stay as they are while the phone's own color picker is open. Only the hero changes.
   if (e.target.id === 'dye-any' && isHex(e.target.value)) { ui.dye.list[ui.dye.part] = e.target.value; $('#dye-hex').textContent = `Using ${e.target.value}`; cancelAnimationFrame(ui.dyeing); ui.dyeing = requestAnimationFrame(() => { const box = $('#dye-stage'); if (box) box.innerHTML = colorStage(store.state, ui.dye); }); }
   if (e.target.id === 'log-q') { ui.logMax = 20; refreshLog(); } if (e.target.id === 'act-q') { ui.actQ = e.target.value; ui.actMax = 20; refreshActs(); } if (e.target.id === 'friend-q') find(e.target.value);
@@ -466,7 +466,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'pv-hold' || t.id === 'hold-share') act(s => { s.stronghold.shared = t.checked; });
   if (t.id === 'pv-milestones') act(s => { s.privacy.milestones = t.checked; });
   if (t.dataset.share) act(s => { const c = t.dataset.share; s.privacy.share[c] = t.checked; if (!t.checked) for (const e of s.history) if (e.cat === c) e.shared = false; });
-  actions.changed(t);
+  actions.changed(t); actions.progPicked(t);
   if (t.id === 'dye-any') redrawDye();
   if (t.id === 'fb-file' && t.files[0]) { try { const shot = await shrink(t.files[0]); if (ui.feedback.shots.length < FEEDBACK.shots) ui.feedback.shots.push(shot); redrawFeedback(); } catch (x) { $('#fb-err').textContent = x.message; } }
   if (t.id === 'calm') act(s => { s.settings.calm = t.checked; });

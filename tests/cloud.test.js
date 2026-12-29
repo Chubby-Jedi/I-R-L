@@ -1,5 +1,6 @@
 // The database rules, checked on a real Postgres. See cloud-server.mjs for what it needs.
 //   PGURL=postgres://postgres@127.0.0.1:5432/postgres node --test tests/cloud.test.js
+import { GOODS } from '../js/data/goods.js';
 import { test as check, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startCloud } from './cloud-server.mjs';
@@ -104,7 +105,7 @@ test('friends see only what was shared, never typed names, amounts or emails', a
   await c.rpc(a.uid, 'player_block', { p_user: b.uid }); assert.equal((await c.rpc(b.uid, 'fellowship')).friends.length, 0); assert.equal((await c.rpc(b.uid, 'find_player', { p_username: 'rhea' })).length, 0); await c.rpc(b.uid, 'friend_request', { p_user: a.uid }); assert.equal((await c.rpc(a.uid, 'fellowship')).incoming.length, 0);
 });
 test('the server knows every price and the levels match the game', async () => {
-  const items = (await c.db.query('select * from public.items')).rows; assert.equal(items.length, COSMETICS.length); for (const x of COSMETICS) assert.equal(items.find(i => i.id === x.id).price, x.price, x.id);
+  const items = (await c.db.query('select * from public.items')).rows; const all = [...COSMETICS, ...Object.values(GOODS)]; assert.equal(items.length, all.length); for (const x of all) assert.equal(items.find(i => i.id === x.id).price, x.price, x.id);
   for (const xp of [0, 29, 30, 74, 75, 500, 9999]) assert.equal((await c.db.query('select irl.level($1) as l', [xp])).rows[0].l, levelOf(xp).level); assert.equal(dayKey(0).length, 10);
 });
 test('the server recognizes the same deed in other words exactly as the game does', async () => {

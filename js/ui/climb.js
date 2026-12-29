@@ -8,6 +8,7 @@ import { dayKey, weekKey } from '../core/time.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead, still, $ } from './dom.js';
 import { EFFORTS } from '../data/config.js';
+import { ROAD, STOPS, TRAILS } from '../data/trails.js';
 import { bar, emblem, pressed } from './parts.js';
 import { picture } from './badges.js';
 
@@ -27,12 +28,22 @@ function pays(s, x, now, idx) {
 const leftOf = x => { const n = x.tier.need - x.value; return `${n} more ${UNIT[x.tier.kind]}${n === 1 ? '' : 's'}${x.tier.kind === 'week' ? ' this week' : ''}`; };
 const pips = (s, p) => `<span class="pips" aria-hidden="true">${p.tiers.map(t => `<i class="${s.tiers[t.key] ? 'got' : currentTier(s, p) === t ? 'now' : ''}"></i>`).join('')}</span>`;
 
+// The painted trail of a category, with every tier of one path standing on the road.
+const view = cat => { const f = `trails/${cat}.png`; return globalThis.IRL_ART?.[f] ?? ART + f; };
+const scenery = (cat, cls = '') => `<img class="scenery pix ${cls}" src="${view(cat)}" width="480" height="300" alt="" loading="lazy" decoding="async">`;
+const reach = (s, p) => (p.tiers.filter(t => s.tiers[t.key]).length);
+function trail(s, x) {
+  const { p } = x, stops = STOPS[p.tiers.length] ?? STOPS[5], n = reach(s, p);
+  return `<div class="trail" style="--c:${CATEGORIES[p.cat].color}">${scenery(p.cat)}<ol>${p.tiers.map((t, i) => { const [l, y] = stops[i], got = !!s.tiers[t.key], now = x.tier === t; return `<li class="${got ? 'got' : now ? 'now' : 'far'} k-${TIER_RANK[t.n - 1]}" style="left:${l / 4.8}%;top:${y / 3}%;--s:${(.62 + (y - 160) / 130 * .5).toFixed(2)}">${tierBadge(t, { earned: got || now })}<span class="sr">Tier ${t.n}, ${got ? 'finished' : now ? 'under way' : 'locked'}</span>${got ? icon('check') : now ? '' : icon('lock')}</li>`; }).join('')}<li class="goal ${n === p.tiers.length ? 'got' : 'far'}" style="left:${ROAD.at(-1)[0] / 4.8}%;top:${ROAD.at(-1)[1] / 3 - 12}%" aria-hidden="true">${icon('flag')}</li></ol></div>`;
+}
+export const pathMini = (s, x) => `<li class="mini-path" style="--c:${CATEGORIES[x.p.cat].color}" data-path="${x.p.id}">${scenery(x.p.cat)}<button data-act="path" data-id="${x.p.id}" aria-label="${esc(x.p.name)}: see every tier">${tierBadge(x.tier, { earned: true })}<span class="grow"><b>${esc(x.p.name)}</b><small>${esc(tierText(s, x.tier))}</small>${bar(x.value, x.tier.need, CATEGORIES[x.p.cat].color, `${esc(x.p.name)}, tier ${x.tier.n}`)}<small>${leftOf(x)} for tier ${x.tier.n} of ${x.p.tiers.length}</small></span>${icon('chevron')}</button></li>`;
+
 // The button logs the tier's activity. It is only there when pressing it takes a step.
-const stepButton = x => x.today ? `<span class="do done" role="img" aria-label="Step taken today">${icon('check')}</span>` : `<button class="do" data-act="step" data-id="${x.p.id}" aria-label="Complete today's step on ${esc(x.p.name)}">${icon('check')}</button>`;
+const stepButton = x => x.today ? `<p class="stepdone" role="img" aria-label="Step taken today">${icon('check')}Today's step is taken</p>` : `<button class="btn gold stepbtn" data-act="step" data-id="${x.p.id}" aria-label="Complete today's step on ${esc(x.p.name)}">${icon('check')}Complete today's step</button>`;
 export function pathCard(s, x, now = Date.now(), idx = indexToday(s, now)) {
   const { p, tier } = x, c = CATEGORIES[p.cat], name = `<button class="pathname" data-act="path" data-id="${p.id}" aria-label="${esc(p.name)}: see every tier"><b>${esc(p.name)}</b>${icon('chevron')}</button>`;
-  if (!tier) return `<li class="climb finished k-legendary" style="--c:${c.color}" data-path="${p.id}">${tierBadge(p.tiers.at(-1))}<div class="grow">${name}<small>All ${p.tiers.length} tiers finished</small></div></li>`;
-  return `<li class="climb k-${TIER_RANK[tier.n - 1]} ${x.today ? 'stepped' : ''}" style="--c:${c.color}" data-path="${p.id}">${tierBadge(tier, { earned: false, label: `Tier ${tier.n}` })}<div class="grow">${name}<small class="tierline">${emblem(p.cat, p.icon)}Tier ${tier.n} of ${p.tiers.length}${pips(s, p)}</small><span class="asks">${esc(tierText(s, tier))}</span>
+  if (!tier) return `<li class="climb finished k-legendary" style="--c:${c.color}" data-path="${p.id}">${scenery(p.cat)}${tierBadge(p.tiers.at(-1))}<div class="grow">${name}<small>All ${p.tiers.length} tiers finished</small></div></li>`;
+  return `<li class="climb k-${TIER_RANK[tier.n - 1]} ${x.today ? 'stepped' : ''}" style="--c:${c.color}" data-path="${p.id}">${scenery(p.cat)}${tierBadge(tier, { earned: false, label: `Tier ${tier.n}` })}<div class="grow">${name}<small class="tierline">${emblem(p.cat, p.icon)}Tier ${tier.n} of ${p.tiers.length}${pips(s, p)}</small><span class="asks">${esc(tierText(s, tier))}</span>
   ${bar(x.value, tier.need, c.color, `${esc(p.name)}, tier ${tier.n}`)}<small class="climbfacts"><span>${count(x)} done</span><b>${leftOf(x)}</b></small>
   ${pays(s, x, now, idx)}<small class="soft">${x.next ? `Then tier ${x.next.n}: ${esc(tierText(s, x.next))}` : 'This is the last tier'}</small></div>${stepButton(x)}</li>`;
 }
@@ -44,7 +55,7 @@ export function paths(s, ui, now) {
   const done = c => PATHS.filter(p => p.cat === c).flatMap(p => p.tiers).filter(t => s.tiers[t.key]).length;
   return `<div class="page"><div class="head"><h1>Paths</h1><span class="soft">${plural(won, 'tier')} finished</span></div><p class="soft">Each path starts small and grows with you. One step a day at most, in any order, with any gaps. Nothing here ever runs out or goes backwards.</p>
   <div class="cats" role="group" aria-label="Category">${Object.entries(CATEGORIES).map(([k, c]) => `<button data-act="pathcat" data-id="${k}" ${pressed(ui.pathCat === k)}>${emblem(k)}<span>${c.name}</span>${done(k) ? `<i class="tick num">${done(k)}</i>` : ''}</button>`).join('')}</div>
-  <section class="list"><h2>${CATEGORIES[ui.pathCat].name}</h2><ul class="list climbs">${list.map(x => pathCard(s, x, now, idx)).join('')}</ul>${hidden.length ? `<p class="soft">Hidden: ${hidden.map(p => `<button class="linkish" data-act="path" data-id="${p.id}">${esc(p.name)}</button>`).join(', ')}</p>` : ''}</section><a class="btn" href="#home">Back to Home</a></div>`;
+  <section class="list"><div class="trailhead" style="--c:${CATEGORIES[ui.pathCat].color}">${scenery(ui.pathCat)}<div>${emblem(ui.pathCat)}<span class="grow"><h2>${TRAILS[ui.pathCat][0]}</h2><small>${CATEGORIES[ui.pathCat].name}. ${TRAILS[ui.pathCat][1]}</small></span><b class="num">${done(ui.pathCat)}/${PATHS.filter(p => p.cat === ui.pathCat).reduce((n, p) => n + p.tiers.length, 0)}<small> tiers</small></b></div></div><ul class="list climbs">${list.map(x => pathCard(s, x, now, idx)).join('')}</ul>${hidden.length ? `<p class="soft">Hidden: ${hidden.map(p => `<button class="linkish" data-act="path" data-id="${p.id}">${esc(p.name)}</button>`).join(', ')}</p>` : ''}</section><a class="btn" href="#home">Back to Home</a></div>`;
 }
 export function pathSheet(s, id, now) {
   const p = PATH[id], x = pathState(s, p, at(now)), g = p.goal, mine = goalOf(s, p), following = s.paths.follow.includes(id), away = s.paths.hidden.includes(id);
@@ -54,12 +65,12 @@ export function pathSheet(s, id, now) {
     ${now2 ? `${bar(x.value, t.need, CATEGORIES[p.cat].color, `Tier ${t.n}`)}<small>${count(x)}</small>` : `<small>${got ? `Finished ${new Date(s.tiers[t.key]).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : t.kind === 'weeks' ? `In ${plural(t.need, 'week')}` : t.kind === 'week' ? `On ${plural(t.need, 'day')} of one week` : `On ${plural(t.need, 'day')}, any days`}</small>`}</div>${got ? icon('check') : prize(t.prize)}</li>`;
   };
   const a = x.tier && findActivity(s, x.tier.logs), due = a && status(s, a, now, indexToday(s, now)).state === 'ready';
-  return `${sheetHead(esc(p.name))}<p class="soft">${CATEGORIES[p.cat].name} path. ${p.note ? esc(p.note) : 'Go at your own speed. Days off cost nothing.'}</p>
+  return `${sheetHead(esc(p.name))}${trail(s, x)}<p class="soft">${CATEGORIES[p.cat].name} path. ${p.note ? esc(p.note) : 'Go at your own speed. Days off cost nothing.'}</p>
   ${g ? `<div class="panel bare mygoal"><div class="grow"><b>${g.ask}</b><small class="soft">Your number, your pace. The early tiers ask for part of it. Changing it keeps your progress.</small></div><div class="stepper"><button class="iconbtn" data-act="goal" data-id="${id}" data-key="-1" aria-label="Lower" ${mine <= g.min ? 'disabled' : ''}>−</button><output><b class="num">${mine}</b> ${mine === 1 ? g.unit.replace(/(ss)?es$|s$/, '$1') : g.unit}</output><button class="iconbtn" data-act="goal" data-id="${id}" data-key="1" aria-label="Raise" ${mine >= g.max ? 'disabled' : ''}>+</button></div></div>` : ''}
   <ol class="ladder">${p.tiers.map(rung).join('')}</ol>
   ${x.tier ? pays(s, x, now, indexToday(s, now)) : ''}
   ${x.tier ? x.today ? '<p class="soft">Today\'s step is taken. The next one opens tomorrow and waits for you.</p>' : `<button class="btn gold wide" data-act="step" data-id="${id}">${icon('check')}Complete today's step</button><p class="soft">Today's step: ${esc(tierText(s, x.tier))}.</p>${due ? '' : '<p class="soft">You already logged this today, so only the step is counted now.</p>'}` : '<p class="goldtext">You walked the whole road. It stays on your record for good.</p>'}
-  <div class="acts"><button class="btn" data-act="follow" data-id="${id}" ${pressed(following)}>${icon('pin')}${following ? 'Following' : 'Keep on Home'}</button><button class="btn" data-act="hidepath" data-id="${id}" ${pressed(away)}>${icon(away ? 'eye' : 'eyeoff')}${away ? 'Show again' : 'Not for me'}</button></div>`;
+  <div class="acts"><button class="btn" data-act="follow" data-id="${id}" ${pressed(following)}>${icon('pin')}${following ? 'Pinned to Home' : 'Pin to Home'}</button><button class="btn" data-act="hidepath" data-id="${id}" ${pressed(away)}>${icon(away ? 'eye' : 'eyeoff')}${away ? 'Show again' : 'Not for me'}</button></div>`;
 }
 
 // The moment itself: the new medal lands in the middle of the screen with light behind it, says its line, and leaves by itself.

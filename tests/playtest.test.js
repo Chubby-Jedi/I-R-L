@@ -136,7 +136,7 @@ test('a wish shows the price, the coins and what is missing, follows an achievem
   const old = JSON.parse(JSON.stringify(newSave(now))); delete old.wishes; delete old.bought; delete old.fellowship; assert.deepEqual(validate(old).wishes, { main: null, ids: [], got: [] });
 });
 test('two devices keep one wishlist: the one that changed it wins', () => { const base = newSave(1e12), mine = structuredClone(base); toggleWish(mine, 'hat-dragon'); assert.deepEqual(merge(base, mine, structuredClone(base)).wishes.ids, ['hat-dragon']); });
-test('every item card frames its item, inside the canvas and big enough to see', () => { for (const c of COSMETICS) if (!c.pieces && !['background', 'aura'].includes(c.slot)) { const [x, y, w, h] = ITEM_BOX[c.id], v = itemView(c); assert.ok(v[0] <= x && v[1] <= y && v[0] + v[2] >= x + w && v[1] + v[3] >= y + h, c.id + ' is cut off'); assert.ok(Math.max(w / v[2], h / v[3]) > .3, `${c.id} is tiny`); } });
+test('every item card frames its item, inside the canvas and big enough to see', () => { for (const c of COSMETICS) if (!c.pieces && !['background', 'aura'].includes(c.slot)) { const [left, y, wide, h, tuck = 0] = ITEM_BOX[c.id], x = left + tuck, w = wide - tuck * 2, v = itemView(c); /* tuck: each hand moves in by this much, so a pair of gloves sits together */ assert.ok(v[0] <= x && v[1] <= y && v[0] + v[2] >= x + w && v[1] + v[3] >= y + h, c.id + ' is cut off'); assert.ok(Math.max(w / v[2], h / v[3]) > .3, `${c.id} is tiny`); } });
 
 test('the weekly recap adds up, finds what was new, and keeps earlier weeks', () => {
   const day = 864e5, t0 = new Date(2027, 0, 4, 10).getTime(), s = newSave(t0); // a Monday

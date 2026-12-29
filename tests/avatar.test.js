@@ -1,4 +1,5 @@
 // Proves the wardrobe is made of independent layers, using the real artwork and the real compositor.
+import { GEAR, PETS } from '../js/data/pets.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
@@ -25,13 +26,14 @@ const colors = (px, test) => { const s = new Set(); px.forEach((v, i) => { if (v
 const INK = 0xff38162a; // the shared outline color: #2a1638
 const ramp = hex => rampFor('skin', hex).map(([r, g, b]) => (255 << 24 | b << 16 | g << 8 | r) >>> 0);
 
+test('every pet accessory has its picture, and every pet says where one goes', () => { for (const id in GEAR) { const f = read(`items/petgear/${id}.png`); assert.ok(f, id); assert.deepEqual([f.w, f.h], [512, H], id); } for (const c of COSMETICS) if (c.slot === 'pet') { const p = PETS[c.id]; assert.ok(p, c.id); for (const [x, y] of [p.top, p.neck]) assert.ok(x > 250 && x < 512 && y > 330 && y < H, c.id); assert.ok(p.says.length >= 4 && new Set(p.says).size === p.says.length); } });
 test('every item has its own transparent, crisp picture file at the shared size', () => {
   for (const c of wearable) for (const path of [`items/${c.slot}/${c.id}.png`, ...(FRONTS.includes(c.id) ? [`items/back/${c.id}.front.png`] : [])]) {
     const f = read(path), fw = frameWidth(path); assert.equal(f.h, H, path); assert.equal(f.w % fw, 0, path);
     let solid = 0; for (const v of f.px) { const a = v >>> 24; assert.ok(a === 0 || a === 255, `${path} has a soft edge`); solid += a === 255; }
     assert.ok(solid > 120, path); assert.ok(solid < fw * H * f.w / fw * .5, `${path} is mostly transparent`);
   }
-  for (const folder of readdirSync(new URL(ART + 'items', root))) for (const f of readdirSync(new URL(`${ART}items/${folder}`, root))) assert.equal(BY_ID[f.replace(/(\.front)?\.png$/, '')]?.slot, folder, 'stray file ' + f);
+  for (const folder of readdirSync(new URL(ART + 'items', root))) for (const f of readdirSync(new URL(`${ART}items/${folder}`, root))) if (folder === 'petgear') assert.ok(GEAR[f.slice(0, -4)], 'stray file ' + f); else assert.equal(BY_ID[f.replace(/(\.front)?\.png$/, '')]?.slot, folder, 'stray file ' + f);
 });
 test('every creator option has artwork', () => {
   for (const [k, t] of Object.entries(TRAITS)) for (const { id } of t.choices) for (const f of filesOf(layersOf({ ...DEFAULT_LOOK, [k]: id }, DEFAULT_EQUIP))) assert.ok(existsSync(new URL(ART + f, root)), f);

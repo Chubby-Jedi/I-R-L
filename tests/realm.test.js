@@ -1,0 +1,117 @@
+// The rules behind the Stronghold, the Quest Journal, sets, pets, the dressing room and the Progress page.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { newSave, validate } from '../js/core/save.js';
+import { buy, complete, findActivity, indexToday, owns, undo, unlocked, wear, summarize } from '../js/core/game.js';
+import { BY_ID, COSMETICS, DEFAULT_EQUIP, SLOTS } from '../js/data/cosmetics.js';
+import { DECOR, HOLD, ROOM, ROOMS, STAGES, STARTING, fits, stageId } from '../js/data/stronghold.js';
+import { GOODS } from '../js/data/goods.js';
+import { GEAR, PETS } from '../js/data/pets.js';
+import { SETS } from '../js/data/sets.js';
+import { ROAD, STOPS, TRAILS } from '../js/data/trails.js';
+import { PATHS } from '../js/data/paths.js';
+import { CATEGORIES } from '../js/data/activities.js';
+import { ACHIEVEMENTS, TITLES } from '../js/data/progression.js';
+import { LIMITS } from '../js/data/config.js';
+import { choices, furnish, holdings, nextStage, openRooms, stageOf, standing } from '../js/core/stronghold.js';
+import { agenda, calendar, dueList, filtered, FILTERS, focus, focusIds, met, setDue, shift, toggleFocus } from '../js/core/journal.js';
+import { bill, dropPlan, savePlan, setLook, setState } from '../js/core/dressing.js';
+import { toggleWish, settleWishes } from '../js/core/wishes.js';
+import { nextUp } from '../js/core/nextup.js';
+import { dayKey } from '../js/core/time.js';
+import { cleanHold } from '../js/social/live.js';
+import { petPose, EMOTES } from '../js/ui/petmoves.js';
+
+const NOW = new Date(2027, 2, 10, 15).getTime(), DAY = 864e5, there = p => existsSync(new URL('../assets/pixel/' + p, import.meta.url));
+const hero = (coins = 0, xp = 0) => Object.assign(newSave(NOW), { onboarded: true, coins, xp }), money = s => [s.coins, s.xp, s.spent];
+
+// ---- saves
+test('a save from before all this loads with quiet defaults, and nothing in it changes', () => {
+  const s = hero(321, 800); complete(s, 'dishes', NOW - DAY); s.purchased.push('hat-tophat'); const old = structuredClone(s); for (const k of ['stronghold', 'journal', 'pets', 'plans']) delete old[k];
+  const next = validate(structuredClone(old)); assert.deepEqual([next.stronghold, next.journal, next.pets, next.plans], [{ rooms: {}, shared: false }, { due: {}, focus: { day: '', ids: [] } }, { wear: {} }, []]);
+  for (const k of ['coins', 'xp', 'purchased', 'history', 'equipped', 'catXp', 'tiers', 'titles', 'achievements', 'outfits']) assert.deepEqual(next[k], old[k], k);
+});
+test('the new parts survive a save and a reload, and nonsense in them is dropped', () => {
+  const s = hero(5000, 9000); assert.ok(buy(s, 'gear-bow', NOW).ok); s.pets.wear['pet-cat'] = 'gear-bow'; setDue(s, 'dishes', dayKey(NOW + DAY), NOW); toggleFocus(s, 'dishes', NOW); savePlan(s, 'Someday', { ...s.equipped, back: 'back-royal' in BY_ID ? 'back-royal' : 'set-royal-cape' }); s.stronghold.shared = true; furnish(s, 'hearth', standing(s, 'hearth'));
+  const back = validate(structuredClone(s)); for (const k of ['stronghold', 'journal', 'pets', 'plans']) assert.deepEqual(back[k], s[k], k);
+  Object.assign(s, { stronghold: { rooms: { hearth: { rug: 'constructor', window: 'dec-rug-rag' }, moon: {} }, shared: 'yes' }, journal: { due: { dishes: { day: '2027-02-31', set: 1 }, __proto__x: 4 }, focus: { day: 'x', ids: 'all' } }, pets: { wear: { 'pet-cat': 'toString', dog: 'gear-bow' } }, plans: [{ id: 'a b' }, null, { id: 'ok', equipped: { hat: 'pet-cat', shirt: 7 } }] });
+  const n = validate(structuredClone(s)); assert.deepEqual(n.stronghold, { rooms: {}, shared: false }); assert.deepEqual(n.journal, { due: {}, focus: { day: '', ids: [] } }); assert.deepEqual(n.pets.wear, {}); assert.equal(n.plans.length, 1); assert.equal(n.plans[0].equipped.hat, null); assert.equal(n.plans[0].equipped.shirt, DEFAULT_EQUIP.shirt);
+});
+
+// ---- Stronghold
+test('every room, stage and decoration has artwork, a home and a fair way to get it', () => {
+  for (const r of ROOMS) { assert.equal(r.stages.length, 3); for (let n = 1; n <= 3; n++) assert.ok(there(`hold/room-${r.id}-${n}.png`), r.id + n); }
+  for (const c of DECOR) { assert.ok(there(`hold/${c.id}.png`), c.id); assert.ok(ROOMS.some(r => r.slots.some(x => fits(x, c))), `${c.id} fits nowhere`); assert.ok(c.reward ? !c.price : c.rarity === 'starter' ? c.price === 0 : c.price > 0, c.id); if (c.reward) unlocked(hero(), c.reward); }
+  assert.equal(new Set([...COSMETICS.map(c => c.id), ...Object.keys(GOODS)]).size, COSMETICS.length + Object.keys(GOODS).length, 'no id is used twice');
+  for (const c of Object.values(GOODS)) for (const k of Object.keys(c)) assert.ok(!/bonus|boost|xp|power|stat$/i.test(k), `${c.id} has ${k}`);
+  for (const [room, first] of Object.entries(STARTING)) for (const [slot, id] of Object.entries(first)) assert.ok(fits(ROOM[room].slots.find(x => x.id === slot), HOLD[id]) && owns(hero(), id), id);
+});
+test('a new player has a furnished home, and rooms open and grow in order', () => {
+  const s = hero(1e5, 1e6), before = openRooms(hero()).map(r => r.id); assert.ok(before.includes('hearth')); assert.ok(Object.values(standing(hero(), 'hearth')).filter(Boolean).length >= 4);
+  const third = STAGES.find(c => c.stage === 3), second = HOLD[third.needs]; assert.match(buy(s, third.id, NOW).error, /comes first/); const start = s.coins; let won = 0; for (const c of [second, third]) { const r = buy(s, c.id, NOW); assert.ok(r.ok); won += r.ach.reduce((n, a) => n + a.coins, 0); } const coins = start + won; assert.equal(s.coins, coins - second.price - third.price); assert.equal(stageOf(s, third.room), 3); assert.equal(nextStage(s, third.room), null);
+  assert.match(buy(s, third.id, NOW).error, /already own/); assert.equal(s.coins, coins - second.price - third.price, 'never charged twice');
+});
+test('decorating: only owned pieces, only where they fit, empty places allowed, and no coins move', () => {
+  const s = hero(1000, 5000), was = money(s), rug = choices(s, 'hearth', 'rug').find(x => !x.own && !x.c.reward).c; assert.match(furnish(s, 'hearth', { rug: rug.id }).error, /do not own/); assert.match(furnish(s, 'hearth', { rug: 'dec-win-shutter' }).error, /does not fit/); assert.deepEqual(s.stronghold.rooms, {});
+  assert.ok(furnish(s, 'hearth', { ...standing(s, 'hearth'), rug: null }).ok); assert.equal(standing(s, 'hearth').rug, null); assert.deepEqual(money(s), was);
+  const closed = ROOMS.find(r => !stageOf(s, r.id)); assert.match(furnish(s, closed.id, {}).error, /not open/); assert.ok(holdings(s).all > 50);
+});
+test('a friend sees only what stands in the rooms', () => {
+  assert.equal(cleanHold(null), null); const h = cleanHold({ stages: ['hold-hearth-2', 'nope'], rooms: { hearth: { rug: 'dec-rug-moss', window: '<img>' } }, coins: 900, email: 'x@y' }); assert.equal(h.stages.hearth, 2); assert.equal(h.rooms.hearth.rug, 'dec-rug-moss'); assert.deepEqual(Object.keys(h).sort(), ['rooms', 'stages']); assert.ok(!JSON.stringify(h).includes('<img'));
+});
+
+// ---- Quest Journal
+test('a due date waits, is met by the next deed, opens again on undo, and never costs anything', () => {
+  const s = hero(50, 50), day = dayKey(NOW + 2 * DAY); assert.match(setDue(s, 'dishes', dayKey(NOW - DAY), NOW).error, /today or a later/); assert.match(setDue(s, 'nope', day, NOW).error, /no longer/); assert.ok(setDue(s, 'dishes', day, NOW).ok); assert.deepEqual(dueList(s, NOW).map(d => d.id), ['dishes']);
+  const late = NOW + 5 * DAY; assert.deepEqual([s.coins, s.xp], [50, 50]); assert.equal(dueList(s, late).length, 1, 'a missed day keeps waiting'); assert.ok(agenda(s, 'day', dayKey(late), late).open.some(x => x.a.id === 'dishes'));
+  const r = complete(s, 'dishes', late); assert.ok(r.ok); assert.ok(met(s, 'dishes', indexToday(s, late))); assert.equal(dueList(s, late).length, 0); undo(s, r.entry.id, late + 1000); assert.equal(dueList(s, late + 2000).length, 1);
+});
+test('one task in three lists pays once', () => {
+  const s = hero(); setDue(s, 'dishes', dayKey(NOW), NOW); toggleFocus(s, 'dishes', NOW); s.favorites.push('dishes'); for (const span of ['day', 'week', 'month']) assert.ok(agenda(s, span, dayKey(NOW), NOW, { favorites: true }).open.filter(x => x.a.id === 'dishes').length <= 1, span);
+  const r = complete(s, 'dishes', NOW), paid = money(s); assert.ok(r.ok && r.entry.coins > 0); const twice = complete(s, 'dishes', NOW + 1000); assert.ok(!twice.ok || !twice.entry.coins); assert.deepEqual(money(s), paid); assert.equal(focus(s, NOW)[0].done, true); for (const span of ['day', 'week', 'month']) assert.equal(agenda(s, span, dayKey(NOW), NOW).done.length, 1);
+});
+test('three focus tasks a day, a clean slate tomorrow, and filters that add up', () => {
+  const s = hero(); for (const id of ['dishes', 'walk', 'read']) assert.ok(toggleFocus(s, id, NOW).ok); assert.match(toggleFocus(s, 'cook', NOW).error, /Three is plenty/); assert.ok(toggleFocus(s, 'walk', NOW).ok); assert.deepEqual(focusIds(s, NOW), ['dishes', 'read']); assert.deepEqual(focusIds(s, NOW + DAY), []);
+  setDue(s, 'dishes', dayKey(NOW), NOW); s.favorites.push('read'); complete(s, 'walk', NOW); const list = agenda(s, 'day', dayKey(NOW), NOW, { favorites: true }), f = o => filtered(s, list, { ...FILTERS, ...o }, NOW);
+  assert.deepEqual(f({}).done.length, 1); assert.ok(f({ due: 'dated' }).open.every(x => x.due)); assert.deepEqual(f({ fav: true }).open.map(x => x.a.id), ['read']); assert.equal(f({ state: 'open' }).done.length, 0); assert.equal(f({ state: 'done' }).open.length, 0); assert.ok(f({ cat: 'home' }).open.every(x => x.a.cat === 'home'));
+});
+test('the calendar covers whole weeks across the ends of months, years and daylight saving', () => {
+  const s = hero(); for (const day of ['2027-02-28', '2027-03-14', '2027-12-31', '2028-02-29', '2027-11-07']) { const m = calendar(s, 'month', day, NOW); assert.equal(m.length % 7, 0); assert.equal(new Set(m.map(x => x.day)).size, m.length); for (let i = 1; i < m.length; i++) assert.equal(m[i].day, shift(m[i - 1].day, 1)); assert.ok(m.some(x => x.day === day)); assert.equal(calendar(s, 'week', day, NOW).length, 7); }
+});
+
+// ---- sets
+test('a set counts what is owned, asks for nothing twice, and gives its title and aura for the last piece', () => {
+  for (const [id, set] of Object.entries(SETS)) {
+    const s = hero(1e5, 1e6), first = set.pieces.find(p => !BY_ID[p].reward); assert.equal(new Set(set.pieces.map(p => BY_ID[p].slot)).size, set.pieces.length, id); if (!owns(s, first)) assert.ok(buy(s, first, NOW).ok);
+    const half = setState(s, id); assert.ok(half.have.length >= 1 && half.all === 6); assert.ok(!owns(s, set.aura)); assert.ok(!buy(s, set.aura, NOW).ok, 'the aura is never sold');
+    let got = []; for (const p of set.pieces) if (!owns(s, p)) { if (BY_ID[p].reward) continue; const r = buy(s, p, NOW); assert.ok(r.ok, p); got.push(...r.titles.map(t => t.id)); }
+    if (set.pieces.every(p => owns(s, p))) { assert.ok(owns(s, set.aura), id); assert.ok(got.includes('set-' + id)); assert.ok(TITLES.find(t => t.id === 'set-' + id).name === set.title); assert.ok(setState(s, id).done); }
+    const look = setLook(s.equipped, id); for (const p of set.pieces) assert.equal(look[BY_ID[p].slot], p); for (const k in SLOTS) if (look[k]) assert.equal(BY_ID[look[k]].slot, k);
+  }
+});
+
+// ---- dressing room
+test('trying things on changes nothing, and the bill is exact', () => {
+  const s = hero(700, 1e6), was = JSON.stringify(s), eq = { ...s.equipped, hat: 'hat-tophat', back: 'set-royal-cape', aura: SETS.frost.aura }, b = bill(s, eq); assert.equal(JSON.stringify(s), was);
+  assert.equal(b.total, BY_ID['hat-tophat'].price + BY_ID['set-royal-cape'].price); assert.deepEqual(b.earn.map(c => c.id), [SETS.frost.aura]); assert.equal(b.left, 700 - b.now); assert.ok(!wear(s, 'hat-tophat').ok); assert.ok(bill(s, s.equipped).owned);
+  const low = bill(hero(9999, 0), { ...s.equipped, back: 'set-royal-cape' }); assert.equal(low.high.length + low.ready.length, 1); if (BY_ID['set-royal-cape'].level > 1) assert.equal(low.now, 0, 'what the level does not allow is not on the bill');
+});
+test('plans are kept apart from outfits, count what was bought, and can hold things not yet owned', () => {
+  const s = hero(1e4, 1e6), eq = { ...s.equipped, hat: 'hat-tophat', pet: 'hat-tophat' }; assert.match(savePlan(s, '  ', eq).error, /name/); assert.ok(savePlan(s, 'Gala', eq).ok); assert.equal(s.outfits.length, 0); assert.equal(s.plans[0].equipped.pet, null, 'only a pet goes in the pet place'); assert.equal(bill(s, s.plans[0].equipped).owned, false);
+  toggleWish(s, 'hat-tophat'); buy(s, 'hat-tophat', NOW); assert.deepEqual(settleWishes(s, NOW), ['hat-tophat']); assert.ok(bill(s, s.plans[0].equipped).owned); while (s.plans.length < LIMITS.plans) assert.ok(savePlan(s, 'x', eq).ok); assert.match(savePlan(s, 'more', eq).error, /Delete one/); dropPlan(s, s.plans[0].id); assert.equal(s.plans.length, LIMITS.plans - 1);
+});
+
+// ---- pets, trails, progress
+test('every pet moves in its own way, answers, comes back to rest, and floats only if it can', () => {
+  const ways = new Set(); for (const [id, p] of Object.entries(PETS)) {
+    const run = Array.from({ length: 600 }, (_, i) => petPose(id, i * 40).pose.join()); assert.ok(new Set(run).size > 3, `${id} stands still`); ways.add(`${p.idle}|${p.every}|${p.petted}|${p.played}`);
+    for (const kind of Object.keys(EMOTES)) { const seen = new Set(Array.from({ length: 60 }, (_, i) => petPose(id, 100, kind, i * 40).pose.join())); assert.ok(seen.size > 3, `${id} ignores ${kind}`); for (const x of seen) for (const v of x.split(',')) assert.ok(Math.abs(v) <= 14, `${id} leaps out of the picture`); assert.deepEqual(petPose(id, 100, kind, 9e4), petPose(id, 100)); }
+  } assert.equal(ways.size, Object.keys(PETS).length, 'no two pets behave alike'); assert.deepEqual(COSMETICS.filter(c => c.slot === 'pet').map(c => c.id).sort(), Object.keys(PETS).sort());
+  for (const g of Object.values(GEAR)) assert.ok(g.reward ? !g.price : g.price > 0, g.id);
+});
+test('every trail is painted, and every tier has a place on it', () => { assert.deepEqual(Object.keys(TRAILS).sort(), Object.keys(CATEGORIES).sort()); for (const c in TRAILS) assert.ok(there(`trails/${c}.png`), c); for (const p of PATHS) assert.equal(STOPS[p.tiers.length].length, p.tiers.length, p.id); for (const [x, y] of [...ROAD, ...Object.values(STOPS).flat()]) assert.ok(x > 0 && x < 480 && y > 100 && y < 300); });
+test('Progress leads with a handful of goals that are really open and really close', () => {
+  const s = hero(100, 2500); for (let i = 0; i < 8; i++) complete(s, 'dishes', NOW - i * DAY); s.purchased.push(SETS.wood.pieces[0]); const list = nextUp(s, summarize(s)); assert.ok(list.length >= 3 && list.length <= 6);
+  for (const x of list) { assert.ok(x.value < x.target, x.name); if (x.kind === 'achievement') assert.ok(!s.achievements[x.id] && ACHIEVEMENTS.some(a => a.id === x.id)); } for (let i = 1; i < list.length; i++) assert.ok(list[i].part <= list[i - 1].part); assert.ok(nextUp(newSave(NOW), summarize(newSave(NOW))).length, 'also for somebody brand new');
+});

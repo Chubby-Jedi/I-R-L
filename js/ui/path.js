@@ -36,9 +36,9 @@ export function statCard(s, k, open) {
   <ol class="stops" style="--rows:${Math.ceil(road.length / 2)}">${road.map(x => stop(s, k, x, xp, t.level, next)).join('')}</ol></div>` : ''}</section>`;
 }
 
-export function medals(s, sum) {
+export function medals(s, sum, list = ACHIEVEMENTS) {
   const reward = a => [a.coins && `${a.coins} coins`, COSMETICS.find(c => c.reward?.achievement === a.id)?.name, TITLES.filter(t => t.achievement === a.id).map(t => `"${t.name}" title`)[0]].filter(Boolean).join(', ');
-  return `<ul class="medals">${[...ACHIEVEMENTS].sort((a, b) => !!s.achievements[b.id] - !!s.achievements[a.id] || (s.achievements[a.id] ? RANK.indexOf(b.rarity) - RANK.indexOf(a.rarity) : b.value(sum) / b.target - a.value(sum) / a.target)).map(a => {
+  return `<ul class="medals">${list.map(a => {
     const has = !!s.achievements[a.id], v = Math.min(a.value(sum), a.target), won = reward(a);
     return `<li class="medal k-${a.rarity} ${has ? 'has' : 'no'}">${badge(a.icon, a.rarity, { earned: has })}<b>${a.name}</b><small>${a.text}</small>${has ? `<small class="goldtext">Earned ${new Date(s.achievements[a.id]).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</small>` : `${bar(v, a.target, RARITIES[a.rarity].color, a.name)}<small class="num">${v.toLocaleString()} of ${a.target.toLocaleString()}</small>`}${won ? `<small class="won">${won}</small>` : ''}</li>`;
   }).join('')}</ul>`;
