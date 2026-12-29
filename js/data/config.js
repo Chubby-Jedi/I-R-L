@@ -71,7 +71,7 @@ export const MONTHLY_GOALS = [
 ];
 
 // Shown in the feedback form and sent with every report.
-export const APP_VERSION = '2026.12.30-beta';
+export const APP_VERSION = '2026.12.31-beta';
 
 // Exceptional Effort: a bonus on a deed that went well beyond the usual. See core/boost.js for what qualifies.
 // supabase/1-schema.sql applies the same two numbers in irl.boosts().

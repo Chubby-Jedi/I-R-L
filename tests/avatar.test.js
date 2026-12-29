@@ -37,7 +37,7 @@ test('every creator option has artwork', () => {
   for (const [k, t] of Object.entries(TRAITS)) for (const { id } of t.choices) for (const f of filesOf(layersOf({ ...DEFAULT_LOOK, [k]: id }, DEFAULT_EQUIP))) assert.ok(existsSync(new URL(ART + f, root)), f);
 });
 test('every creator option changes the picture, and no two options look the same', () => {
-  const COLOR_OF = { makeupColor: { makeup: 'glam' }, paintColor: { paint: 'mask' }, hairColor2: { hairMix: 'split' }, hornColor: { horns: 'bull' }, markColor: { marks: 'star' }, detailColor: { detail: 'scales' }, beardColor: { beard: 'beard' } };
+  const COLOR_OF = { fireColor: { hair: 'hair-flame' }, makeupColor: { makeup: 'glam' }, paintColor: { paint: 'mask' }, hairColor2: { hairMix: 'split' }, hornColor: { horns: 'bull' }, markColor: { marks: 'star' }, detailColor: { detail: 'scales' }, beardColor: { beard: 'beard' } };
   for (const [k, t] of Object.entries(TRAITS)) {
     const seen = new Map();
     for (const { id } of t.choices) { const h = createHash('sha1').update(Buffer.from(draw({ ...DEFAULT_LOOK, hair: ['hairColor', 'hairColor2', 'hairMix'].includes(k) ? 'hair-crop' : 'hair-none', ...COLOR_OF[k], [k]: id }, {}, { rows: ['head', 'eyes'].includes(k) || TRAITS[k].section === 'body' || k === 'tail' ? [0, H] : [0, 420] }).buffer)).digest('hex'); assert.ok(!seen.has(h) || ['same'].includes(id) || seen.get(h) === 'same', `${k}: ${id} looks like ${seen.get(h)}`); seen.set(h, id); }

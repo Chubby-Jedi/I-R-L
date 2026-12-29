@@ -1,5 +1,5 @@
 // Plays the real app in Chromium. Parts run on their own, so they can run side by side:
-//   node tests/browser.mjs play | taps | rpg | journey | shop | wardrobe | paths | beta | layout     (no argument: all of them)
+//   node tests/browser.mjs play | taps | rpg | journey | shop | wardrobe | paths | beta | colors | layout     (no argument: all of them)
 // Needs Playwright: npm install, then npx playwright install chromium. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -381,6 +381,47 @@ if (part === 'all' || part === 'paths') await Promise.all([['phone', PHONE, { ha
   });
 }));
 
+// Every hairstyle in four contrasting colors, on the real screen: the picture must follow the tap.
+if (['all', 'colors'].includes(part)) for (const [name, size, touch] of [['phone', PHONE, true], ['desktop', { width: 1366, height: 768 }, false]]) {
+  story = true; const p = await open(size, touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 3 } : {}), FOUR = { '#cf2f3f': 'red', '#3f78d1': 'blue', '#f7f7fb': 'white', '#5fae4c': 'green' };
+  await p.getByRole('button', { name: 'Begin the journey' }).click(); await p.waitForTimeout(600); await nav(p, 'Avatar'); await p.locator('[data-act=make]').click();
+  const go = async (section, part) => { await p.locator(`[data-act=section][data-id=${section}]`).click(); if (part) await p.locator(`[data-act=part][data-id=${part}]`).click(); };
+  // Clicks a choice and reports what the live hero looks like afterwards, and how long that took.
+  const pick = (key, id) => p.evaluate(async ([key, id]) => {
+    const b = document.querySelector(`#maker [data-act=trait][data-key=${key}][data-id="${id}"]`); if (!b) return { missing: true }; if (b.disabled) return { off: true };
+    const t = performance.now(); b.click(); let c; do { await new Promise(r => setTimeout(r, 4)); c = document.querySelector('.makerstage canvas.hero'); } while (c.dataset.ready !== '' && performance.now() - t < 4000);
+    const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; const n = [0, 0, 0]; for (let i = 0; i < px.length; i += 4) { h = (h * 31 + px[i] * 7 + px[i + 1] * 13 + px[i + 2]) | 0; for (let k = 0; k < 3; k++) n[k] += px[i + k]; }
+    return { ms: performance.now() - t, h, n, on: document.querySelector(`#maker [data-act=trait][data-key=${key}][data-id="${id}"]`).getAttribute('aria-pressed') };
+  }, [key, id]);
+  await step(`${name}: every hairstyle turns red, blue, white and green the moment it is tapped`, async () => {
+    await go('hair', 'style'); const styles = await p.locator('#maker [data-key=hair]').evaluateAll(l => l.map(b => b.dataset.id)); assert.ok(styles.length > 45); let slow = 0, sum = 0, taps = 0;
+    for (const hair of styles) { await p.evaluate(() => document.querySelector('[data-act=part][data-id=style]').click()); await pick('hair', hair); await p.evaluate(() => document.querySelector('[data-act=part][data-id=color]').click());
+      if (hair === 'hair-none') continue; const seen = {}, key = hair === 'hair-flame' ? 'fireColor' : 'hairColor';
+      for (const [hex, c] of Object.entries(FOUR)) { const r = await pick(key, hex); assert.equal(r.on, 'true', hair); assert.ok(r.ms < 1500, `${hair} took ${r.ms} ms`); seen[c] = r; slow = Math.max(slow, r.ms); sum += r.ms; taps++; }
+      assert.equal(new Set(Object.values(seen).map(r => r.h)).size, 4, hair + ' shows four different pictures'); assert.ok(seen.red.n[0] > seen.blue.n[0] && seen.blue.n[2] > seen.red.n[2] && seen.white.n[1] > seen.red.n[1] && seen.green.n[1] > seen.red.n[1], hair + ' leans the right way');
+      await pick('hairMix', 'tips'); const two = await pick('hairColor2', '#3f78d1'), other = await pick('hairColor2', '#cf2f3f'); assert.notEqual(two.h, other.h, hair + ' takes a second color'); await pick('hairMix', 'none');
+    } console.log(`     ${taps} color taps, ${Math.round(sum / taps)} ms on average, ${Math.round(slow)} ms at worst`);
+  });
+  await step(`${name}: races without hair say so, and point to what they have instead`, async () => {
+    for (const race of ['alien', 'feline', 'construct']) { await go('race'); await p.locator(`[data-act=preset][data-id=${race}]`).click(); await go('hair', 'color'); assert.equal(await p.locator('#maker [data-key=hairColor]:not([disabled])').count(), 0, race); assert.equal(await p.locator('#maker [data-key=hairMix]:not([disabled])').count(), 0, race); await p.getByText('This head has no hair to color').waitFor(); }
+    await go('race'); await p.locator('[data-act=preset][data-id=alien]').click(); await go('hair', 'color'); await p.getByText('A head feature, not hair').waitFor(); await drawn(p); await shot(p, name + '-alien'); await p.locator('[data-act=hornpart]').click(); const a = await pick('hornColor', '#a03038'), b = await pick('hornColor', '#a9d8ee'), c = await pick('hornColor', ''); assert.ok(!a.off && a.h !== b.h && c.h !== b.h); await shot(p, name + '-antennae');
+    await go('hair', 'style'); await pick('hair', 'hair-bob'); await go('hair', 'color'); assert.ok(!(await pick('hairColor', '#cf2f3f')).off);
+  });
+  await step(`${name}: every pair of horns takes a color`, async () => {
+    for (const id of await p.evaluate(() => { document.querySelector('[data-act=section][data-id=extra]').click(); document.querySelector('[data-act=part][data-id=horns]').click(); return [...document.querySelectorAll('#maker [data-key=horns]')].map(b => b.dataset.id); })) { if (id === 'none') continue; await pick('horns', id); const l = []; for (const hex of ['#a03038', '#a9d8ee', '#f3f0fa', '#3f9e6a']) l.push(await pick('hornColor', hex)); assert.equal(new Set(l.map(r => r.h)).size, 4, id); assert.ok(l.every(r => r.on === 'true'), id); }
+  });
+  await step(`${name}: flame, two-tone, beard, brows and horn colors are still there after a refresh`, async () => {
+    await go('race'); await p.locator('[data-act=preset][data-id=human]').click(); await go('hair', 'style'); await pick('hair', 'hair-flame'); await go('hair', 'color'); await drawn(p); await shot(p, name + '-flame-original'); await pick('fireColor', '#3f78d1'); await pick('hairMix', 'tips'); await pick('hairColor2', '#5fae4c'); await go('hair', 'beard'); await pick('beard', 'braided'); await go('extra', 'horns'); await pick('horns', 'ram'); await pick('hornColor', '#a9d8ee'); await go('hair', 'color'); await drawn(p); await shot(p, name + '-flame-blue');
+    const stage = () => p.evaluate(() => JSON.parse(document.querySelector('.stage canvas.hero').dataset.hero).who), was = await stage(); await p.locator('[data-act=savelook]').click(); await p.waitForTimeout(400); for (let i = 0; i < 2; i++) { await p.reload(); await drawn(p); assert.deepEqual(await stage(), was); }
+    const s = await save(p); assert.deepEqual([s.look.fireColor, s.look.hairMix, s.look.hairColor2, s.colors], ['#3f78d1', 'tips', '#5fae4c', { 'horns-ram': ['#a9d8ee'] }]); await shot(p, name + '-saved');
+    await p.locator('[data-act=make]').click(); await go('extra', 'horns'); assert.equal(await p.locator('#maker [data-key=hornColor][data-id="#a9d8ee"]').getAttribute('aria-pressed'), 'true'); await pick('hornColor', '#a03038'); await p.locator('[data-act=leavemaker]').click(); assert.deepEqual((await save(p)).colors, s.colors, 'Cancel keeps the saved color');
+  });
+  await step(`${name}: item colors show in the creator, and a hat steps aside for hair`, async () => {
+    const s = await save(p); await patch(p, { purchased: [...s.purchased, 'hat-knight'], equipped: { ...s.equipped, hat: 'hat-knight' }, colors: { ...s.colors, 'hat-knight': ['#3f78d1'], 'shirt-linen': ['#cf2f3f'] } }); await p.locator('[data-act=make]').click(); await p.locator('[data-act=bare]').click(); const spec = () => p.evaluate(() => JSON.parse(document.querySelector('.makerstage canvas.hero').dataset.hero));
+    let x = await spec(); assert.equal(x.eq.hat, 'hat-knight'); assert.deepEqual([x.who.dye['hat-knight'][0], x.who.dye['shirt-linen'][0]], ['#3f78d1', '#cf2f3f']); await go('hair', 'color'); x = await spec(); assert.equal(x.eq.hat ?? null, null); await p.getByText('Your hat is off the preview here').waitFor(); await p.locator('[data-act=savelook]').click(); assert.equal((await save(p)).equipped.hat, 'hat-knight');
+  });
+  await p.context().close();
+}
 await browser.close(); server.close();
 console.log(problems.length ? '\nProblems:\n' + [...new Set(problems)].join('\n') : `\n${passed} parts passed, no page errors`);
 process.exit(problems.length ? 1 : 0);

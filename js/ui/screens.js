@@ -5,10 +5,10 @@ import { CATEGORIES } from '../data/activities.js';
 import { CATALOG_BY_ID } from '../data/catalog.js';
 import { ACHIEVEMENTS, TITLES } from '../data/progression.js';
 import { COSMETICS, DEFAULT_EQUIP, SLOTS, RARITIES, BY_ID } from '../data/cosmetics.js';
-import { TRAITS, SECTIONS, PARTS, NEEDS, PRESETS } from '../data/character.js';
+import { FLAME, TRAITS, SECTIONS, PARTS, NEEDS, PRESETS, hairOn, noColor } from '../data/character.js';
 import { status, indexToday, summarize, weeklyGoals, monthlyGoals, levelOf, titleOf, owns, undoable, recentFree, coinsOf, freeActivity, justLogged, lookalikes, everyActivity, findActivity } from '../core/game.js';
 import { questBoard, search, recentlyDone, weekPins, weeklyQuest } from '../core/quests.js';
-import { lookOf } from '../core/colors.js';
+import { hornColor, hornsKeep, lookOf } from '../core/colors.js';
 import { boostMark } from './boost.js';
 import { homeTabs, pinnedSection, weekCard, weeklyGoalList, weekLeft } from './weekly.js';
 import { currentTier, indexSteps, progressOf } from '../core/tiers.js';
@@ -171,24 +171,35 @@ const VIEW = { frame: 'figure', height: 'figure', build: 'figure', texture: 'hid
 const BALD = { hair: 'hair-none', horns: 'none' }; // hair would hide the very thing being chosen
 const lockButton = (key, name, m) => `<button type="button" class="lock" data-act="lock" data-id="${key}" ${pressed(!!m.locks[key])} aria-label="Lock ${name}" title="${m.locks[key] ? 'Locked: Randomize will not change it' : 'Lock it against Randomize'}">${icon(m.locks[key] ? 'lock' : 'unlock')}</button>`;
 const group = (key, name, m, body) => `<div class="trait" role="group" aria-label="${name}"><div class="traithead"><h3>${name}</h3>${lockButton(key, name, m)}</div>${body}</div>`;
-const option = (key, id, on, art, label) => `<button type="button" data-act="trait" data-key="${key}" data-id="${id}" ${pressed(on)}>${art}<span>${label}</span></button>`;
+const option = (key, id, on, art, label, off = '') => `<button type="button" data-act="trait" data-key="${key}" data-id="${id}" ${pressed(on)} ${off ? 'disabled' : ''}>${art}<span>${label}</span></button>`;
+// Horns, antennae and the like are not hair, so the hair tab says where their color lives.
+const note = text => text ? `<p class="soft hint">${text}</p>` : '';
+const hint = (key, look) => { const on = hairOn(look), other = [on.brows && 'eyebrows', on.beard && 'facial hair'].filter(Boolean).join(' and ');
+  return key === 'hairColor' && !on.hair ? `There is no hair on this head. These color the ${other}.` : key === 'fireColor' ? 'This hair is living fire. Pick a color for it to burn in, or keep the original flame.' : key === 'hairColor' && ['hair-spines', 'hair-crest'].includes(look.hair) ? 'Spines and fins grow in place of hair and take the hair color.' : ''; };
+const headFeature = m => { const h = m.look.horns; if (m.look.hair !== 'hair-none' || h === 'none' || partOf(m) === 'beard') return ''; const name = TRAITS.horns.choices.find(c => c.id === h).label;
+  return `<div class="panel headpart"><p><b>${name}</b><br><span class="soft">A head feature, not hair. It has its own color.</span></p><button type="button" class="btn" data-act="hornpart">${icon('palette')}Color it</button></div>`; };
 function trait(key, m) {
   const t = TRAITS[key], cur = m.look[key];
-  if (t.color) return group(key, t.name, m, `<div class="swatches">${t.choices.map(c => `<button type="button" class="sw${c.id === 'same' ? ' same' : ''}" ${c.id === 'same' ? '' : `style="--s:${c.id}"`} data-act="trait" data-key="${key}" data-id="${c.id}" ${pressed(cur === c.id)} aria-label="${t.name}: ${c.label}" title="${c.label}">${c.id === 'same' ? icon('link') : ''}</button>`).join('')}</div>`);
-  const view = VIEW[key] ?? 'features', eq = plain(m);
+  if (t.color) {
+    const off = noColor(key, m.look), horn = key === 'hornColor', on = horn ? hornColor(m) : cur, list = horn && hornsKeep(m.look) ? [{ id: '', label: 'Original colors' }, ...t.choices] : t.choices;
+    return group(key, t.name, m, `${note(off || hint(key, m.look))}<div class="swatches">${list.map(c => { const own = ['same', 'original', ''].includes(c.id); return `<button type="button" class="sw${own ? ' same' : ''}" ${own ? '' : `style="--s:${c.id}"`} data-act="trait" data-key="${key}" data-id="${c.id}" ${pressed(!off && on === c.id)} ${off ? 'disabled' : ''} aria-label="${t.name}: ${c.label}" title="${c.label}">${own ? icon(c.id === 'same' ? 'link' : 'undo') : ''}</button>`; }).join('')}</div>`);
+  }
+  const view = VIEW[key] ?? 'features', eq = plain(m), off = noColor(key, m.look), dye = m.colors;
   if (key === 'texture') eq.shirt = null;
   const seen = { shape: { hair: 'hair-none', horns: 'none', ears: 'none' }, marks: BALD, ears: BALD, jaw: { ...BALD, beard: 'none' }, cheeks: { ...BALD, beard: 'none' }, age: BALD, freckles: BALD, scar: BALD, makeup: BALD, paint: { ...BALD, beard: 'none' }, detail: { ...BALD, beard: 'none' }, mouth: { beard: 'none' }, teeth: { beard: 'none' }, hair: { horns: 'none' }, hairMix: { horns: 'none' } }[key];
-  return group(key, t.name, m, `<div class="picks ${view}">${t.choices.map(c => option(key, c.id, cur === c.id, hero({ ...m.look, ...seen, [key]: c.id }, eq, { view: CROPS[view] }), c.label)).join('')}</div>`);
+  return group(key, t.name, m, `${note(off)}<div class="picks ${view}">${t.choices.map(c => option(key, c.id, cur === c.id, hero({ ...m.look, ...seen, dye, [key]: c.id }, eq, { view: CROPS[view] }), c.label, off)).join('')}</div>`);
 }
 const TABS = { ...SECTIONS, wear: 'Starter clothes' }, SHORT = { extra: 'Fantasy', wear: 'Clothes' };
 const partOf = m => m.parts[m.section] ?? Object.keys(PARTS[m.section])[0];
 const same = (a, b) => Object.keys(TRAITS).every(k => a[k] === b[k]);
-export const makerStage = m => figure({ name: 'Your', look: m.look, equipped: m.bare ? { background: m.wear.background, ...plain(m) } : m.wear }, 'Your hero, live preview');
+// A hat would cover the hair, ears or horns being worked on, so it comes off the preview there. It stays equipped.
+const hatOff = m => !m.bare && m.wear.hat && (m.section === 'hair' || (m.section === 'extra' && ['ears', 'horns'].includes(partOf(m))));
+export const makerStage = m => figure({ name: 'Your', look: m.look, colors: m.colors, equipped: m.bare ? { background: m.wear.background, ...plain(m) } : hatOff(m) ? { ...m.wear, hat: null } : m.wear }, 'Your hero, live preview');
 export const makerControls = m => `<div class="makertabs" role="group" aria-label="What to change">${Object.entries(TABS).map(([k, n]) => `<button type="button" data-act="section" data-id="${k}" ${pressed(m.section === k)} aria-label="${n}">${SHORT[k] ?? n}</button>`).join('')}</div>
   <div class="makerhead"><h2>${TABS[m.section]}</h2><div class="acts"><button type="button" class="btn" data-act="reroll" data-id="${m.section}">${icon('dice')}Randomize ${(SHORT[m.section] ?? TABS[m.section]).toLowerCase()}</button><button type="button" class="btn" data-act="randomize">${icon('dice')}Randomize all</button></div></div>
   ${m.section === 'race' ? `<p class="soft">A race is a starting point. Mix any feature with any other afterwards. No race is stronger than another.</p><div class="picks presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" data-act="preset" data-id="${k}" ${pressed(same(m.look, p.look))}>${hero(lookOf(p), plain(m), { view: CROPS.crest })}<span>${p.name}</span></button>`).join('')}</div>`
     : m.section === 'wear' ? Object.keys(STARTER).map(slot => group(slot, SLOTS[slot].name, m, `<div class="picks">${starters(slot).map(c => option(slot, c.id, m.wear[slot] === c.id, hero(lookOf(m), { ...plain(m), [slot]: c.id }, { view: CROPS[slot] }), c.name)).join('')}</div>`)).join('')
-    : `${PARTS[m.section] ? `<div class="chips parts" role="group" aria-label="Part of ${TABS[m.section].toLowerCase()}">${Object.entries(PARTS[m.section]).map(([k, n]) => `<button type="button" class="chip" data-act="part" data-id="${k}" ${pressed(partOf(m) === k)}>${n}</button>`).join('')}</div>` : ''}${Object.keys(TRAITS).filter(k => TRAITS[k].section === m.section && (!PARTS[m.section] || TRAITS[k].part === partOf(m)) && (!NEEDS[k] || m.look[NEEDS[k]] !== 'none')).map(k => trait(k, m)).join('')}`}`;
+    : `${PARTS[m.section] ? `<div class="chips parts" role="group" aria-label="Part of ${TABS[m.section].toLowerCase()}">${Object.entries(PARTS[m.section]).map(([k, n]) => `<button type="button" class="chip" data-act="part" data-id="${k}" ${pressed(partOf(m) === k)}>${n}</button>`).join('')}</div>` : ''}${hatOff(m) ? note('Your hat is off the preview here, so you can see what you are changing.') : ''}${m.section === 'hair' ? headFeature(m) : ''}${Object.keys(TRAITS).filter(k => TRAITS[k].section === m.section && (!PARTS[m.section] || TRAITS[k].part === partOf(m)) && (!NEEDS[k] || m.look[NEEDS[k]] !== 'none') && k !== (m.look.hair === FLAME ? 'hairColor' : 'fireColor') && !(k === 'hairColor2' && noColor(k, m.look))).map(k => trait(k, m)).join('')}`}`;
 const bareSwitch = m => `<button type="button" class="btn" data-act="bare" ${pressed(m.bare)}>${icon(m.bare ? 'eye' : 'eyeoff')}${m.bare ? 'Show gear' : 'Hide gear'}</button>`;
 const resetButton = `<button type="button" class="btn" data-act="resetlook">${icon('undo')}Reset</button>`;
 

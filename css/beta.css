@@ -26,3 +26,6 @@ a.collection{color:inherit;text-decoration:none;display:grid;gap:5px}a.collectio
 @media(max-width:480px){.wquest{gap:10px;padding:9px 10px}.toast:has(button+button){flex-wrap:wrap}.toast:has(button+button)>div{flex:1 0 100%}}
 .row.wquest{border:1px solid #4b4f86;border-left:5px solid var(--c)}
 .wquest .mini [aria-pressed=true]{background:#ffc95a1f;color:var(--gold);border-color:var(--gold)}.wquest .unpin{color:var(--gold);flex:none}
+/* Creator colors that have nothing to color on this hero, and head features that are not hair */
+.hint{margin:0}.sw:disabled{opacity:.28;filter:grayscale(1);cursor:not-allowed}.picks button:disabled{opacity:.45;cursor:not-allowed}
+.headpart{display:flex;align-items:center;justify-content:space-between;gap:12px}.headpart p{margin:0}.headpart .btn{flex:none}

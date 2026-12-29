@@ -1,7 +1,7 @@
 // Builds a hero from separate pixel layers. Pure: it takes pixel arrays and returns one, so it runs in tests too.
 // Every piece is its own file. Changing one slot changes that slot's layers and nothing else.
 import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, BIG_HORNS, OVER_SHOES, OVER_SLEEVES, TUCKS, TALL, GRIPPED, HAIR_BEHIND, TOP_EARS, SNOUTS, HORNS_TINTED, UPWARD, TALL_HORNS, MARKS_ON_SKIN, DETAILS_ON_TOP, FACE_TONES, MARKS_TINTED, HEIGHTS, CHEST, LEGS, frameWidth } from '../data/artwork.js';
-import { DEFAULT_LOOK } from '../data/character.js';
+import { DEFAULT_LOOK, FLAME } from '../data/character.js';
 import { MATERIALS, PARTS } from '../data/dyes.js';
 const { w: W, h: H, center: MID } = CANVAS;
 
@@ -54,7 +54,7 @@ export function layersOf(who, eq) {
   const trait = (slot, file, tint, x = {}) => out.push({ slot, path: `look/${file}.png`, tint, up: 'head', ...x });
   // Texture and muscle nudge the tones of whatever skin they cross, so they follow any face, ear or build.
   const skinny = [look.texture !== 'none' && `look/tone-${look.texture}.png`].filter(Boolean), bodily = [...skinny, ...(['athletic', 'muscular'].includes(look.build) ? [`look/tone-${look.build}.png`] : [])];
-  const hair = suffix => { if (look.hair !== 'hair-none') trait('hair', look.hair + suffix, 'hair', { from: cover, ...(look.hairMix !== 'none' ? { mix: look.hairMix } : {}) }); };
+  const hair = suffix => { if (look.hair !== 'hair-none') trait('hair', look.hair + suffix, look.hair === FLAME ? 'fire' : 'hair', { from: cover, ...(look.hairMix !== 'none' ? { mix: look.hairMix } : {}) }); };
   const pants = () => item('pants', 'body', TALL.includes(eq.shoes) && TUCKS[eq.pants] ? { to: TUCKS[eq.pants] } : {}), gloves = () => item('gloves', 'body'), horns = (look.horns !== 'none' && !NO_HORNS.includes(hat)) && !(hat && BIG_HORNS.includes(look.horns)) && !(cover && TALL_HORNS.includes(look.horns));
   const face = `look/head-${look.shape}.png`, detail = top => { if (look.detail !== 'none' && DETAILS_ON_TOP.includes(look.detail) === top && !(look.detail === 'monocle' && eq.face)) trait('detail', 'detail-' + look.detail, 'detail', top ? {} : { within: face }); };
   item('aura');
@@ -102,11 +102,12 @@ export function layersOf(who, eq) {
 export const filesOf = layers => layers.flatMap(l => [l.path, ...(l.tones ?? []), ...(l.within ? [l.within] : [])]);
 const inHand = (x, y) => y >= 378 && ((x - 252.5) / 25.2) ** 2 + ((y - 399.5) / 26) ** 2 <= 1; // right hand, in body pixels
 
+// Brows and a beard match the hair. Beside the original flame they are a warm brown.
+const hairOf = look => look.hair !== FLAME ? look.hairColor : look.fireColor === 'original' ? '#96552e' : look.fireColor;
 const colorOf = (tint, look) => ({
   skin: () => ['skin', look.skin], eye: () => ['eye', look.eyeColor], eye2: () => ['eye', look.eyeColor2],
   horn: () => ['horn', look.hornColor], mark: () => ['mark', look.markColor], paint: () => ['mark', look.paintColor], makeup: () => ['mark', look.makeupColor], detail: () => ['mark', look.detailColor], hair: () => ['hair', look.hairColor],
-  brow: () => ['hair', look.hair === 'hair-flame' ? '#96552e' : look.hairColor],
-  beard: () => ['hair', look.beardColor !== 'same' ? look.beardColor : look.hair === 'hair-flame' ? '#96552e' : look.hairColor],
+  fire: () => ['fire', look.fireColor], brow: () => ['hair', hairOf(look)], beard: () => ['hair', look.beardColor !== 'same' ? look.beardColor : hairOf(look)],
 })[tint]();
 
 // Artwork is mostly air. A frame keeps only the box that has pixels in it, one byte per pixel, and its few colors.
@@ -164,19 +165,22 @@ function onFace(f, face, wash) {
   return { ...f, idx, pal };
 }
 // Where the second hair color goes. x and y are canvas pixels; the box is the hair's own.
+// The ramps a hairstyle is painted with, and the same ramps in another color. Fire has two: the flame and its bright core.
+const HAIR = [RAMPS.hair], FIRE = [MATERIALS.red, MATERIALS.gold];
+const strandsIn = (hex, fire) => fire ? [rampFor('hair', hex), rampFor('hair', '#' + blend(rgb(hex), [255, 250, 235], .42).map(v => v.toString(16).padStart(2, '0')).join(''), true)] : [rampFor('hair', hex)];
 const jag = x => Math.round(Math.sin(x * .55) * 5 + Math.sin(x * .21) * 6);
 const DYE = {
   tips: (x, y, f, up) => up ? y < f.y + Math.min(f.h * .4, 70) + jag(x) : y > f.y + f.h * .64 + jag(x),
   roots: (x, y, f, up) => up ? y > f.y + f.h * .55 + jag(x) : y < f.y + Math.min(f.h * .26, 34) + jag(x) * .6,
   highlights: (x, y) => Math.sin((x - MID) * .27 + Math.sin(y * .035) * 1.6) > .62,
-  streak: (x, y) => Math.abs(x - MID - 24 - Math.max(0, y - 90) * .28) < 9,
+  streak: (x, y, f, up, bald) => Math.abs(x - MID - (bald ? 62 : 24) - Math.max(0, y - 90) * .28) < 9,
   split: x => x >= MID,
 };
 function dyed(f, pal, left, mix, look, back) {
   if (mix === 'roots' && back) return pal; // roots are on the scalp
-  const from = RAMPS.hair.map(c => pack(rgb(c))), at = Array.from(f.pal, v => from.indexOf(v)), base = pal.length, up = UPWARD.includes(look.hair), test = DYE[mix];
-  for (let r = 0, o = 0; r < f.h; r++) for (let c = 0; c < f.w; c++, o++) if (at[f.idx[o]] >= 0 && test(f.x + left + c, f.y + r, f, up)) f.idx[o] = base + at[f.idx[o]];
-  return Uint32Array.from([...pal, ...rampFor('hair', look.hairColor2).map(pack)]);
+  const fire = look.hair === FLAME, from = (fire ? FIRE : HAIR).flat().map(c => pack(rgb(c))), at = Array.from(f.pal, v => from.indexOf(v)), base = pal.length, up = UPWARD.includes(look.hair) || fire, test = DYE[mix], bald = look.hair === 'hair-tonsure';
+  for (let r = 0, o = 0; r < f.h; r++) for (let c = 0; c < f.w; c++, o++) if (at[f.idx[o]] >= 0 && test(f.x + left + c, f.y + r, f, up, bald)) f.idx[o] = base + at[f.idx[o]];
+  return Uint32Array.from([...pal, ...strandsIn(look.hairColor2, fire).flat().map(pack)]);
 }
 // Ten tones for any color, dark to light: near black still catches light, and white still has folds.
 const dyes = new Map(), light = v => (v & 255) * .3 + (v >> 8 & 255) * .59 + (v >> 16 & 255) * .11;
@@ -198,7 +202,7 @@ function spreadOut(layer, look, file, frame, tones, face) {
   let pal = f.pal;
   if (layer.tint) {
     const swap = new Map(); // skin around an eye or a gill follows the skin, and a lit gauge follows the eyes
-    for (const tint of [...(layer.slot === 'held' ? [] : ['skin']), ...(layer.slot === 'ears' ? ['eye'] : []), layer.tint]) { const [kind, hex] = colorOf(tint, look), to = rampFor(kind, hex); RAMPS[kind].forEach((c, i) => swap.set(pack(rgb(c)), pack(to[i]))); }
+    for (const tint of [...(layer.slot === 'held' ? [] : ['skin']), ...(layer.slot === 'ears' ? ['eye'] : []), layer.tint]) { const [kind, hex] = colorOf(tint, look); if (kind === 'fire') { if (hex !== 'original') strandsIn(hex, true).forEach((r, n) => FIRE[n].forEach((c, i) => swap.set(pack(rgb(c)), pack(r[i])))); continue; } const to = rampFor(kind, hex); RAMPS[kind].forEach((c, i) => swap.set(pack(rgb(c)), pack(to[i]))); }
     pal = pal.map(v => swap.get(v) ?? v);
     if (layer.mix) pal = dyed(f, pal, left, layer.mix, look, layer.path.endsWith('.behind.png'));
   }

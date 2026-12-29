@@ -25,7 +25,7 @@ import { startAmbience } from './ambience.js';
 import { coinSources, won } from './parts.js';
 import { hold, settled, stray, tookMoves } from './steady.js';
 import { boost, boostState } from '../core/boost.js';
-import { isHex, partsOf, setColors } from '../core/colors.js';
+import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
 import { boostSheet } from './boost.js';
 import { colorControls, colorName, colorSheet, colorStage, newDye } from './colors.js';
 import { KINDS, deviceType, feedbackSheet, feedbackText, reviewSheet, shrink } from './feedback.js';
@@ -147,7 +147,7 @@ function logFreely(rect) {
   $('#log-q').value = ''; ui.free.picked = false; ui.free.effort = 'easy'; ui.free.sure = ''; refreshLog(); scroller().scrollTop = 0;
 }
 // ---- character creator. The draft is only written to the save by Save or Begin.
-const newDraft = s => ({ look: { ...s.look }, wear: { ...s.equipped }, section: 'race', parts: {}, bare: true, locks: {} });
+const newDraft = s => ({ look: { ...s.look }, colors: structuredClone(s.colors), wear: { ...s.equipped }, section: 'race', parts: {}, bare: true, locks: {} });
 function redrawMaker(d) {
   if ($('#hero-name')) {
     const y = scroller().scrollTop;
@@ -158,13 +158,15 @@ function redrawMaker(d) {
   // The row of parts can be wider than a phone: keep the chosen one in view.
   const on = $('#maker .parts [aria-pressed=true]'); if (on) on.parentElement.scrollLeft = on.offsetLeft - (on.parentElement.clientWidth - on.offsetWidth) / 2;
 }
+// A race or a roll that brings its own horn color replaces an older one.
+function newLook(look) { const m = ui.make, was = m.look.hornColor; m.look = { ...look }; if (look.hornColor !== was && !hornsKeep(look)) setHornColor(m, look.hornColor); }
 function rollMaker(section) {
   const m = ui.make, free = slot => COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter');
-  if (section !== 'wear') m.look = reroll(m.look, { section, locks: m.locks });
+  if (section !== 'wear') newLook(reroll(m.look, { section, locks: m.locks }));
   // Randomize all never swaps out something you earned. Only the clothes tab does that.
   if (!section || section === 'wear') for (const slot of ['shirt', 'pants', 'shoes']) { const list = free(slot); if (!m.locks[slot] && (section || list.some(c => c.id === m.wear[slot]))) m.wear = { ...m.wear, [slot]: list[Math.floor(Math.random() * list.length)].id }; }
 }
-function commitDraft(s) { const horns = s.look.hornColor; s.look = cleanLook(ui.make.look); if (s.look.hornColor !== horns) delete s.colors['horns-' + s.look.horns]; // a horn color picked here wins over an older one
+function commitDraft(s) { s.look = cleanLook(ui.make.look); const horns = hornsOf(s.look), tint = ui.make.colors[horns]; if (horns && tint) s.colors[horns] = [...tint]; else if (horns) delete s.colors[horns]; // only the horns that were kept, not every pair tried on
   for (const slot of ['shirt', 'pants', 'shoes']) if (ui.make.wear[slot] !== s.equipped[slot]) { const r = game.equip(s, slot, ui.make.wear[slot]); if (!r.ok) return r; } }
 const openBoost = id => { const e = store.state.history.find(x => x.id === id); if (e && boostState(store.state, e, Date.now()) === 'ready') openSheet(boostSheet(store.state, e)); };
 // ---- item colors. The draft lives in ui.dye and is only written to the save by Save.
@@ -247,10 +249,12 @@ const actions = {
   part: d => { ui.make.parts[ui.make.section] = d.id; redrawMaker(d); },
   lock: d => { ui.make.locks[d.id] = !ui.make.locks[d.id]; redrawMaker(d); },
   bare: d => { ui.make.bare = !ui.make.bare; render(); $('[data-act=bare]')?.focus({ preventScroll: true }); },
-  preset: d => { if (Object.hasOwn(PRESETS, d.id)) ui.make.look = keep(ui.make.look, PRESETS[d.id].look, ui.make.locks); redrawMaker(d); },
-  trait: d => { if (TRAITS[d.key]) { if (allows(d.key, d.id)) ui.make.look[d.key] = d.id; } else if (game.owns(store.state, d.id)) ui.make.wear = { ...ui.make.wear, [d.key]: d.id }; redrawMaker(d); },
+  preset: d => { if (Object.hasOwn(PRESETS, d.id)) newLook(keep(ui.make.look, PRESETS[d.id].look, ui.make.locks)); redrawMaker(d); },
+  hornpart: () => { ui.make.section = 'extra'; ui.make.parts.extra = 'horns'; redrawMaker(); $('#maker [data-key=hornColor]')?.scrollIntoView({ block: 'center' }); },
+  trait: d => { const look = ui.make.look; if (d.key === 'hornColor') { if (!d.id || allows(d.key, d.id)) setHornColor(ui.make, d.id); }
+    else if (TRAITS[d.key]) { if (allows(d.key, d.id)) { look[d.key] = d.id; if (d.key === 'fireColor' && d.id !== 'original') look.hairColor = d.id; } } else if (game.owns(store.state, d.id)) ui.make.wear = { ...ui.make.wear, [d.key]: d.id }; redrawMaker(d); },
   randomize: d => { rollMaker(''); redrawMaker(d); }, reroll: d => { rollMaker(d.id); redrawMaker(d); },
-  resetlook: () => { const s = store.state; ui.make.look = s.onboarded ? { ...s.look } : { ...DEFAULT_LOOK }; ui.make.wear = { ...s.equipped }; redrawMaker(); },
+  resetlook: () => { const s = store.state; ui.make.look = s.onboarded ? { ...s.look } : { ...DEFAULT_LOOK }; ui.make.wear = { ...s.equipped }; ui.make.colors = structuredClone(s.colors); redrawMaker(); },
   savelook: () => { if (act(commitDraft)?.ok === false) return; ui.make = null; render(); scrollTo(0, 0); toast('Character saved', '', null, 2500); },
   boost: d => openBoost(d.id),
   'boost-yes': d => { const r = act(s => boost(s, d.id, $('#boost-note')?.value, Date.now())); closeSheet(); if (!r.ok) return; dropToasts(x => x.deed === d.id); coinBurst(d.rect, r.coins, [[`+${r.xp} XP`, '#9fd0ff']]); toast('That took real effort', `+${r.coins} coins, +${r.xp} XP on top${r.titles.length ? `. New title: ${r.titles.map(t => t.name).join(', ')}` : ''}${r.levelUp ? `. You reached level ${r.levelUp}` : ''}`, null, 5000, '', r.levelUp || r.titles.length ? 'win' : '', d.id); },
