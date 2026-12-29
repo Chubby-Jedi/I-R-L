@@ -1,0 +1,16 @@
+export const outfits=[
+{id:'h0',who:'human',eq:{}},
+{id:'h1',who:'human',eq:{shirt:'journey-tunic',pants:'pants-brown',shoes:'journey-boots',held:'acc-sword',back:'back-cape'}},
+{id:'h2',who:'human',eq:{shirt:'shirt-hoodie',pants:'pants-jeans',shoes:'shoes-runner',face:'acc-specs',pet:'pet-cat',hat:'hat-beanie'}},
+{id:'h3',who:'human',eq:{jacket:'journey-celestial',pants:'pants-plate',shoes:'shoes-knight',gloves:'gloves-knight',hat:'journey-eternal',back:'journey-cape',held:'journey-inferno',aura:'aura-embers'}},
+{id:'a0',who:'alien',eq:{}},
+{id:'a1',who:'alien',eq:{hat:'hat-wizard',jacket:'journey-robe',pants:'pants-brown',shoes:'journey-boots',held:'acc-staff',neck:'neck-moon',pet:'journey-dragon'}},
+{id:'a2',who:'alien',eq:{hat:'journey-eternal',shirt:'journey-tunic',pants:'pants-jeans',shoes:'shoes-runner',held:'journey-inferno',back:'journey-wings'}},
+{id:'a3',who:'alien',eq:{shirt:'shirt-hoodie',pants:'pants-jeans',shoes:'shoes-runner',face:'journey-shades',back:'back-cape'}},
+{id:'t0',who:'human',look:{frame:'feminine',build:'slender'},eq:{shirt:'journey-tunic',pants:'pants-brown',shoes:'journey-boots',held:'acc-sword',back:'back-cape'}},
+{id:'t1',who:'human',look:{frame:'masculine',build:'stout',skin:'#8f5736',hairColor:'#2b2233',eyeColor:'#2f8a56'},eq:{shirt:'journey-tunic',pants:'pants-brown',shoes:'journey-boots',held:'acc-sword',back:'back-cape'}},
+{id:'t2',who:'human',look:{frame:'masculine',build:'stout'},eq:{jacket:'journey-celestial',pants:'pants-plate',shoes:'shoes-knight',gloves:'gloves-knight',hat:'journey-eternal',back:'journey-cape',held:'journey-inferno',aura:'aura-embers'}},
+{id:'t3',who:'human',look:{frame:'feminine',build:'slender',skin:'#5f3826',hairColor:'#ee7ab4'},eq:{jacket:'journey-celestial',pants:'pants-plate',shoes:'shoes-knight',gloves:'gloves-knight',hat:'journey-eternal',back:'journey-cape',held:'journey-inferno',aura:'aura-embers'}},
+{id:'t4',who:'alien',look:{build:'stout',skin:'#a58ae0'},eq:{hat:'hat-wizard',jacket:'journey-robe',pants:'pants-brown',shoes:'journey-boots',held:'acc-staff',neck:'neck-moon',pet:'journey-dragon'}},
+{id:'t5',who:'alien',look:{build:'stout',frame:'masculine',skin:'#7fb4ea',eyeColor:'#c8323e'},eq:{}},
+];
