@@ -25,6 +25,7 @@ export function steady(surface, sig, groups, max = Infinity) {
 // The second half of a double-click belongs to the button that was aimed at, whatever lies there now.
 const QUICK = 500, NEAR = 32, SETTLED = 400;
 const LOOK = 600; // long enough to see what a page offers before a repeated tap may spend coins or change clothes
+const BLINK = 250;
 let last = null, settledAt = -Infinity, openedAt = -Infinity, went = new Set();
 export const opened = () => { openedAt = performance.now(); };
 // ids: the rows that are somewhere else now. A tap on a row that stayed put is always meant for it.
@@ -47,6 +48,8 @@ export function stray(e, key, pays, commits, row) {
   const t = performance.now(), again = last && t - last.t < QUICK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
   const near = sameSpot(e); if (again) { last.t = t; if (key !== last.key) return true; }
   else last = { t, key, x: e.clientX, y: e.clientY };
-  if (commits && near && t - openedAt < LOOK) return true; // the finger was already on its way when this page appeared under it
+  // The finger was already on its way when this page appeared under it. Spending waits the full moment wherever the tap lands.
+  // Clothes can be taken off again, so they only wait as long as nobody could have aimed, or for a repeated tap in one place.
+  if (commits && t - openedAt < (near || key.startsWith('buy') ? LOOK : BLINK)) return true;
   return pays && t - settledAt < SETTLED && went.has(row); // this row moved under the finger an instant before the tap
 }

@@ -41,7 +41,7 @@ async function clicks(name, size) {
   });
   await test('Equip on an item page works for someone who is quick', async () => {
     await go(p, 'home'); await patch(p, { equipped: { ...(await save(p)).equipped, hat: null } }); await go(p, 'collections'); await go(p, 'avatar'); await tap(p.locator('.doll [data-act=slot][data-id=hat]')); await p.waitForTimeout(600);
-    await tap(p.locator('#main [data-act=view][data-id=hat-wool]').first()); await tap(p.locator('#sheet [data-act=equip]')); await p.waitForTimeout(100); assert.equal((await save(p)).equipped.hat, 'hat-wool');
+    await tap(p.locator('#main [data-act=view][data-id=hat-wool]').first()); await p.waitForTimeout(300); await tap(p.locator('#sheet [data-act=equip]')); await p.waitForTimeout(100); assert.equal((await save(p)).equipped.hat, 'hat-wool');
   });
   await test('a double tap on an item in the shop still never buys it', async () => {
     await go(p, 'shop'); const n = (await save(p)).purchased.length, l = p.locator('#main [data-act=view]').nth(4); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;

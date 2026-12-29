@@ -18,11 +18,11 @@ Then open http://localhost:8080.
 
 - **Rewards** follow effort: Quick 2 coins, Easy 5, Moderate 10, Demanding 15, Heroic 20, Grand goal 50. The hero and the activity's stat each gain the same amount of XP.
 - **Schedules:** daily (resets at local midnight), weekly (resets Monday), repeatable (cooldown plus a daily reward limit), one time.
-- **Honest play:** each category has its own daily coin limit (40 to 60). Anything beyond a limit is still recorded in your history, without a reward.
+- **Honest play:** each category has its own daily coin limit (40 to 60). The deed that reaches the limit pays what is left of it, with full XP, and says so first. Anything after that is still recorded in your history, without a reward.
 - **Undo:** the latest activity can be undone for 10 minutes, unless its coins are spent.
 - **Stats and titles:** each category trains a stat from level 1 to 100. Levels 5, 10, 20, 30, 40, 50, 60, 75, 90 and 100 each give a title. Levels 3, 7, 14, 50 and 100 give items that are never sold.
 - **Same deed, other words:** typing "post office" counts as the catalog activity, with its cooldown and limits. Near misses are suggested first. The database applies the same rule to accounts.
-- **Quests** are suggested each day, week and month from a catalog of 551 activities, leaning toward the interests a player picks and matched to how often each deed happens in real life.
+- **Quests** are suggested each day, week and month from a catalog of 551 activities, only from the interests a player picks when there are any, and matched to how often each deed happens in real life.
 - **Paths** are 56 chains of three to five tiers. Each takes one step a day at most, waits as long as it has to, and pays a prize for every finished tier. Health paths use a goal the player sets. Any catalog activity can be logged at any time.
 - **Adventurer's Journey** gives one reward on each day a player shows up. Missed days change nothing.
 - **Pins:** the pin on any activity puts it on the Daily, Weekly or Monthly tab of Home until it is taken off. It never changes what the activity pays, only offers what fits how often it pays, and has nothing to do with favorites. Goals of the week can be pinned too, up to six, for one week.
@@ -31,6 +31,9 @@ Then open http://localhost:8080.
 - **Colors:** hats, tops, armor, legwear, shoes, gloves, capes, wings and horns can be recolored for free, in up to three parts. Colors are saved per item and never make a new item.
 - **Collections** counts every item once, from the catalog. Friend rewards and retired or limited items are shown beside the total and never hold it back.
 - **Invites** need an account. A friend counts after a finished hero and five paid deeds on three different days, by the server's clock.
+- **Wishlist:** the heart on any item saves it. One wish is featured on Home with its price or what it still needs. A wish clears itself once the item is owned.
+- **Weekly recap** under Progress adds up any week in the history and compares it with the week before.
+- **Challenges** are optional and shared by two to five friends for one week. Each hero's part has a limit, so nobody can carry or farm one. The server counts them, tells members a name and a number, and never which activities. Finished challenges earn three cosmetics. Guests see a marked demo without rewards. The numbers are in `js/data/challenges.js`.
 - **Days off** cost nothing. There are no streaks to break.
 
 ## Where things live
@@ -52,6 +55,10 @@ Then open http://localhost:8080.
 | `js/core/colors.js`, `js/data/dyes.js`, `swatches.js` | Item colors: the rules, which paint each item is made of, and the palette |
 | `js/core/boost.js`, `js/core/collection.js` | Exceptional Effort, and the collection counts |
 | `js/data/referrals.js`, `js/ui/invite.js` | Friend rewards. The rules that matter are in `supabase/1-schema.sql` |
+| `js/data/challenges.js`, `js/core/challenges.js`, `js/ui/challenges.js` | Fellowship challenges. The rules that count are in `supabase/1-schema.sql` |
+| `js/core/wishes.js`, `js/core/recap.js` | Wishlist and weekly recap, each with a screen of the same name in `js/ui/` |
+| `js/ui/party.js`, `js/ui/steady.js` | Celebrations, and what keeps taps from getting lost or counted twice |
+| `js/data/frames.js`, `covers.js` | Written by `tools/build-frames.mjs` and `tools/build-covers.mjs`: where each item sits in its picture, and what hides it. Run both after changing artwork |
 | `js/ui/feedback.js` | The tester feedback form and the admin's reading page |
 | `js/core/quests.js`, `journey.js` | Suggested quests and login rewards |
 | `js/cloud/` | Google sign-in, syncing, joining two devices' progress |
@@ -111,6 +118,7 @@ Set `PGURL` to use a database elsewhere. Sign-in is a stand-in there; the databa
 
 ```bash
 node tests/cloud-browser.mjs
+node tests/playtest.mjs     # the playtest bugs, wishlist, recap, challenges and moving scenes, on three screen sizes
 node tests/heads.mjs        # every race on every screen, in browsers that misbehave
 ```
 

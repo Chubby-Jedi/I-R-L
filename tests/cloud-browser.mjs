@@ -1,5 +1,5 @@
 // Google sign-in and cloud saves in real browsers, against the stand-in in cloud-server.mjs. SHOTS=folder saves screenshots.
-//   node tests/cloud-browser.mjs welcome | accounts | beta | tasks     (no argument: all)
+//   node tests/cloud-browser.mjs welcome | accounts | beta | tasks | challenge     (no argument: all)
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -61,7 +61,7 @@ await step('a purchase and the new outfit reach the other device', async () => {
   const now = await remote('ada'); assert.ok(now.purchased.includes('hat-tophat')); assert.ok(now.coins >= before - 150 && now.coins < before); await b.reload(); await calm(b); const s = await local(b); assert.equal(s.equipped.hat, 'hat-tophat'); assert.equal(s.coins, now.coins);
 });
 await step('a hybrid from the big creator survives a refresh and reaches the other device', async () => {
-  const was = await remote('ada'), pick = async (tab, part, key, id) => { await a.click(`[data-act=section][data-id=${tab}]`); if (part) await a.click(`[data-act=part][data-id=${part}]`); await a.click(`#maker [data-act=trait][data-key=${key}][data-id="${id}"]`); };
+  const was = await remote('ada'), pick = async (tab, part, key, id) => { await a.click(`[data-act=section][data-id=${tab}]`); if (part) await a.click(`[data-act=part][data-id=${part}]`); await a.waitForTimeout(520); await a.click(`#maker [data-act=trait][data-key=${key}][data-id="${id}"]`); };
   await a.locator('#nav').getByRole('link', { name: 'Avatar' }).click(); await a.click('[data-act=make]'); await a.click('[data-act=preset][data-id=demon]');
   const want = { nose: 'cat', eyeColor2: '#1fae5a', scar: 'eye', paint: 'mask', paintColor: '#33478f', hair: 'hair-afro', hairMix: 'split', hairColor2: '#7fe0be', beard: 'forked', beardColor: '#f7f7fb', horns: 'crystal', marks: 'phases', detail: 'gem' };
   for (const [tab, part, key] of [['face', 'shape', 'nose'], ['face', 'eyes', 'eyeColor2'], ['face', 'skin', 'scar'], ['face', 'makeup', 'paint'], ['face', 'makeup', 'paintColor'], ['hair', 'style', 'hair'], ['hair', 'color', 'hairMix'], ['hair', 'color', 'hairColor2'], ['hair', 'beard', 'beard'], ['hair', 'beard', 'beardColor'], ['extra', 'horns', 'horns'], ['extra', 'marks', 'marks'], ['extra', 'detail', 'detail']]) await pick(tab, part, key, want[key]);
@@ -134,6 +134,22 @@ await step('a task and its pin reach another device, and an edit there does not 
 });
 await step('an archived task is archived everywhere, and deleting it keeps what it earned', async () => {
   await tap(one, `#act-list [data-act=edit][data-id="${id}"]`); await tap(one, '#sheet [data-act=archive]'); await settled(one, 'wanda', s => s.activities.find(a => a.id === id).archived === true); await two.reload(); await calm(two); await go(two, 'Activities'); await tap(two, '[data-act=cat][data-id=mine]'); await tap(two, `.archived [data-act=delete][data-id="${id}"]`); await tap(two, '#sheet [data-act=delete-yes]'); await settled(two, 'wanda', s => !s.activities.some(a => a.id === id)); const s = await remote('wanda'); assert.equal(s.history.length, 1); assert.ok(s.history[0].coins > 0);
+});
+}
+if (['all', 'challenge'].includes(part)) {
+story = true; let one, two; const go = async (p, id) => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.waitForTimeout(550); await p.locator('#nav').getByRole('link', { name: 'Fellowship' }).click(); await p.waitForTimeout(400); await p.locator(`[data-act=feltab][data-id=${id}]`).first().click(); await p.waitForTimeout(700); }, tap = async (p, q) => { await p.waitForTimeout(550); await p.locator(q).first().click(); await p.waitForTimeout(500); };
+await step('two real friends start a challenge, finish it together, and each gets the reward once', async () => {
+  one = await device(); await signIn(one, 'ola'); await calm(one); await begin(one, 'Ola'); two = await device({ width: 1280, height: 860 }); await signIn(two, 'pia'); await calm(two); await begin(two, 'Pia'); await settled(two, 'pia', s => s.onboarded); await settled(one, 'ola', s => s.onboarded);
+  const [o, q] = [await cloud.user('ola'), await cloud.user('pia')]; await cloud.rpc(o, 'friend_request', { p_user: q }); await cloud.rpc(q, 'friend_respond', { p_user: o, p_accept: true }); await one.reload(); await calm(one);
+  await go(one, 'together'); assert.equal(await one.getByText('Demo', { exact: false }).count(), 0, 'nothing here is a demo'); await tap(one, '[data-act=chask][data-id=five]'); await tap(one, '#sheet [data-act=chpick]'); await tap(one, '#sheet [data-act=chstart]'); await one.locator('.challenge').waitFor(); await shot(one, 'challenge-started');
+  await two.reload(); await calm(two); await go(two, 'together'); await two.getByText('From Ola').waitFor(); await tap(two, '[data-act=chjoin]'); await two.locator('.challenge .crew li').nth(1).waitFor();
+  const deeds = async (p, who, cats) => { for (const c of cats) { await p.waitForTimeout(550); await p.locator('button[data-act=log]:visible').first().click(); await p.waitForTimeout(550); await p.locator(`#log-cats [data-id=${c}]`).click(); await p.locator('#log-list [data-act=complete]').first().click(); await p.evaluate(() => document.querySelector('#sheet').close()); } await settled(p, who, s => s.history.length === cats.length); };
+  await deeds(one, 'ola', ['home', 'self', 'growth']); await deeds(two, 'pia', ['creative', 'social']); await go(two, 'together'); const text = await two.locator('.challenge').innerText(); assert.match(text, /5 of 5/); assert.match(text, /Ola[^]*3 stats/); const theirs = (await remote('ola')).history.map(e => e.name); assert.ok(theirs.every(n => !text.includes(n)), 'their activities stay theirs'); await shot(two, 'challenge-done');
+  await tap(two, '[data-act=chclaim]'); await settled(two, 'pia', s => s.fellowship.wins === 1 && s.equipped.neck === 'together-ring'); assert.equal(await two.locator('[data-act=chclaim]').count(), 0); await go(one, 'together'); await tap(one, '[data-act=chclaim]'); await settled(one, 'ola', s => s.fellowship.wins === 1); await one.reload(); await calm(one); assert.equal((await local(one)).equipped.neck, 'together-ring', 'kept after a refresh');
+  await one.context().close(); await two.context().close();
+});
+await step('with last release\'s database, everything but challenges works and says so', async () => {
+  await cloud.db.query('alter function public.my_challenges() rename to my_challenges_gone'); try { const p = await device(); await signIn(p, 'quin'); await calm(p); await begin(p, 'Quin'); await go(p, 'together'); await p.getByText('Challenges could not be fetched').waitFor(); await go(p, 'friends'); assert.ok(await p.locator('#main input').count()); await log(p); await settled(p, 'quin', s => s.history.length === 1); await p.context().close(); } finally { await cloud.db.query('alter function public.my_challenges_gone() rename to my_challenges'); }
 });
 }
 await browser.close(); server.close(); await cloud.stop();

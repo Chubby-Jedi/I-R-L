@@ -72,3 +72,9 @@ test('one challenge a week, five heroes at most, and last week can still be clai
   for (const x of p.slice(0, 2)) await put(x, x.list.map(e => ({ ...e, week: wk }))); const r = await mine(p[0]); assert.equal(r.current, null); assert.equal(r.last.done, true); assert.equal((await claim(p[0], one)).wins, 1); assert.equal((await mine(p[0])).last, null);
   await c.db.query("update public.challenges set week = week - 7 where id = $1", [one]); assert.match((await claim(p[1], one)).error, /over/);
 });
+test('coins somebody was paid above a limit before it was exact are never taken back', async () => {
+  const p = await player(), now = Date.now(), over = [15, 10, 10, 12].map((coins, i) => entry(0, 'fun', { id: 'old' + i, aid: 'free-old' + i, name: 'Old ' + 'abcd'[i] + 'q', effort: 'moderate', coins, xp: coins, day: today, week, t: now - 9e5 + i }));
+  await c.db.query("update public.saves set state = state || jsonb_build_object('history', $2::jsonb, 'coins', 47, 'xp', 47, 'catXp', (state -> 'catXp') || '{\"fun\":47}') where user_id = $1", [p.uid, JSON.stringify(over)]);
+  p.r = await c.rpc(p.uid, 'my_account'); p.s = validate(p.r.state); assert.equal(p.s.coins, 47); const r = complete(p.s, 'dishes', now); assert.ok(r.ok); const want = p.s.coins; await push(p); assert.equal(p.s.coins, want); assert.equal(p.s.history.filter(e => e.cat === 'fun').reduce((a, e) => a + e.coins, 0), 47);
+  const more = complete(p.s, freeActivity(p.s, 'Another thing q', 'fun', 'easy').activity, now); assert.equal(more.entry?.coins ?? 0, 0, 'and nothing more is paid today');
+});

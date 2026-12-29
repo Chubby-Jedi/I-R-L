@@ -315,7 +315,7 @@ if (part === 'all' || part === 'wardrobe') {
   await step('every item goes on alone, by clicking, and changes the picture', async () => {
     const s = await save(p) ?? {}; await p.getByRole('button', { name: 'Begin the journey' }).click(); const cur = await save(p); assert.ok(s);
     const alien = { ...cur.look, skin: '#7fbf5a', eyes: 'alien', shape: 'heart', hair: 'hair-none', ears: 'none', horns: 'antennae' };
-    await patch(p, { ...all, look: alien, catXp: Object.fromEntries(Object.keys(cur.catXp).map(k => [k, 2e5])), referral: { claimed: [1, 3, 5, 10, 25], welcome: true } }); await nav(p, 'Avatar');
+    await patch(p, { ...all, look: alien, catXp: Object.fromEntries(Object.keys(cur.catXp).map(k => [k, 2e5])), referral: { claimed: [1, 3, 5, 10, 25], welcome: true }, fellowship: { wins: 8 } }); await nav(p, 'Avatar');
     const picture = () => p.evaluate(() => document.querySelector('.stage canvas.hero').toDataURL());
     let n = 0;
     for (const slot in SLOTS) {
