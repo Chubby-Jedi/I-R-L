@@ -26,11 +26,11 @@ export const PLAN = {
 };
 // The pin of one activity: pressed while it is on, and it always opens the same choices.
 export const pinButton = (a, plan) => `<button class="iconbtn pin" data-act="pinsheet" data-id="${esc(a.id)}" ${pressed(!!plan)} aria-label="${plan ? `${PLAN[plan].on}. Change the pin of` : 'Pin'} ${esc(a.name)}" title="${plan ? PLAN[plan].on : 'Pin'}">${icon('pin')}</button>`;
-export function pinSheet(a, plan, now) {
+export function pinSheet(a, plan, now, dates = '') {
   const may = plansFor(a), once = a.schedule === 'once', e = EFFORTS[a.effort];
-  return `${sheetHead(plan ? 'Change this pin' : 'Pin to Home')}<p class="freename">${esc(a.name)}</p><div class="list plans">${Object.entries(PLAN).map(([k, p]) => `<button class="btn wide plan" data-act="setpin" data-id="${esc(a.id)}" data-key="${k}" ${pressed(plan === k)} ${may.includes(k) ? '' : 'disabled'}><span><b>${p.name}</b><small>${may.includes(k) ? p.says(now) : `Not for this one. It pays ${SCHEDULES[a.schedule].name.toLowerCase()}.`}</small></span>${plan === k ? icon('check') : ''}</button>`).join('')}
+  return `${sheetHead('Plan this task')}<p class="freename">${esc(a.name)}</p><h3>Pin to Home</h3><div class="list plans">${Object.entries(PLAN).map(([k, p]) => `<button class="btn wide plan" data-act="setpin" data-id="${esc(a.id)}" data-key="${k}" ${pressed(plan === k)} ${may.includes(k) ? '' : 'disabled'}><span><b>${p.name}</b><small>${may.includes(k) ? p.says(now) : `Not for this one. It pays ${SCHEDULES[a.schedule].name.toLowerCase()}.`}</small></span>${plan === k ? icon('check') : ''}</button>`).join('')}
   ${plan ? `<button class="btn wide" data-act="setpin" data-id="${esc(a.id)}" data-key="">${icon('x')}Unpin</button>` : ''}</div>
-  <p class="soft">${once ? 'This is a one-time task. It leaves the list once it is done and does not come back.' : 'It comes back each time until you unpin it. Missing one costs nothing.'} A pin never changes the reward: ${e.coins} coins and ${e.xp} XP. ${SCHEDULES[a.schedule].hint}.</p>`;
+  <p class="soft">${once ? 'This is a one-time task. It leaves the list once it is done and does not come back.' : 'It comes back each time until you unpin it. Missing one costs nothing.'} A pin never changes the reward: ${e.coins} coins and ${e.xp} XP. ${SCHEDULES[a.schedule].hint}.</p>${dates}`;
 }
 const prize = q => `<span class="inpay">+${q.st?.short ? q.st.coins : q.coins} ${coin}<span class="sr"> coins</span>${q.xp ? ` +${q.xp} XP` : ''}${q.a?.schedule === 'few' ? ' each time' : ''}</span>${q.st?.short ? ` <span class="less">All that is left of today's ${CATEGORIES[q.a.cat].stat} coins, instead of ${q.coins}</span>` : ''}`;
 // One weekly quest or goal: what it pays, how far along it is, how long is left, and its pin.

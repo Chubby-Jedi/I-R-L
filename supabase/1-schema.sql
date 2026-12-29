@@ -65,6 +65,7 @@ create table if not exists public.weekly_goals (id text primary key, coins integ
 create table if not exists public.activity_names (id text primary key, name text not null); -- only names that may be shared
 create table if not exists public.journeys (id text primary key, position integer not null unique, days integer not null);
 alter table public.items add column if not exists rarity text not null default 'common';
+alter table public.items add column if not exists needs text; -- an earlier item that has to be owned first: a room before its upgrade
 create table if not exists public.journey_items (id text primary key, journey text not null, day integer not null);
 -- How often each activity pays, and the other ways people word it. Together they let the server spot one deed logged twice.
 create table if not exists public.activity_rules (id text primary key, schedule text not null, cooldown integer not null, most integer not null);
@@ -430,6 +431,8 @@ begin
   if not found then raise exception 'This account has no save yet.' using errcode = 'P0002'; end if;
   -- A tab still running an older release would drop what it does not know about, so it has to reload first.
   if irl.whole(p_state -> 'version') < irl.whole(old.state -> 'version') then raise exception 'I-R-L was updated. Reload the page to go on.' using errcode = '22023'; end if;
+  -- An older release still open somewhere does not know these parts of a save. What is stored stays as it was.
+  select coalesce(jsonb_object_agg(k, old.state -> k), '{}') || p_state into p_state from unnest(array['stronghold', 'journal', 'pets', 'plans']) k where old.state ? k and not p_state ? k;
   if old.revision <> p_base then return irl.answer(me) || '{"conflict": true}'; end if;
   insert into public.save_backups values (me, current_date, old.state, old.revision) on conflict do nothing;
   delete from public.save_backups where user_id = me and day < current_date - 14;
@@ -451,6 +454,7 @@ begin
   select coalesce(array_agg(item_id), '{}') into mine from public.purchases where user_id = me;
   if p_item = any (mine) or (cardinality(i.pieces) > 0 and i.pieces <@ mine) or exists (select 1 from public.items x where x.id = any (mine) and p_item = any (x.pieces)) then return irl.answer(me) || jsonb_build_object('error', 'You already own this.'); end if;
   if i.earned or i.price = 0 then return jsonb_build_object('error', 'This item is earned, not sold.'); end if;
+  if i.needs is not null and not i.needs = any (mine) and exists (select 1 from public.items x where x.id = i.needs and x.price > 0) then return jsonb_build_object('error', 'Something else comes first.'); end if;
   if irl.level(irl.whole(s.state -> 'xp')) < i.level then return jsonb_build_object('error', format('Reach level %s to buy this.', i.level)); end if;
   select greatest(0, i.price - coalesce(sum(x.price), 0)) into cost from public.items x where x.id = any (i.pieces) and x.id = any (mine);
   coins := irl.whole(s.state -> 'coins');
@@ -670,10 +674,17 @@ create or replace function irl.milestones(p_user uuid, p_state jsonb) returns ta
       where jsonb_typeof(p_state -> 'achievements') = 'object' and p_state -> 'achievements' ? a.id and p_state #> '{privacy,achievements}' = 'true' and (a.id !~ '^c-' or p_state #> array['privacy', 'share', split_part(a.id, '-', 2)] = 'true')
     union all select (e ->> 'id') || '.' || tp.id, 'tier', tp.id, irl.whole(e -> 't', 9000000000000) from jsonb_array_elements(irl.list(p_state -> 'history')) e, jsonb_array_elements_text(irl.list(e -> 'tiers')) x join public.tier_prizes tp on tp.id = x
       where p_state #> array['privacy', 'share', tp.cat] = 'true'
-    union all select 'item.' || i.id, 'item', i.id, floor(extract(epoch from b.bought_at) * 1000)::bigint from public.purchases b join public.items i on i.id = b.item_id where b.user_id = p_user and b.price > 0 and i.rarity in ('legendary', 'mythic')
+    union all select 'item.' || i.id, 'item', i.id, floor(extract(epoch from b.bought_at) * 1000)::bigint from public.purchases b join public.items i on i.id = b.item_id where b.user_id = p_user and b.price > 0 and i.slot not in ('room', 'decor', 'gear') and i.rarity in ('legendary', 'mythic')
     union all select 'item.' || i.id, 'item', i.id, floor(extract(epoch from c.claimed_at) * 1000)::bigint from public.journey_claims c join public.journey_items j on j.journey = c.journey and j.day = c.n join public.items i on i.id = j.id where c.user_id = p_user and i.rarity in ('legendary', 'mythic')) m
   where p_state #> '{privacy,milestones}' = 'true' and m.t > 0 order by m.t desc limit 12 $$;
 
+-- A Stronghold as a friend may see it: only when its owner opened it, which rooms are open, and what stands there. A piece that is sold is shown only if it was bought.
+create or replace function irl.stronghold(p_user uuid, p_state jsonb) returns jsonb language sql stable set search_path = '' as $$
+  select case when p_state #> '{stronghold,shared}' = 'true' then jsonb_build_object(
+    'stages', coalesce((select jsonb_agg(b.item_id) from public.purchases b join public.items i on i.id = b.item_id where b.user_id = p_user and i.slot = 'room'), '[]'),
+    'rooms', coalesce((select jsonb_object_agg(r.key, (select coalesce(jsonb_object_agg(x.key, case when i.id is not null and (i.earned or i.price = 0 or exists (select 1 from public.purchases b where b.user_id = p_user and b.item_id = i.id)) then x.value else 'null'::jsonb end), '{}')
+        from jsonb_each(case when jsonb_typeof(r.value) = 'object' then r.value else '{}' end) x left join public.items i on i.id = x.value #>> '{}' and i.slot = 'decor'))
+      from jsonb_each(case when jsonb_typeof(p_state #> '{stronghold,rooms}') = 'object' then p_state #> '{stronghold,rooms}' else '{}' end) r), '{}')) end $$;
 create or replace function irl.card(p_user uuid, p_friend boolean, p_viewer uuid) returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object('id', p.user_id, 'username', p.username, 'friend', p_friend,
     'name', left(coalesce(s.state ->> 'name', 'Hero'), 20), 'xp', irl.whole(s.state -> 'xp'),
@@ -681,6 +692,7 @@ create or replace function irl.card(p_user uuid, p_friend boolean, p_viewer uuid
     -- Only the colors of what is being worn. The rest of the wardrobe is nobody else's business.
     'colors', case when jsonb_typeof(s.state -> 'colors') = 'object' then (select coalesce(jsonb_object_agg(key, value), '{}') from jsonb_each(s.state -> 'colors') where key in (select v #>> '{}' from jsonb_each(case when jsonb_typeof(s.state -> 'equipped') = 'object' then s.state -> 'equipped' else '{}' end) w(k, v)) or key = 'horns-' || (s.state #>> '{look,horns}')) else '{}' end,
     'achievements', case when p_friend and s.state #> '{privacy,achievements}' = 'true' then coalesce((select jsonb_agg(x.v) from (select v from jsonb_array_elements_text(irl.list(s.state #> '{privacy,picks}')) v limit 3) x), '[]') else '[]' end,
+    'hold', case when p_friend then irl.stronghold(p_user, s.state) end,
     'stats', case when p_friend and s.state #> '{privacy,stats}' = 'true' then s.state -> 'catXp' end,
     'events', case when not p_friend then '[]' else coalesce((
       select jsonb_agg(v.body || jsonb_build_object('id', v.id, 't', v.t, 'reactions', (select coalesce(jsonb_object_agg(r.kind, jsonb_build_object('count', r.c, 'mine', r.mine)), '{}') from (select kind, count(*) as c, bool_or(user_id = p_viewer) as mine from public.reactions where owner_id = p_user and event_id = v.id group by kind) r)) order by v.t desc, v.o desc)

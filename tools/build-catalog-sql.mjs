@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { COSMETICS } from '../js/data/cosmetics.js';
 import { ACHIEVEMENTS } from '../js/data/progression.js';
 import { WEEKLY_GOALS, MONTHLY_GOALS, BOOST, REFERRAL } from '../js/data/config.js';
+import { GOODS } from '../js/data/goods.js';
 import { PATHS } from '../js/data/paths.js';
 import { JOURNEYS } from '../js/data/journeys.js';
 import { STARTER_ACTIVITIES, CATEGORIES } from '../js/data/activities.js';
@@ -17,7 +18,7 @@ const q = v => v === null ? 'null' : typeof v === 'number' || typeof v === 'bool
 const ALL = [...STARTER_ACTIVITIES, ...CATALOG], unique = rows => [...new Map([...rows].reverse().map(r => [r[0].join(' '), r])).values()].reverse(); // an activity's own name wins over an alias
 const fill = (table, cols, rows) => `insert into public.${table} (${cols.join(', ')}) values\n${rows.map(r => `  (${r.map(q).join(', ')})`).join(',\n')}\non conflict (${cols[0]}) do update set ${cols.slice(1).map(c => `${c} = excluded.${c}`).join(', ')};\n`;
 writeFileSync(new URL('../supabase/2-catalog.sql', import.meta.url), `-- Made by tools/build-catalog-sql.mjs. Do not edit by hand. Safe to run again after every update.\nbegin;\n${[
-  fill('items', ['id', 'slot', 'price', 'level', 'earned', 'pieces', 'rarity'], COSMETICS.map(c => [c.id, c.slot ?? 'set', c.price, c.level ?? 1, !!c.reward, c.pieces ?? [], c.rarity])),
+  fill('items', ['id', 'slot', 'price', 'level', 'earned', 'pieces', 'rarity', 'needs'], [...COSMETICS.map(c => [c.id, c.slot ?? 'set', c.price, c.level ?? 1, !!c.reward, c.pieces ?? [], c.rarity, null]), ...Object.values(GOODS).map(c => [c.id, c.kind === 'room' ? 'room' : c.id.startsWith('gear-') ? 'gear' : 'decor', c.price, c.level ?? 1, !!c.reward, [], c.rarity, c.needs ?? null])]),
   fill('category_caps', ['cat', 'coins'], Object.entries(CATEGORIES).map(([k, c]) => [k, c.dailyCoins])),
   fill('achievements', ['id', 'coins'], ACHIEVEMENTS.map(a => [a.id, a.coins ?? 0])),
   fill('weekly_goals', ['id', 'coins'], [...WEEKLY_GOALS, ...MONTHLY_GOALS].map(g => [g.id, g.coins])),

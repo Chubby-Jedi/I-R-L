@@ -11,6 +11,8 @@ import { DEFAULT_LOOK, cleanLook, lookFromV1 } from '../data/character.js';
 import { dayKey, weekKey } from './time.js';
 import { owns, grantTitles } from './game.js';
 import { cleanColors } from './colors.js';
+import { freshMore, cleanMore } from './more.js';
+import { GOODS } from '../data/goods.js';
 import { settleWishes } from './wishes.js';
 import { REFERRALS } from '../data/referrals.js';
 
@@ -41,6 +43,7 @@ export const newSave = (now = Date.now()) => ({
   wishes: { main: null, ids: [], got: [] }, bought: {}, // the wishlist, and when each purchase was made (kept since January 2027)
   tiers: {}, paths: { goals: {}, follow: [], hidden: [] }, // finished tiers with the time they were reached, and the player's own choices about paths
   privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, milestones: false, picks: [] },
+  ...freshMore(), // Stronghold, journal, pets and planned outfits
 });
 
 export function cleanActivity(a) {
@@ -124,7 +127,7 @@ export function validate(raw) {
   for (const a of starters()) if (!known.has(a.id)) s.activities.push(a);
   seen.clear();
   s.history = raw.history.map(cleanEntry).filter(once);
-  s.purchased = uniq(raw.purchased).filter(id => has(BY_ID, id) && BY_ID[id].price > 0);
+  s.purchased = uniq(raw.purchased).filter(id => (has(BY_ID, id) ? BY_ID[id] : has(GOODS, id) ? GOODS[id] : null)?.price > 0);
   for (const { id } of ACHIEVEMENTS) if (okTime(raw.achievements?.[id])) s.achievements[id] = raw.achievements[id];
   if (isObj(raw.goals)) for (const [w, ids] of Object.entries(raw.goals)) if (/^\d{4,6}-\d\d-\d\d$/.test(w) && Array.isArray(ids)) s.goals[w] = uniq(ids.filter(okId));
   if (isObj(raw.referral)) s.referral = { claimed: Array.isArray(raw.referral.claimed) ? uniq(raw.referral.claimed).filter(n => REFERRALS.some(r => r.n === n)) : [], welcome: raw.referral.welcome === true };
@@ -165,6 +168,7 @@ export function validate(raw) {
   settleWishes(s, Date.now()); // a wish may have been granted on another device
   s.equipped = cleanOutfit(raw.equipped, id => owns(s, id));
   if (Array.isArray(raw.outfits)) s.outfits = raw.outfits.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.outfits).map(o => ({ id: o.id, name: text(o.name, LIMITS.outfitNameLength, 'Outfit'), equipped: cleanOutfit(o.equipped, () => true) }));
+  cleanMore(raw, s, cleanOutfit);
   s.settings.calm = raw.settings?.calm === true; s.settings.private = raw.settings?.private === true;
   for (const c in CATEGORIES) if (typeof raw.privacy?.share?.[c] === 'boolean') s.privacy.share[c] = raw.privacy.share[c];
   // A category that arrived later follows the player's own habit: if they share nothing, it is not shared either.

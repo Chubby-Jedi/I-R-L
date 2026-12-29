@@ -10,6 +10,7 @@ import { DEMO_FRIENDS, DEMO_REQUESTS, DEMO_STRANGERS } from '../data/friends.js'
 import { STARTER_ACTIVITIES, CATEGORIES } from '../data/activities.js';
 import { EFFORTS, SOCIAL_KEY } from '../data/config.js';
 import { CHALLENGE, GROUP } from '../data/challenges.js';
+import { cleanHold } from './live.js';
 import { partOf, sumUp } from '../core/challenges.js';
 import { dayKey, weekKey } from '../core/time.js';
 
@@ -41,7 +42,7 @@ function demoPart(id, kind, now, week) {
 }
 const profile = (p, now, start, friend) => ({
   id: p.id, username: p.username, name: p.name, demo: true, friend, xp: p.xp, title: p.title, look: p.look, equipped: p.equipped, achievements: p.achievements,
-  stats: p.showStats ? { ...Object.fromEntries(Object.keys(CATEGORIES).map(c => [c, 0])), ...p.stats } : null, events: friend ? events(p, now, start) : [],
+  hold: friend && p.hold ? cleanHold(p.hold) : null, stats: p.showStats ? { ...Object.fromEntries(Object.keys(CATEGORIES).map(c => [c, 0])), ...p.stats } : null, events: friend ? events(p, now, start) : [],
 });
 
 export function createDemoSocial(storage, clock = Date.now) {

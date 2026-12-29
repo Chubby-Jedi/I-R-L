@@ -10,6 +10,8 @@ import { spent } from './rhythm.js';
 import { limitsAt, sameRule } from './custom.js';
 import { stepsFor, climbTiers, dropTiers } from './tiers.js';
 import { PATHS, TIER } from '../data/paths.js';
+import { GOODS } from '../data/goods.js';
+import { SETS } from '../data/sets.js';
 import { COVERED } from '../data/covers.js';
 import { collectedPct } from './collection.js';
 
@@ -118,7 +120,7 @@ export function monthlyGoals(s, now, sum = summarize(s)) {
 
 export const statLevel = (s, cat) => statOf(s.catXp[cat]).level;
 // One rule for every unlock, used by titles and by cosmetic rewards.
-export const unlocked = (s, need) => need.referral ? s.referral.claimed.includes(need.referral) : need.together ? s.fellowship.wins >= need.together : need.collect ? collectedPct(s) >= need.collect : need.journey ? (s.journeys[need.journey]?.length ?? 0) >= need.day && !(need.before && s.journeys[need.journey][need.day - 1].t >= need.before) : need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
+export const unlocked = (s, need) => need.tiers ? Object.keys(s.tiers).length >= need.tiers : need.set ? !!SETS[need.set]?.pieces.every(id => owns(s, id)) : need.referral ? s.referral.claimed.includes(need.referral) : need.together ? s.fellowship.wins >= need.together : need.collect ? collectedPct(s) >= need.collect : need.journey ? (s.journeys[need.journey]?.length ?? 0) >= need.day && !(need.before && s.journeys[need.journey][need.day - 1].t >= need.before) : need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
 export function grantTitles(s) {
   const got = TITLES.filter(t => !t.retired && !s.titles.includes(t.id) && unlocked(s, t));
   s.titles.push(...got.map(t => t.id));
@@ -132,7 +134,7 @@ export function award(s, now) {
   return ach;
 }
 
-const EARNED = COSMETICS.filter(c => c.reward);
+const EARNED = COSMETICS.filter(c => c.reward), EARNED_GOODS = Object.values(GOODS).filter(c => c.reward);
 // Reduces "Washed the dishes" and "Wash dishes" to the same words, so one deed is one deed.
 const FILLER = new Set('a an the my our some of for to with at in on and i did do does done go goes going went take takes took taking had have get got make made'.split(' '));
 const words = name => [...new Set(name.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, '').split(/ +/).filter(w => w && !FILLER.has(w)).map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w.replace(/s$/, '')))].sort();
@@ -185,7 +187,7 @@ export function complete(s, what, now, { shared = false, again = false, on = [],
   const coins = st.state !== 'ready' ? 0 : used ? Math.max(0, Math.min(st.coins, st.room - used)) : st.coins, paid = coins > 0, xp = paid ? EFFORTS[a.effort].xp : 0;
   const before = levelOf(s.xp).level, statBefore = statOf(s.catXp[a.cat]).level;
   const entry = { id: newId(), aid: a.id, name: a.name, cat: a.cat, effort: a.effort, t: now, day, week, coins, xp, bonus: 0, ach: [], goals: [], titles: [], steps: [], tiers: [], shared };
-  const locked = EARNED.filter(c => !owns(s, c.id));
+  const locked = EARNED.filter(c => !owns(s, c.id)), kept = EARNED_GOODS.filter(c => !owns(s, c.id));
   s.history.push(entry);
   s.coins += coins; s.xp += xp; s.catXp[a.cat] += xp;
   const tiers = climbTiers(s, entry, steps, now), sum = summarize(s), month = monthKey(now);
@@ -193,12 +195,12 @@ export function complete(s, what, now, { shared = false, again = false, on = [],
   for (const g of goals) { (s.goals[week] ??= []).push(g.id); s.coins += g.coins; }
   for (const g of months) { (s.goals[month] ??= []).push(g.id); s.coins += g.coins; }
   goals.push(...months);
-  const ach = award(s, now), titles = grantTitles(s), items = locked.filter(c => owns(s, c.id));
+  const ach = award(s, now), titles = grantTitles(s), items = locked.filter(c => owns(s, c.id)), goods = kept.filter(c => owns(s, c.id));
   entry.titles = titles.map(t => t.id);
   entry.goals = goals.map(g => g.id); entry.ach = ach.map(x => x.id);
   entry.bonus = [...goals, ...ach].reduce((n, x) => n + x.coins, 0) + tiers.reduce((n, t) => n + t.prize, 0);
   const level = levelOf(s.xp).level, stat = statOf(s.catXp[a.cat]).level;
-  return { ok: true, entry, paid, goals, ach, titles, items, tiers, steps, levelUp: level > before ? level : 0, statUp: stat > statBefore ? stat : 0, short: paid && st.short };
+  return { ok: true, entry, paid, goals, ach, titles, items, goods, tiers, steps, levelUp: level > before ? level : 0, statUp: stat > statBefore ? stat : 0, short: paid && st.short };
 }
 
 // Everything an entry brought except its coins, which undo() and a merge handle in their own way.
@@ -224,7 +226,7 @@ export function undo(s, entryId, now) {
 // A set and its pieces share ownership: the set brings every piece, and every piece together makes the set.
 const SET_OF = Object.fromEntries(COSMETICS.flatMap(c => (c.pieces ?? []).map(id => [id, c.id])));
 export function owns(s, id) {
-  const c = BY_ID[id];
+  const c = BY_ID[id] ?? (Object.hasOwn(GOODS, id) ? GOODS[id] : null);
   if (!c) return false;
   if (c.reward) return unlocked(s, c.reward);
   return c.price === 0 || s.purchased.includes(id) || s.purchased.includes(SET_OF[id]) || !!c.pieces?.every(p => s.purchased.includes(p));
@@ -233,10 +235,11 @@ export function owns(s, id) {
 export const priceOf = (s, c) => Math.max(0, c.price - (c.pieces ?? []).reduce((n, id) => n + (owns(s, id) ? BY_ID[id].price : 0), 0));
 export const wearing = (s, c) => c.pieces ? c.pieces.every(id => s.equipped[BY_ID[id].slot] === id) : s.equipped[c.slot] === c.id;
 export function buy(s, id, now) {
-  const c = BY_ID[id];
+  const c = BY_ID[id] ?? (Object.hasOwn(GOODS, id) ? GOODS[id] : null);
   if (!c) return fail('That item does not exist.');
   if (owns(s, id)) return fail('You already own this.');
   if (c.reward) return fail('This item is earned, not sold.');
+  if (c.needs && !owns(s, c.needs)) return fail(`${GOODS[c.needs].name} comes first.`);
   if (levelOf(s.xp).level < c.level) return fail(`Reach level ${c.level} to buy this.`);
   const price = priceOf(s, c);
   if (s.coins < price) return fail(`You need ${price - s.coins} more coins.`);

@@ -10,13 +10,13 @@ import { validate } from '../core/save.js';
 // Text with keys in one fixed order. The database returns object keys in its own order, which means nothing.
 export const text = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 const same = (a, b) => text(a) === text(b);
-const CHOICES = ['name', 'onboarded', 'look', 'equipped', 'outfits', 'title', 'interests', 'favorites', 'quests', 'paths', 'settings', 'privacy', 'activities', 'seeded', 'wishes'];
+const CHOICES = ['name', 'onboarded', 'look', 'equipped', 'outfits', 'title', 'interests', 'favorites', 'quests', 'paths', 'settings', 'privacy', 'activities', 'seeded', 'wishes', 'stronghold', 'journal', 'pets', 'plans'];
 
 export function merge(base, mine, theirs) {
   const s = structuredClone(theirs), old = new Set(base.history.map(e => e.id)), have = new Set(s.history.map(e => e.id));
   for (const k of CHOICES) if (!same(mine[k], base[k])) {
     // Lists of things with ids join up, so two new outfits from two devices both survive.
-    if (k === 'activities' || k === 'outfits') {
+    if (k === 'activities' || k === 'outfits' || k === 'plans') {
       const was = new Map(base[k].map(x => [x.id, x])), now = new Map(mine[k].map(x => [x.id, x]));
       s[k] = s[k].filter(x => !was.has(x.id) || now.has(x.id)).map(x => now.has(x.id) && !same(now.get(x.id), was.get(x.id)) ? now.get(x.id) : x);
       for (const x of mine[k]) if (!was.has(x.id) && !s[k].some(y => y.id === x.id)) s[k].push(x);

@@ -41,6 +41,7 @@ export const LIMITS = {
   follow: 6,                         // paths a player can follow at a time
   favorites: 60, quests: 6,           // most favorites, and most suggested quests of each kind
   wishes: 30,                        // most items on the wishlist
+  plans: 12, due: 60, focus: 3,     // planned outfits, tasks with a due date, and priorities for today
   showcase: 3,                       // achievements a player can feature on their profile
 };
 // Each category's daily coin limit is `dailyCoins` in data/activities.js.

@@ -12,6 +12,7 @@ import * as game from '../core/game.js';
 import * as quests from '../core/quests.js';
 import { featureWish, settleWishes, toggleWish } from '../core/wishes.js';
 import * as tiers from '../core/tiers.js';
+import { GOODS } from '../data/goods.js';
 import { PATH, TIER } from '../data/paths.js';
 import { claim, journeyStatus } from '../core/journey.js';
 import { icon, ACTIVITY_ICONS } from '../core/icons.js';
@@ -30,6 +31,9 @@ import { afterPress, hold, isPressed, pressDone, settled, stray, tookMoves } fro
 import { party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
+import { journalActions } from './journal.js';
+import { dueList, setDue } from '../core/journal.js';
+import { strongholdActions } from './stronghold.js';
 import { askSheet } from './challenges.js';
 import { boostSheet } from './boost.js';
 import { colorControls, colorName, colorSheet, colorStage, newDye } from './colors.js';
@@ -47,8 +51,8 @@ const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 
 const ui = freshUi();
 let fellows = null; // latest social snapshot
 const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
-const ROUTES = [...TABS.map(t => t[0]), 'journey', 'paths', 'collections']; // the first two open from Home, the last from Avatar
-const parentOf = t => ({ journey: 'home', paths: 'home', collections: 'avatar' })[t] ?? t;
+const ROUTES = [...TABS.map(t => t[0]), 'journey', 'paths', 'journal', 'stronghold', 'collections', 'dressing', 'sets']; // pages without a tab of their own
+const parentOf = t => ({ journey: 'home', paths: 'home', journal: 'home', stronghold: 'home', collections: 'avatar', dressing: 'avatar', sets: 'avatar' })[t] ?? t;
 const tab = () => ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
 let draft = null, pending = null, shown = { coins: store.state.coins }, today = dayKey(Date.now());
 
@@ -63,7 +67,7 @@ function render() {
   document.body.dataset.tab = landing() ? 'landing' : t;
   document.documentElement.classList.toggle('calm', s.settings.calm);
   if (landing()) { if (!$('.landing', main)) main.innerHTML = view.landing(cloudReady(), !!invitedBy()); $('#nav').innerHTML = $('#top').innerHTML = navShown = ''; return; }
-  main.innerHTML = t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username, { guest: !account, error: ui.inviteError, button: view.googleButton }) : view[t](...(t === 'home' ? [s, now, !!account, ui] : t === 'avatar' || t === 'shop' || t === 'collections' ? [s, ui] : [s, ui, now]));
+  main.innerHTML = t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username, { guest: !account, error: ui.inviteError, button: view.googleButton }) : view[t](...(t === 'home' ? [s, now, !!account, ui] : ['avatar', 'shop', 'collections', 'stronghold', 'dressing', 'sets'].includes(t) ? [s, ui] : [s, ui, now]));
   if (inMain) ((key && $(key, main)) || main).focus({ preventScroll: true });
   const nav = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + TABS.map(([id, n, i]) => `<a href="#${id}" ${id === parentOf(t) ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${id === 'fellowship' && fellows?.incoming.length ? `<i class="dot ${fellows.demo ? 'demo' : ''}">${fellows.incoming.length}${fellows.demo ? ' demo' : ''}<span class="sr"> friend requests</span></i>` : ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}Check In</button>` + view.sideArt;
   if (nav !== navShown) $('#nav').innerHTML = navShown = nav; // left alone when nothing changed, so an open dialog can hand focus back to its button
@@ -111,7 +115,7 @@ function finish(what, from, again = false, on = []) {
   // Everything one deed brought goes on one card: the biggest news on top, then the pay, then the rest.
   const lines = [...(r.wish ? [`Wish granted: ${r.wish}`] : []), ...(r.levelUp && !milestone ? [fresh.length ? `New in the shop: ${fresh.slice(0, 2).map(x => x.name).join(', ')}${fresh.length > 2 ? ' and more' : ''}` : 'Stronger than this morning'] : []),
     ...r.steps.filter(t => !r.tiers.some(x => x.key === t.key)).map(t => { const x = tiers.pathState(store.state, PATH[t.key.split('.')[0]], entry); return `${x.p.name}: ${x.value} of ${t.need} toward tier ${t.n}`; }),
-    ...(r.short ? [`${c.name} is full for today: ${c.dailyCoins} of ${c.dailyCoins} coins. You can still log more`] : []), ...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`)];
+    ...(r.short ? [`${c.name} is full for today: ${c.dailyCoins} of ${c.dailyCoins} coins. You can still log more`] : []), ...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`), ...(r.goods.length ? [`Earned: ${r.goods.map(c => c.name).join(', ')}`] : [])];
   const [lead, said] = milestone ? partyLine(r, store.state) : [r.levelUp ? `Level ${r.levelUp}!` : gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', ''], known = lines.filter(l => !milestone || !l.startsWith(lead));
   const celebrate = { label: 'Celebrate', icon: 'star', keep: true, run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }, boostable = !['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready';
   if (milestone) ui.party = r;
@@ -213,11 +217,12 @@ function openEditor(id, start = {}) {
   const a = id ? game.findActivity(store.state, id) : null;
   draft = { ...(a ?? { id: game.newId(), cat: ui.cat in CATEGORIES ? ui.cat : 'home', name: ui.actQ, flavor: '', icon: '', effort: 'easy', schedule: 'daily', cooldown: 60, max: 3, private: false, ...start }), icons: ACTIVITY_ICONS };
   draft.plan = a ? quests.planOf(store.state, a, Date.now()) ?? '' : 'daily';
+  draft.due = a ? dueList(store.state, Date.now()).find(x => x.id === a.id)?.day ?? '' : start.due ?? ''; draft.minDue = dayKey(Date.now()); draft.wasDue = draft.due;
   draft.isNew = !a; draft.icon ||= CATEGORIES[draft.cat].icon;
   openSheet(view.editor(draft, draft.isNew, store.state));
 }
 function readDraft() {
-  draft.name = $('#ed-name').value; draft.flavor = $('#ed-note').value; draft.private = $('#ed-private').checked;
+  draft.name = $('#ed-name').value; draft.flavor = $('#ed-note').value; draft.private = $('#ed-private').checked; draft.due = $('#ed-due').value;
   if ($('#ed-week')) draft.max = $('#ed-week').valueAsNumber;
   if ($('#ed-cool')) { draft.cooldown = $('#ed-cool').valueAsNumber; draft.max = $('#ed-max').valueAsNumber; }
 }
@@ -242,7 +247,8 @@ function saveDraft() {
     const others = { ...store.state, activities: store.state.activities.filter(a => a.id !== clean.id) }, same = game.freeActivity(others, clean.name, clean.cat, clean.effort);
     if (same.known && same.activity.id !== clean.id) { err(`You already have "${same.activity.name}". Pick another name.`); $('#ed-name').focus(); return; }
   }
-  act(s => { saveActivity(s, clean); return quests.setPlan(s, clean.id, quests.plansFor(clean).includes(draft.plan) ? draft.plan : null); });
+  if (draft.due && draft.due !== draft.wasDue && draft.due < dayKey(Date.now())) return err('Pick a due date from today on.');
+  act(s => { saveActivity(s, clean); if (draft.due !== draft.wasDue) setDue(s, clean.id, draft.due, Date.now()); return quests.setPlan(s, clean.id, quests.plansFor(clean).includes(draft.plan) ? draft.plan : null); });
   closeSheet(); toast(isNew ? 'Activity created' : 'Changes saved', isNew ? `${clean.name} is in Activities, under My own.` : was && !sameRule(was, clean) && store.state.oldRules[clean.id] ? 'The new limits take over once the ones you already used are up.' : clean.name);
 }
 
@@ -252,7 +258,17 @@ function review(str) {
 }
 function adopt(next, message) { ui.local = true; store.replace(next); shown.coins = next.coins; closeSheet(); render(); toast(message); warnIfUnsaved(); ui.make = null; if (!next.onboarded) openWelcome(); }
 
+// The one till. A signed-in purchase is decided by the server, a guest's by the same rule on this device. `then` runs on the save right after.
+async function acquire(id, then = () => {}) {
+  if (!account) return act(s => { const b = game.buy(s, id, Date.now()); if (b.ok) then(s); return b; });
+  if (ui.busy) return null; ui.busy = true; const r = await account.buy(id); ui.busy = false; render(); if (!r.ok) { toast(r.error); return null; }
+  return act(s => { s.bought[id] ??= Date.now(); const ach = game.award(s, Date.now()), titles = game.grantTitles(s); then(s); return { ok: true, item: BY_ID[id] ?? GOODS[id], ach, titles }; });
+}
+// The sheet that plans one task: its pin, its due date and today's focus.
+const planSheet = id => { const s = store.state, a = anyActivity(s, id), now = Date.now(); if (a) openSheet(view.pinSheet(a, quests.planOf(s, a, now), now, a.loose ? '' : view.dateParts(s, a, now))); else toast('That activity no longer exists.'); };
+const app = { ui, state: () => store.state, act, render, acquire, someone, pinAgain: id => { const y = $('#sheet').scrollTop; planSheet(id); $('#sheet').scrollTop = y; } };
 const actions = {
+  ...strongholdActions(app), ...journalActions(app),
   close: closeSheet,
   log: () => { ui.logCat = ''; ui.logMax = 20; ui.free = { cat: 'home', effort: 'easy', picked: false, sure: '' }; openSheet(view.logFrame(store.state, '', Date.now(), !!account)); },
   free: d => logFreely(d.rect),
@@ -362,7 +378,7 @@ const actions = {
   unpin: d => retune(s => quests.setPlan(s, d.id, null), d), unhide: d => retune(s => quests.hideQuest(s, d.id, false), d),
   questmenu: d => openSheet(view.questMenu(store.state, d.id, d.key)),
   swapquest: d => { act(s => quests.skipQuest(s, d.key, d.id, Date.now())); closeSheet(); toast('Swapped', 'It is still in the catalog whenever you want it.', null, 2500); },
-  pinsheet: d => { const s = store.state, a = anyActivity(s, d.id); if (a) openSheet(view.pinSheet(a, quests.planOf(s, a, Date.now()), Date.now())); else toast('That activity no longer exists.'); },
+  pinsheet: d => planSheet(d.id),
   setpin: d => {
     const r = act(s => { const a = anyActivity(s, d.id); if (a?.loose) saveActivity(s, cleanActivity(a)); return quests.setPlan(s, d.id, d.key || null); }); if (!r.ok) return;
     closeSheet(); $(`#main [data-act=pinsheet][data-id="${CSS.escape(d.id)}"]`)?.focus({ preventScroll: true }); toast(d.key ? PLAN[d.key].on : 'Unpinned', d.key ? `You will find it on Home, under ${d.key[0].toUpperCase() + d.key.slice(1)}.` : 'It is still in Activities.', null, 3000);
@@ -372,7 +388,7 @@ const actions = {
   hidequest: d => { act(s => quests.hideQuest(s, d.id)); closeSheet(); toast('Never suggested again', 'You can allow it under Choose my quests.', null, 3500); },
   more: () => { ui.history += 40; render(); },
   toshop: d => { ui.shop = d.id; ui.shopQ = ''; ui.afford = false; ui.rarity = 'all'; ui.shopMax = 48; location.hash = 'shop'; },
-  edit: d => openEditor(d.id),
+  edit: d => openEditor(d.id, d.key ? { due: d.key } : {}),
   draft: d => { readDraft(); const auto = draft.icon === CATEGORIES[draft.cat].icon; draft[d.key] = d.id; if (d.key === 'cat' && auto) draft.icon = CATEGORIES[d.id].icon; const y = scroller().scrollTop; openSheet(view.editor(draft, draft.isNew, store.state)); scroller().scrollTop = y; $(`[data-key="${d.key}"][data-id="${d.id}"]`, $('#sheet')).focus({ preventScroll: true }); },
   delete: d => CATALOG_BY_ID[d.id] ? actions['delete-yes'](d) : openSheet(view.confirmSheet('Delete this activity?', `${esc(game.findActivity(store.state, d.id)?.name ?? '')} will leave your list. Everything you earned from it stays.`, 'Delete activity', 'delete-yes', `data-id="${d.id}"`)),
   'delete-yes': d => { act(s => deleteActivity(s, d.id, !!CATALOG_BY_ID[d.id])); closeSheet(); toast(CATALOG_BY_ID[d.id] ? 'Back to the original' : 'Activity deleted'); },
@@ -385,12 +401,7 @@ const actions = {
   closer: d => { ui.closer = { how: d.key || 'item', zoom: 1 }; openSheet(view.closerSheet(store.state, d.id, ui.closer)); },
   zoom: d => { ui.closer.zoom = Math.max(1, Math.min(4, ui.closer.zoom + Number(d.key))); openSheet(view.closerSheet(store.state, d.id, ui.closer)); const box = $('#sheet .closer'); box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2; box.scrollTop = (box.scrollHeight - box.clientHeight) / 2; ($(`#sheet [data-act=zoom][data-key="${d.key}"]:not(:disabled)`) ?? $('#sheet [data-act=zoom]:not(:disabled)'))?.focus({ preventScroll: true }); },
   buy: async d => {
-    let r;
-    if (account) {
-      if (ui.busy) return; ui.busy = true; r = await account.buy(d.id); ui.busy = false; render(); if (!r.ok) return toast(r.error);
-      r = act(s => { s.bought[d.id] ??= Date.now(); const ach = game.award(s, Date.now()), titles = game.grantTitles(s); game.wear(s, d.id); return { ok: true, item: BY_ID[d.id], ach, titles }; });
-    } else r = act(s => { const b = game.buy(s, d.id, Date.now()); if (b.ok) game.wear(s, b.item.id); return b; });
-    if (!r.ok) return;
+    const r = await acquire(d.id, s => game.wear(s, d.id)); if (!r?.ok) return;
     if ($('#sheet [data-item]')?.dataset.item === d.id) closeSheet(); // someone may be looking at another item by now
     toast(`${r.item.name} is yours`, [...r.ach.map(a => `Achievement: ${won(a)}`), ...r.titles.map(t => `New title: ${t.name}`)].join('. ') || worn(d.id) || 'Your hero is wearing it now.'); $('.stage .hero')?.classList.add('cheer');
   },
@@ -430,7 +441,7 @@ function press(e) {
   actions[name]?.({ ...el.dataset, rect: el.getBoundingClientRect() });
 }
 // A fold stays open or closed while the page redraws around it.
-document.addEventListener('toggle', e => { if (e.target.dataset?.fold === 'done') ui.doneOpen = e.target.open; }, true);
+document.addEventListener('toggle', e => { if (e.target.dataset?.fold === 'done') ui.doneOpen = e.target.open; if (e.target.dataset?.fold === 'jdone' && ui.journal) ui.journal.done = e.target.open; if (e.target.dataset?.fold === 'jfilters' && ui.journal) ui.journal.filters = e.target.open; }, true);
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'feedback-form') sendFeedback(); if (e.target.id === 'edit-form') saveDraft(); if (e.target.id === 'outfit-form') saveOutfitForm(e.target); });
 document.addEventListener('input', e => { if (e.target.id === 'fb-text') ui.feedback.text = e.target.value;
   // The controls stay as they are while the phone's own color picker is open. Only the hero changes.
@@ -449,8 +460,10 @@ document.addEventListener('change', async e => {
   if (t.id === 'pv-all') act(s => { s.settings.private = t.checked; });
   if (t.id === 'pv-stats') act(s => { s.privacy.stats = t.checked; });
   if (t.id === 'pv-ach') act(s => { s.privacy.achievements = t.checked; });
+  if (t.id === 'pv-hold' || t.id === 'hold-share') act(s => { s.stronghold.shared = t.checked; });
   if (t.id === 'pv-milestones') act(s => { s.privacy.milestones = t.checked; });
   if (t.dataset.share) act(s => { const c = t.dataset.share; s.privacy.share[c] = t.checked; if (!t.checked) for (const e of s.history) if (e.cat === c) e.shared = false; });
+  actions.changed(t);
   if (t.id === 'dye-any') redrawDye();
   if (t.id === 'fb-file' && t.files[0]) { try { const shot = await shrink(t.files[0]); if (ui.feedback.shots.length < FEEDBACK.shots) ui.feedback.shots.push(shot); redrawFeedback(); } catch (x) { $('#fb-err').textContent = x.message; } }
   if (t.id === 'calm') act(s => { s.settings.calm = t.checked; });

@@ -140,7 +140,7 @@ dialog:has(.sheettop),dialog:has(.sheetfoot){height:min(92dvh,880px)}dialog:has(
 .searchline{display:flex;gap:8px;flex-wrap:wrap}.searchline input{flex:1 1 220px}#log-list,#log-free,#act-list{display:grid;gap:10px}#log-list:empty,#log-free:empty{display:none}
 .free{background:#10143a}.freename{font:800 21px/1.15 var(--serif);overflow-wrap:anywhere}#maker{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 label.f{display:grid;gap:6px;font-weight:800}
-input[type=text],input[type=search],input[type=number],textarea{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid #8a8fd0;background:var(--deep);font-size:17px;font-weight:400}::placeholder{color:#a3abd6;opacity:1}
+input[type=date],input[type=text],input[type=search],input[type=number],textarea{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid #8a8fd0;background:var(--deep);font-size:17px;font-weight:400}::placeholder{color:#a3abd6;opacity:1}
 input[type=file]{width:100%;min-height:48px;font-weight:400}input[type=file]::file-selector-button{font:inherit;font-weight:700;min-height:44px;padding:0 16px;margin-right:12px;border:1px solid var(--hair);border-radius:12px;background:var(--raise);color:var(--ink)}
 textarea{min-height:110px;resize:vertical;font-size:16px}.pair{display:grid;gap:12px;grid-template-columns:1fr 1fr;align-items:end}
 .switch{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:700}.switch input{width:24px;height:24px;accent-color:var(--gold);flex:none}.switch small{display:block;font-weight:400;line-height:1.2}

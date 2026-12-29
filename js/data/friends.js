@@ -47,3 +47,11 @@ export const DEMO_STRANGERS = [
   person('demo-yuki', 'yuki.frost', 'Yuki', 1500, { home: 380, creative: 400, growth: 330, social: 220 }, 'hero-10', { skin: '#f6c7a0', hairColor: '#3f8f83', eyes: '#8a5cd0', face: 'calm' },
     { hair: 'hair-bob', shirt: 'shirt-linen', jacket: 'jacket-royal', pants: 'pants-moon', shoes: 'shoes-fur', background: 'bg-pines' }, ['days30', 'six'], ['draw', 'cook', 'read', 'photo', 'plants']),
 ];
+
+// Three of them keep their Stronghold open to visitors. The others show that nobody has to.
+const HOLDS = {
+  'demo-jordan': { stages: ['hold-hearth-2'], rooms: { hearth: { window: 'dec-win-flower', wall: 'dec-wall-clock', mantel: 'dec-wall-banner', light: 'dec-hang-herbs', light2: 'dec-hang-lantern', rug: 'dec-rug-braid', left: 'dec-table', right: 'dec-armchair', nook: 'dec-barrel', corner: 'dec-cauldron' } } },
+  'demo-imani': { stages: ['hold-garden', 'hold-garden-2', 'hold-tower'], rooms: { hearth: { left: 'dec-bed-oak', wall: 'dec-wall-map', nook: 'dec-books' }, garden: { tree: 'dec-tree-apple', tree2: 'dec-tree-cherry', feature: 'dec-well', post: 'dec-post-lamp', bed: 'dec-bed-herbs', bed2: 'dec-bed-pumpkin' }, tower: { left: 'dec-telescope', rug: 'dec-rug-star', nook: 'dec-candles', corner: 'dec-globe', light: 'dec-hang-lights' } } },
+  'demo-mateo': { stages: ['hold-hearth-2', 'hold-hearth-3', 'hold-trophies'], rooms: { hearth: { window: 'dec-win-stained', mantel: 'dec-wall-horns', wall: 'dec-wall-arms', light: 'dec-hang-wheel', light2: 'dec-hang-wheel', rug: 'dec-rug-royal', left: 'dec-armor', right: 'dec-loom', nook: 'dec-chest', corner: 'dec-duck' }, trophies: { one: 'dec-tro-creative', two: 'dec-tro-work', three: 'dec-tro-egg', four: 'dec-tro-rock', middle: 'dec-wall-crest', light: 'dec-hang-lantern', light2: 'dec-hang-lantern', rug: 'dec-rug-braid' } } },
+};
+for (const p of DEMO_FRIENDS) if (HOLDS[p.id]) p.hold = HOLDS[p.id];

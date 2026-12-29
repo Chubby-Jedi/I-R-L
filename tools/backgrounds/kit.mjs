@@ -9,13 +9,13 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const bay = (x, y) => (BAYER[(y & 3) * 4 + (x & 3)] + .5) / 16;
 
 export function painter(seed) {
-  const buf = new Float32Array(W * H * 3); let n = seed * 7919 + 1;
+  const buf = new Float32Array(W * H * 3), mask = new Uint8Array(W * H); let n = seed * 7919 + 1;
   const R = (a = 1, b) => { n = (n * 1664525 + 1013904223) >>> 0; const v = ((n >>> 8) & 0xffff) / 65536; return b === undefined ? v * a : a + v * (b - a); };
   const pick = a => a[Math.floor(R() * a.length)];
   const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + seed * 1013; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
   const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = v => v * v * (3 - 2 * v), u = s(x - i), v = s(y - j); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
   const fbm = (x, y, o = 3) => { let v = 0, a = .5, t = 0; for (let k = 0; k < o; k++) { v += noise(x, y) * a; t += a; a /= 2; x = x * 2 + 17; y = y * 2 + 31; } return v / t; };
-  const dot = (x, y, c, a = 1) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return; c = typeof c === 'string' ? col(c) : c; const i = (y * W + x) * 3; for (let k = 0; k < 3; k++) buf[i + k] = a === 1 ? c[k] : buf[i + k] + (c[k] - buf[i + k]) * a; };
+  const dot = (x, y, c, a = 1) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H || !c || !a) return; c = typeof c === 'string' ? col(c) : c; const i = (y * W + x) * 3; mask[y * W + x] = 1; for (let k = 0; k < 3; k++) buf[i + k] = a === 1 ? c[k] : buf[i + k] + (c[k] - buf[i + k]) * a; };
   // One color of a ramp. Neighbouring shades mix in a checker pattern when `mix` is above 0.
   const tone = (ramp, t, x = 0, y = 0, mix = .6) => ramp[clamp(Math.round(clamp(t) * (ramp.length - 1) + (bay(x, y) - .5) * mix), 0, ramp.length - 1)];
   const rect = (x, y, w, h, c) => { for (let j = y | 0; j < y + h; j++) for (let i = x | 0; i < x + w; i++) dot(i, j, typeof c === 'function' ? c(i, j) : c); };
@@ -113,5 +113,5 @@ export function painter(seed) {
     const cache = new Map(), index = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const k = (px[i * 3] >> 2) << 12 | (px[i * 3 + 1] >> 2) << 6 | px[i * 3 + 2] >> 2; let v = cache.get(k); if (v === undefined) cache.set(k, v = near(px[i * 3], px[i * 3 + 1], px[i * 3 + 2])); index[i] = v; }
     return { index, palette: pal.map(p => p.map(Math.round)) };
   };
-  return { R, pick, hash, noise, fbm, dot, tone, rect, line, poly, disc, ball, sky, glow, add, mist, veil, ray, cloud, stars, moon, ridge, leaves, canopy, limb, trunk, pine, blade, tuft, field, rock, mushroom, flower, fern, wall, planks, roof, pane, lantern, tower, house, cobbles, water, fall, shelves, flames, crystal, vines, wisteria, barrel, finish, buf };
+  return { R, pick, hash, noise, fbm, dot, tone, rect, line, poly, disc, ball, sky, glow, add, mist, veil, ray, cloud, stars, moon, ridge, leaves, canopy, limb, trunk, pine, blade, tuft, field, rock, mushroom, flower, fern, wall, planks, roof, pane, lantern, tower, house, cobbles, water, fall, shelves, flames, crystal, vines, wisteria, barrel, finish, buf, mask };
 }

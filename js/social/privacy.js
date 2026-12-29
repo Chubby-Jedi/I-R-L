@@ -6,6 +6,8 @@ import { CATALOG, RETIRED } from '../data/catalog.js';
 import { TIER } from '../data/paths.js';
 import { TITLE } from '../data/progression.js';
 import { LIMITS } from '../data/config.js';
+import { ROOMS } from '../data/stronghold.js';
+import { stageOf, standing } from '../core/stronghold.js';
 import { wornColors } from '../core/colors.js';
 
 // Private ones are left out, so their names cannot leave the device even if someone shares the entry.
@@ -31,10 +33,16 @@ export function milestones(s, max = 12) {
   return [...titles, ...tiers, ...feats].sort((a, b) => b.t - a.t).slice(0, max);
 }
 
+// The rooms a player opened to friends, as they stand. The server builds the same thing in irl.stronghold().
+export function publicHold(s) {
+  if (!s.stronghold.shared) return null; const open = ROOMS.filter(r => stageOf(s, r.id) > 0);
+  return { stages: Object.fromEntries(open.map(r => [r.id, stageOf(s, r.id)])), rooms: Object.fromEntries(open.map(r => [r.id, standing(s, r.id)])) };
+}
+
 export function publicProfile(s) {
   const picks = s.privacy.picks.length ? s.privacy.picks : Object.keys(s.achievements).slice(-LIMITS.showcase);
   return {
     name: s.name, xp: s.xp, title: TITLE[s.title ?? s.titles.at(-1)].id, look: { ...s.look }, equipped: { ...s.equipped }, colors: wornColors(s),
-    achievements: s.privacy.achievements ? [...picks] : [], stats: s.privacy.stats ? { ...s.catXp } : null, events: [...sharedEvents(s), ...milestones(s)].sort((a, b) => b.t - a.t),
+    achievements: s.privacy.achievements ? [...picks] : [], stats: s.privacy.stats ? { ...s.catXp } : null, hold: publicHold(s), events: [...sharedEvents(s), ...milestones(s)].sort((a, b) => b.t - a.t),
   };
 }
