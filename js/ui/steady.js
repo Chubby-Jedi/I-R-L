@@ -26,6 +26,7 @@ export function steady(surface, sig, groups, max = Infinity) {
 const QUICK = 500, NEAR = 32, SETTLED = 400;
 const LOOK = 600; // long enough to see what a page offers before a repeated tap may spend coins or change clothes
 const BLINK = 250;
+export const SPENDS = ['buy', 'fitpay', 'petbuy', 'holdbuild'];
 let last = null, settledAt = -Infinity, openedAt = -Infinity, went = new Set();
 export const opened = () => { openedAt = performance.now(); };
 // ids: the rows that are somewhere else now. A tap on a row that stayed put is always meant for it.
@@ -50,6 +51,6 @@ export function stray(e, key, pays, commits, row) {
   else last = { t, key, x: e.clientX, y: e.clientY };
   // The finger was already on its way when this page appeared under it. Spending waits the full moment wherever the tap lands.
   // Clothes can be taken off again, so they only wait as long as nobody could have aimed, or for a repeated tap in one place.
-  if (commits && t - openedAt < (near || key.startsWith('buy') ? LOOK : BLINK)) return true;
+  if (commits && t - openedAt < (near || SPENDS.includes(key.split('|')[0]) ? LOOK : BLINK)) return true;
   return pays && t - settledAt < SETTLED && went.has(row); // this row moved under the finger an instant before the tap
 }

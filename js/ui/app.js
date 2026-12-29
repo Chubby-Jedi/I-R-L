@@ -27,7 +27,7 @@ import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core
 import { PLAN } from './weekly.js';
 import { startAmbience } from './ambience.js';
 import { coinSources, won } from './parts.js';
-import { afterPress, hold, isPressed, pressDone, settled, stray, tookMoves } from './steady.js';
+import { SPENDS, afterPress, hold, isPressed, pressDone, sameSpot, settled, stray, tookMoves } from './steady.js';
 import { party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
@@ -438,9 +438,10 @@ const actions = {
 document.addEventListener('click', e => { const owed = pressDone(); try { press(e); } finally { if (owed) setTimeout(owed); } }, false);
 function press(e) {
   const el = e.target.closest('[data-act]');
-  if (!el) return;
+  // A double tap that closes a page must not press the link that was under it.
+  if (!el) { if (e.detail && e.target.closest('a[href^="#"]') && sameSpot(e)) e.preventDefault(); return; }
   const { act: name, id = '', key = '' } = el.dataset;
-  if (stray(e, `${name}|${id}|${key}`, ['complete', 'free', 'step', 'again', 'boost-yes'].includes(name), ['buy', 'equip', 'unequip', 'wearoutfit'].includes(name) && !!e.target.closest('dialog'), el.closest('[data-row]')?.dataset.row)) return;
+  if (stray(e, `${name}|${id}|${key}`, ['complete', 'free', 'step', 'again', 'boost-yes'].includes(name), [...SPENDS, 'equip', 'unequip', 'wearoutfit'].includes(name) && !!e.target.closest('dialog'), el.closest('[data-row]')?.dataset.row)) return;
   actions[name]?.({ ...el.dataset, rect: el.getBoundingClientRect() });
 }
 // A fold stays open or closed while the page redraws around it.
