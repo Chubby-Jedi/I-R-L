@@ -42,7 +42,7 @@ try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storag
 // A guest's save lives on this device. A signed-in player's store is the account's copy, kept in step by cloud/account.js.
 let guest = createStore(storage), store = guest, account = null;
 const demo = createDemoSocial(storage), live = createLiveSocial(call); let social = demo;
-const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, doneOpen: false, fel: 'feed', query: '', results: [] });
+const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, doneOpen: false, week: '', fel: 'feed', query: '', results: [] });
 const ui = freshUi();
 let fellows = null; // latest social snapshot
 const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
@@ -355,6 +355,7 @@ const actions = {
   draft: d => { readDraft(); const auto = draft.icon === CATEGORIES[draft.cat].icon; draft[d.key] = d.id; if (d.key === 'cat' && auto) draft.icon = CATEGORIES[d.id].icon; const y = scroller().scrollTop; openSheet(view.editor(draft, draft.isNew, store.state)); scroller().scrollTop = y; $(`[data-key="${d.key}"][data-id="${d.id}"]`, $('#sheet')).focus({ preventScroll: true }); },
   delete: d => CATALOG_BY_ID[d.id] ? actions['delete-yes'](d) : openSheet(view.confirmSheet('Delete this activity?', `${esc(game.findActivity(store.state, d.id)?.name ?? '')} will leave your list. Everything you earned from it stays.`, 'Delete activity', 'delete-yes', `data-id="${d.id}"`)),
   'delete-yes': d => { act(s => deleteActivity(s, d.id, !!CATALOG_BY_ID[d.id])); closeSheet(); toast(CATALOG_BY_ID[d.id] ? 'Back to the original' : 'Activity deleted'); },
+  week: d => { if (!d.id) return; ui.week = d.id; const at = $('#recap').getBoundingClientRect().top; render(); scrollBy(0, $('#recap').getBoundingClientRect().top - at); ($(`#recap [data-act=week][data-key="${d.key}"]:not(:disabled)`) ?? $('#recap [data-act=week]:not(:disabled)'))?.focus({ preventScroll: true }); },
   wishes: () => openSheet(view.wishSheet(store.state)),
   // The heart. Only the hearts on screen change, so a long shop list stays exactly where it is.
   wish: d => { const r = act(s => toggleWish(s, d.id)); if (!r.ok) return; if ($('#sheet [data-item]')?.dataset.item === d.id) { const y = scroller().scrollTop; openSheet(view.itemSheet(store.state, d.id)); scroller().scrollTop = y; $('#sheet [data-act=wish]')?.focus({ preventScroll: true }); } toast(r.on ? 'Added to your wishlist' : 'Taken off your wishlist', r.main ? 'It is featured on Home.' : '', null, 2500); },

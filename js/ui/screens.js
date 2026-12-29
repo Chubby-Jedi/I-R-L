@@ -24,6 +24,7 @@ import { badge } from './badges.js';
 import { steady } from './steady.js';
 import { statCard, medals } from './path.js';
 import { pathsOnHome } from './climb.js';
+import { recapPanel } from './recap.js';
 import { wishOnHome } from './wishes.js';
 import { journeyNotice } from './journey.js';
 import { wardrobe } from './wardrobe.js';
@@ -230,10 +231,11 @@ export function progress(s, ui, now) {
   const sum = summarize(s), l = levelOf(s.xp), got = ACHIEVEMENTS.filter(a => s.achievements[a.id]).length;
   return `<div class="page"><div class="head"><h1>Character stats</h1><span class="headbtns"><a class="btn" href="#paths">${icon('peak')}Paths</a><button class="btn" data-act="titles">${icon('crown')}Titles</button></span></div>
   <section class="panel"><div class="head"><h2>Hero level ${l.level}</h2><span class="soft">${l.need - l.into} XP to level ${l.level + 1}</span></div>${bar(l.into, l.need, '#4f9dff', 'Experience to next level')}</section>
-  <p class="soft">Every stat is a road from 1 to 100. Open one to see its titles, treasures and the reward at the summit.</p>
+  ${recapPanel(s, ui, now)}
+  <h2>Stats</h2><p class="soft">Every stat is a road from 1 to 100. Open one to see its titles, treasures and the reward at the summit.</p>
   <div class="stats">${Object.keys(CATEGORIES).map(k => statCard(s, k, ui.road === k)).join('')}</div>
   <section class="panel"><div class="head"><h2>Achievements</h2><span class="soft">${got} of ${ACHIEVEMENTS.length}</span></div>${medals(s, sum)}</section>
-  <div class="duo">${weekPanel(s, now, sum)}${goalsPanel(s, now, sum)}</div>
+  ${goalsPanel(s, now, sum)}
   <section class="panel"><h2>Personal records</h2><div class="facts"><div><b>${sum.deeds.toLocaleString()}</b>activities in all</div><div><b>${sum.activeDays}</b>active days in all</div><div><b>${sum.bestDay}</b>most in a day</div><div><b>${sum.bestWeek}</b>most in a week</div><div><b>${sum.bestWeekDays}</b>most active days in a week</div><div><b>${sum.bestDayCoins}</b>most coins in a day</div></div><p class="soft">Days off cost you nothing. These only ever go up.</p></section>
   <section class="panel"><h2>History</h2>${s.history.length ? deeds(s, s.history.slice(-ui.history).reverse(), now) : '<p class="soft">Your first deed will be written here.</p>'}${s.history.length > ui.history ? `<button class="btn" data-act="more">Show more</button>` : ''}</section></div>`;
 }

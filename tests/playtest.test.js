@@ -7,6 +7,7 @@ import { createComposer } from '../js/core/avatar.js';
 import { PRESETS } from '../js/data/character.js';
 import { CANVAS, frameWidth } from '../js/data/artwork.js';
 import { COSMETICS, DEFAULT_EQUIP } from '../js/data/cosmetics.js';
+import { recap, weeksOf } from '../js/core/recap.js';
 import { settleWishes, toggleWish, wishState } from '../js/core/wishes.js';
 import { ITEM_BOX } from '../js/data/frames.js';
 import { itemView } from '../js/core/art.js';
@@ -133,3 +134,16 @@ test('a wish shows the price, the coins and what is missing, follows an achievem
 });
 test('two devices keep one wishlist: the one that changed it wins', () => { const base = newSave(1e12), mine = structuredClone(base); toggleWish(mine, 'hat-dragon'); assert.deepEqual(merge(base, mine, structuredClone(base)).wishes.ids, ['hat-dragon']); });
 test('every item card frames its item, inside the canvas and big enough to see', () => { for (const c of COSMETICS) if (!c.pieces && !['background', 'aura'].includes(c.slot)) { const [x, y, w, h] = ITEM_BOX[c.id], v = itemView(c); assert.ok(v[0] <= x && v[1] <= y && v[0] + v[2] >= x + w && v[1] + v[3] >= y + h, c.id + ' is cut off'); assert.ok(Math.max(w / v[2], h / v[3]) > .3, `${c.id} is tiny`); } });
+
+test('the weekly recap adds up, finds what was new, and keeps earlier weeks', () => {
+  const day = 864e5, t0 = new Date(2027, 0, 4, 10).getTime(), s = newSave(t0); // a Monday
+  for (let d = 0; d < 9; d++) for (const id of ['walk', 'read', 'dishes']) assert.ok(complete(s, id, t0 + d * day).ok);
+  s.journeys.adventurer = [{ day: '2027-01-05', t: t0 + day }]; s.coins += 100; const spent = COSMETICS.find(c => c.price === 25 && c.level === 1); buy(s, spent.id, t0 + 8 * day);
+  const now = t0 + 8 * day, weeks = weeksOf(s, now); assert.deepEqual(weeks, ['2027-01-11', '2027-01-04']);
+  const one = recap(s, '2027-01-04'), two = recap(s, '2027-01-11'), sum = (r, f) => r.list.reduce((n, e) => n + f(e), 0);
+  assert.deepEqual([one.deeds, one.activeDays, two.deeds, two.activeDays, two.before.deeds], [21, 7, 6, 2, 21]); assert.equal(one.before, null);
+  assert.equal(one.coins, sum(one, coinsOf)); assert.equal(one.xp + two.xp, s.xp, 'all experience belongs to a week'); assert.equal(one.by.reduce((n, c) => n + c.xp, 0), one.xp); assert.equal(one.best.cat, one.by[0].cat);
+  assert.ok(one.items.includes('journey-cap') || one.items.some(id => id.startsWith('journey-')), 'the claimed login reward'); assert.ok(two.items.includes(spent.id)); assert.ok(!one.items.includes(spent.id));
+  assert.ok(one.feats.includes('first') && !two.feats.includes('first')); assert.equal(recap(newSave(t0), '2027-01-04').deeds, 0);
+  for (const r of [one, two]) for (const x of r.stats) assert.ok(x.to > x.from);
+});
