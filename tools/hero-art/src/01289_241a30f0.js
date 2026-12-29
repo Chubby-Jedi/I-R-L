@@ -1,0 +1,4 @@
+if(f.frame===0){k.rect(0,186,50,215,null,{filled:true});k.rect(109,186,159,215,null,{filled:true});for(let y=186;y<204;y++){for(const [a,b,d] of [[51,80,1],[108,79,-1]]){for(let x=a;x!==b;x+=d){if(k.get(x,y)){k.px(x,y,'ink');k.px(x+d,y,'ink');break}}}}}
+else{const g={};for(let y=100;y<300;y++)for(let x=10;x<150;x++){const c=k.get(x,y);if(c&&c.startsWith('steel.')){const n=+c.slice(-1);const t='steel.'+Math.max(0,n-1-(n>1?1:0));(g[t]??=[]).push([x,y])}}for(const c in g)k.points(g[c],c);
+for(const s of [0,1]){const m=x=>s?159-x:x;k.curve([[m(60),118],[m(63),138],[m(74),165]],'steel.4');}
+for(let y=142;y<178;y+=11)k.rect(79,y,80,y+1,'steel.0',{filled:true})}

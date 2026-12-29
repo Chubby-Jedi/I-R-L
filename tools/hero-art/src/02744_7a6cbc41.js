@@ -1,0 +1,1 @@
+for(let y=200;y<234;y++){for(let x=60;x<77;x++)k.px(x,y,k.get(159-x,y));for(let x=77;x<83;x++)k.px(x,y,k.get(x,238))}

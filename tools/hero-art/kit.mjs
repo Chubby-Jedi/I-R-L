@@ -74,7 +74,10 @@ export function draw(s,ramp,{mat='cloth',r=14,lo=.6,hi=8.6,folds=[],tex,ol=2,sh=
     else if(ol&&!on&&dout[i]<=ol+.05){A[o]=ID.ink;S[o]=0}}
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,X=x+x0,Y=y+y0;if(!M[i]||X<0||Y<0||X>=W||Y>=H)continue;const o=Y*W+X;let t=T[i];if(tex)t+=tex(X-OFF*2,Y,t)||0;
     if(edge&&din[i]<=1&&ol){const lit=!M[i-1]||!M[i-w];t+=lit&&M[i+1]&&M[i+w]?edge*.6:-edge*1.4}A[o]=id;S[o]=Math.max(0,Math.min(N-1,t))}
+  return{M,din,x0,y0,w,h,id};
 }
+export const nudge=d=>{OFF+=d};
+export const raw=()=>({A,S,W,H,OFF,ID,names});
 const each=(b,f)=>{for(let y=Math.max(0,Math.floor(b[1]*2)-3);y<=Math.min(H-1,Math.ceil(b[3]*2)+3);y++)for(let x=Math.max(0,Math.floor((b[0]+OFF)*2)-3);x<=Math.min(W-1,Math.ceil((b[2]+OFF)*2)+3);x++)f(x,y,y*W+x,(x+.5)/2-OFF,(y+.5)/2)};
 // flat fill, one tone or one tone per pixel
 export const fill=(s,ramp,t,{on=false,within}={})=>each(s.b,(x,y,o,u,v)=>{if(s.m(u,v)&&(!on||A[o])&&(!within||within.m(u,v))){A[o]=ID[ramp];S[o]=typeof t=='function'?t(u,v,x,y):t}});

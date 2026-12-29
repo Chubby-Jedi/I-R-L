@@ -1,4 +1,4 @@
-import {draw,poly,blob,oval,tube,limb,join,cut,meet,flip,both,fill,shade,line,lines,groove,seam,between,strands,hash,gem,sparkle,pixels,place,at,spline} from './kit.mjs';
+import {draw,poly,blob,oval,tube,limb,join,cut,meet,flip,both,fill,shade,line,lines,groove,seam,between,strands,hash,gem,sparkle,pixels,place,at,spline,raw} from './kit.mjs';
 const S=Math.sin,Q=Math.cos,TAU=Math.PI*2;
 // ---- shared pieces, cut to the approved body
 const LEG=[[53,182],[81,182],[81,214],[78.5,240],[76.4,278],[50.6,278],[49.5,240],[47.5,214],[49,196]];
@@ -56,6 +56,19 @@ export const items={
   draw(m(blob([[60,291],[68,287],[78,281],[76,288],[68,291.6]])),'gold',{r:3,ol:1,sh:2});
   for(const y of[280.6,283.6,286.6]){line(m([[54.6,y],[59,y+1.8],[63.6,y-.4]]),['ink',0],4.4);line(m([[54.6,y],[59,y+1.8],[63.6,y-.4]]),['linen',8.6],2.4)}});
  sole('linen',291,5,{lo:4});both(m=>{line(m([[43.4,293.2],[61,294],[79,293.2]]),['orange',5.4],1.8);for(let i=0;i<9;i++)line(m([[45+i*4,294.6],[45+i*4,296]]),-3,1.4);line(m([[44.4,291.8],[60,292.2]]),['white',9],1.2)})},
+'face/face-aviator'(){both((m,s)=>{const G=v=>v.map(([x,y])=>[65+(x-65)*1.17,91+(y-91)*1.17]);const L=blob(G([[56,80],[66,79],[76,82],[77,90],[72,99],[63,102],[55,97],[51,88]]));draw(m(L),'gold',{mat:'metal',r:2,ol:1.6,sh:3});const I=blob(G([[56.4,81.5],[66,80.4],[74.8,83.2],[75.5,90],[71,98],[63,100.6],[56,96],[52.4,88]]));fill(m(I),'teal',(x,y)=>Math.max(1,Math.min(8,2+(y-80)*.26)));
+  for(const[a,b,w]of[[[58,96],[69,83],4],[[63,97.6],[72.6,86],2]])line(m([a,b]),2.4,w,{within:m(I)});line(m([[56,84],[60,82.6]]),['white',9],2);line(m([[52,85],[46,84],[40,86]]),['ink',0],4.4,{free:true});line(m([[52,85],[46,84],[40,86]]),['gold',6.6],2,{free:true})});
+ for(const[y,h]of[[80.6,-1.4],[86.6,-2]]){line([[74,y+.6],[80,y+h],[86,y+.6]],['ink',0],4.6,{free:true});line([[74,y+.6],[80,y+h],[86,y+.6]],['gold',7],2.2,{free:true})}},
+'back/journey-cloak.front'(){mantle('denim',{r:10});both(m=>{seam(m([[39,133],[55,125],[72,122]]),'steel',7,{gap:4,len:4});draw(m(blob([[46,122],[56,116.6],[66,115],[74,121],[78,128],[66,130],[56,131]])),'steel',{mat:'cloth',r:7,folds:[[m([[54,126],[64,123],[74,124]]),2,1]]})});
+ draw(oval(80,132,8.4),'steel',{mat:'metal',r:4,sh:4});fill(oval(80,132,5.8),'denim',(x,y)=>1.6+(y-126)*.12);fill(cut(oval(79.4,132,4.6),oval(81.6,131,3.8)),'linen',8.6);fill(oval(83.4,129.6,.7),'white',9);fill(oval(82.6,134.4,.5),'white',9)},
+'hat/hat-straw'(){const braid=(x,y,t)=>((x+y*2)%8<1.2||(x-y*2+800)%8<1.2)?-1.2:y%6==0?-.9:0;
+ draw(blob([[10,72],[34,62],[80,68],[126,62],[150,72],[132,82],[80,89],[28,82]]),'straw',{r:9,soft:5,tex:braid});line([[14,73.6],[40,81.6],[80,86],[120,81.6],[146,73.6]],-2.4,1.8,{taper:2});line([[24,70],[50,74],[80,75.4],[110,74],[136,70]],1.2,1.6,{taper:2});
+ for(const[x,y,a,b]of[[13,73,8,76],[30,82,26,86],[147,73,152,76],[131,81.6,135,86],[62,87.6,60,91]])line([[x,y],[a,b]],['straw',6],1.6,{free:true});
+ draw(blob([[38,68],[38,50],[48,36],[66,28],[84,27],[102,32],[116,44],[122,58],[122,68],[80,75]]),'straw',{r:22,soft:7,tex:braid});for(const[y,w]of[[36,24],[44,35],[52,40]])line([[80-w,y+4],[80,y],[80+w,y+4]],-1.4,1.6,{taper:2});
+ draw(blob([[37,60],[58,65],[80,67],[102,65],[123,60],[124,69],[102,74.4],[80,76],[58,74.4],[36,69]]),'red',{mat:'satin',r:5,sh:4});line([[38,63],[60,68],[80,69.6],[102,68],[122,63]],1.6,1.6,{taper:2});seam([[38,67.4],[60,72],[80,73.6],[102,72],[122,67.4]],'red',7,{gap:3,len:4});
+ draw(blob([[44,72],[36,77],[33,83],[40,81],[46,77]]),'green',{r:4,sh:3});line([[45,73],[36,81]],-2,1.3);
+ for(let i=0;i<5;i++){const a=i*TAU/5-1.57;draw(oval(48+Q(a)*6.4,68+S(a)*6.4,4.8,4,a),'linen',{r:4.6,ol:1.5,sh:3});line([[48+Q(a)*3,68+S(a)*3],[48+Q(a)*8,68+S(a)*8]],-1.6,1.2)}draw(oval(48,68,3.6),'gold',{r:4,ol:1,sh:2});for(const[a,b]of[[47,67],[49,67.4],[48,69.4]])fill(oval(a,b,.5),'gold',3)
+ const{A,S:Z,W}=raw(),n=23*W;A.copyWithin(0,n);A.fill(0,A.length-n);Z.copyWithin(0,n)}, // worn high on the head
 'hat/hat-beanie'(){
  const B=blob([[36,70],[35.4,48],[47,28],[66,16],[90,10],[118,8],[134,20],[130,34],[122,44],[124,70],[80,68]]);draw(B,'teal',{r:26,soft:8,folds:[[[[126,40],[114,34],[104,24]],3,-2],[[[120,50],[108,44],[96,30]],3,1.6],[[[122,30],[112,24],[106,15]],2.4,-1.6]]});
  // knit: rows of little V stitches that follow the slouch

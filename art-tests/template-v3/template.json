@@ -1,0 +1,141 @@
+{
+  "name": "I-R-L avatar template v3",
+  "status": "approved: twice the detail of v2, same proportions",
+  "canvas": [320, 608],
+  "origin": "top left",
+  "centreLine": 160,
+  "pixelScale": 1,
+  "transparent": true,
+  "mirrored": "legwear, footwear and body shapes mirror across x=160; light is from the top left",
+  "layers": [
+    {
+      "z": 0,
+      "slot": "aura"
+    },
+    {
+      "z": 1,
+      "slot": "back"
+    },
+    {
+      "z": 2,
+      "slot": "body",
+      "perCharacter": true
+    },
+    {
+      "z": 3,
+      "slot": "pants",
+      "hiddenBy": "costume"
+    },
+    {
+      "z": 4,
+      "slot": "shoes"
+    },
+    {
+      "z": 5,
+      "slot": "shirt",
+      "hiddenBy": "costume"
+    },
+    {
+      "z": 6,
+      "slot": "jacket",
+      "hiddenBy": "costume"
+    },
+    {
+      "z": 7,
+      "slot": "costume"
+    },
+    {
+      "z": 8,
+      "slot": "back front",
+      "note": "straps and clasps"
+    },
+    {
+      "z": 9,
+      "slot": "neck"
+    },
+    {
+      "z": 10,
+      "slot": "head",
+      "perCharacter": true
+    },
+    {
+      "z": 11,
+      "slot": "features",
+      "perCharacter": true
+    },
+    {
+      "z": 12,
+      "slot": "hair",
+      "perCharacter": true
+    },
+    {
+      "z": 13,
+      "slot": "face"
+    },
+    {
+      "z": 14,
+      "slot": "hat"
+    },
+    {
+      "z": 15,
+      "slot": "pet"
+    },
+    {
+      "z": 16,
+      "slot": "held"
+    },
+    {
+      "z": 17,
+      "slot": "grip",
+      "perCharacter": true,
+      "note": "the hand, drawn over poles and the sword"
+    }
+  ],
+  "anchors": {
+    "crown": [160, 96],
+    "browLine": [160, 144],
+    "chin": [160, 240],
+    "neck": [160, 244],
+    "shoulderLeft": [98, 270],
+    "shoulderRight": [222, 270],
+    "waist": [160, 370],
+    "handLeft": [68, 398],
+    "handRight": [252, 398],
+    "crotch": [160, 416],
+    "kneeLeft": [128, 478],
+    "kneeRight": [192, 478],
+    "calfLeft": [126, 514],
+    "calfRight": [194, 514],
+    "ankleLeft": [126, 556],
+    "ankleRight": [194, 556],
+    "ground": [160, 590]
+  },
+  "regions": {
+    "head": [0, 242],
+    "top": [228, 410],
+    "legwear": [360, 560],
+    "footwear": [484, 594]
+  },
+  "hems": {
+    "tunic": 406,
+    "shorts": 476,
+    "trousers": 558,
+    "casualShoesTop": 554,
+    "ankleBootsTop": 520,
+    "tallBootsTop": 484
+  },
+  "wideCanvas": {
+    "size": [512, 608],
+    "offsetX": -96,
+    "slots": [
+      "back",
+      "held",
+      "face",
+      "neck",
+      "pet",
+      "aura"
+    ],
+    "note": "same pixels and height, 96 px of extra room on each side; draw at x = -96 relative to the body"
+  },
+  "fromV2": "every v2 coordinate doubled; saves, ids and layer order are unchanged"
+}

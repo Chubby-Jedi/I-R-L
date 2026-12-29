@@ -1,0 +1,1 @@
+for(const s of[0,1]){const X=x=>s?159-x:x;k.rect(X(38),193,X(49),208,null,{filled:true});k.line(X(50),193,X(50),200,'ink');k.line(X(49),193,X(49),199,'ink')}

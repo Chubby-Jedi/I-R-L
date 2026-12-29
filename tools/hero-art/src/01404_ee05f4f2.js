@@ -1,0 +1,1 @@
+for(let x=0;x<160;x++)if(k.get(x,0))k.px(x,0,'ink');

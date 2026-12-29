@@ -1,0 +1,1 @@
+const g={};for(let y=100;y<300;y++)for(let x=10;x<150;x++){const c=k.get(x,y);if(c==='steel.2')(g['steel.1']??=[]).push([x,y]);else if(c==='steel.1')(g['steel.0']??=[]).push([x,y]);else if(c==='steel.3'&&y<182)(g['steel.2']??=[]).push([x,y])}for(const c in g)k.points(g[c],c);

@@ -4,10 +4,10 @@ import { ART, CANVAS, PIXEL_SCENES } from '../data/artwork.js';
 
 // Part of the canvas to show: x, y, width, height.
 export const CROPS = {
-  all: [0, 0, CANVAS.w, CANVAS.h], head: [64, 2, 160, 140], body: [66, 24, 156, 280], bust: [74, 10, 140, 140],
-  hat: [66, 0, 156, 124], face: [92, 48, 104, 88], neck: [76, 100, 136, 110], shirt: [70, 100, 148, 112], jacket: [66, 98, 156, 156],
-  gloves: [74, 150, 140, 74], costume: [60, 98, 168, 202], pants: [80, 172, 128, 130], shoes: [92, 232, 104, 70],
-  held: [102, 0, 172, 304], back: [14, 20, 260, 284], pet: [150, 180, 138, 124], aura: [14, 0, 260, 304],
+  all: [0, 0, CANVAS.w, CANVAS.h], head: [128, 4, 320, 280], body: [132, 48, 312, 560], bust: [148, 20, 280, 280],
+  hat: [132, 0, 312, 248], face: [184, 96, 208, 176], neck: [152, 200, 272, 220], shirt: [140, 200, 296, 224], jacket: [132, 196, 312, 312],
+  gloves: [148, 300, 280, 148], costume: [120, 196, 336, 404], pants: [160, 344, 256, 260], shoes: [184, 464, 208, 140],
+  held: [204, 0, 344, 608], back: [28, 40, 520, 568], pet: [300, 360, 276, 248], aura: [28, 0, 520, 608],
 };
 const attr = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 // rich: a large, living figure with moving auras. fx: plays the level-up effect once. solo: only the item in this slot, with nobody wearing it.

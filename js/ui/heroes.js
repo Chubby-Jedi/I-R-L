@@ -1,44 +1,61 @@
 // Paints every <canvas data-hero> on the page, and keeps large ones alive.
-import { ART, CANVAS, frameWidth } from '../data/artwork.js';
-import { createComposer, layersOf } from '../core/avatar.js';
-const { w: W, h: H } = CANVAS, TICK = 120, FX_TICK = 80, FX_FRAMES = 16;
+import { ART, CANVAS, WIDE, frameWidth } from '../data/artwork.js';
+import { createComposer, layersOf, trim } from '../core/avatar.js';
+const { w: W, h: H } = CANVAS, TICK = 120, FX_TICK = 80, FX_FRAMES = 16, ROOM = 40e6; // ROOM: bytes of artwork kept ready
 const files = new Map(), waiting = new Map(), live = new Set(), compose = createComposer();
 // The preview build can hand over the files directly instead of fetching them.
 const source = path => globalThis.IRL_ART?.[path] ?? ART + path;
+const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w), height: Math.max(1, h) });
 
-function decode(img) {
-  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
-  const px = new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer);
-  for (let i = 0; i < px.length; i++) if (px[i] >>> 24 < 128) px[i] = 0;
-  return { w: c.width, h: c.height, px };
+// A file hands out one trimmed frame at a time, so a shop full of auras only ever unpacks their first frames.
+let bench;
+function open(img, path) {
+  const fw = frameWidth(path), h = img.naturalHeight, frames = [], count = Math.max(1, Math.floor(img.naturalWidth / fw));
+  const file = { w: img.naturalWidth, h, img, bytes: 0, used: 0, at(n) {
+    if (frames[n]) return frames[n];
+    bench ??= surface(WIDE, H).getContext('2d', { willReadFrequently: true });
+    bench.clearRect(0, 0, WIDE, H); bench.drawImage(img, fw * n, 0, fw, h, 0, 0, fw, h);
+    const px = new Uint32Array(bench.getImageData(0, 0, fw, h).data.buffer);
+    for (let i = 0; i < px.length; i++) if (px[i] >>> 24 < 128) px[i] = 0;
+    const f = frames[n] = trim(px, fw, 0, fw, h); file.bytes += f.idx.byteLength; if (count === 1) file.img = null;
+    return f;
+  } };
+  return file;
+}
+// Forgets artwork nobody has looked at for a while. It comes back from the browser cache if it is needed again.
+function tidy(now) {
+  let sum = 0; for (const f of files.values()) sum += f?.bytes ?? 0; if (sum < ROOM) return;
+  for (const [path, f] of [...files].filter(([, f]) => f && now - f.used > 2e4).sort((a, b) => a[1].used - b[1].used)) { files.delete(path); if ((sum -= f.bytes) < ROOM * .7) break; }
 }
 // Returns the file, or null while it loads. `canvas` is repainted when it arrives.
 function read(path, canvas) {
-  if (files.has(path)) return files.get(path);
+  if (files.has(path)) { const f = files.get(path); if (f) f.used = performance.now(); return f; }
   let set = waiting.get(path);
   if (!set) {
     waiting.set(path, set = new Set());
-    const img = new Image(), done = file => { files.set(path, file); waiting.delete(path); for (const c of set) if (c.isConnected) queue(c); };
-    img.onload = () => { try { done(decode(img)); } catch (e) { console.warn('Unreadable artwork', path, e); done(null); } };
-    img.onerror = () => { console.warn('Missing artwork', path); done(null); };
-    img.src = source(path);
+    const img = new Image(), done = file => { if (file) file.used = performance.now(); files.set(path, file); waiting.delete(path); tidy(performance.now()); for (const c of set) if (c.isConnected) queue(c); };
+    img.src = source(path); // unpacked away from the main thread, so scrolling stays smooth
+    img.decode().then(() => done(open(img, path)), () => { console.warn('Missing artwork', path); done(null); });
   }
   if (canvas) set.add(canvas);
   return null;
 }
 const loaded = path => files.has(path);
 
-let sheet; // one shared canvas at true pixel size
-function stamp(px) {
-  sheet ??= Object.assign(document.createElement('canvas'), { width: W, height: H });
-  sheet.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), W, H), 0, 0);
-  return sheet;
+// Art pixels stay hard when there is room to show them all. A thumbnail has fewer pixels than the art, so it is averaged down.
+const zoomFor = fit => fit < 1 ? Math.max(1 / 8, Math.ceil(fit * 16 - .05) / 16) : Math.min(4, Math.ceil(fit - .15));
+const pen = (c, z) => { const g = c.getContext('2d'); g.imageSmoothingEnabled = z < 1; g.imageSmoothingQuality = 'high'; return g; };
+let scratch, sheet; // one shared hero at true size
+function stamp(who, eq, options, v, z) {
+  scratch ??= new ImageData(W, H); sheet ??= surface(W, H);
+  compose(who, eq, p => read(p), { ...options, rows: [v[1], v[1] + v[3]], into: new Uint32Array(scratch.data.buffer) });
+  sheet.getContext('2d').putImageData(scratch, 0, 0, v[0], v[1], v[2], v[3]);
+  const c = surface(Math.round(v[2] * z), Math.round(v[3] * z)); pen(c, z).drawImage(sheet, v[0], v[1], v[2], v[3], 0, 0, c.width, c.height);
+  return c;
 }
 function strip(g, path, frame, v, z) {
-  const f = files.get(path); if (!f) return;
-  const c = f.canvas ??= (() => { const x = Object.assign(document.createElement('canvas'), { width: f.w, height: f.h }); x.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(f.px.buffer), f.w, f.h), 0, 0); return x; })();
-  const fw = frameWidth(path); g.drawImage(c, fw * frame, 0, fw, f.h, (CANVAS.center - fw / 2 - v[0]) * z, -v[1] * z, fw * z, f.h * z);
+  const f = read(path); if (!f?.img) return;
+  const fw = frameWidth(path); g.drawImage(f.img, fw * frame, 0, fw, f.h, (CANVAS.center - fw / 2 - v[0]) * z, -v[1] * z, fw * z, f.h * z);
 }
 const FX = ['fx/level-up.behind.png', 'fx/level-up.front.png'];
 
@@ -46,45 +63,50 @@ const FX = ['fx/level-up.behind.png', 'fx/level-up.front.png'];
 const BLINKS = [2600, 6100, 6400, 10300, 14900], ROUND = 17000;
 const blinking = age => BLINKS.some(at => age % ROUND >= at && age % ROUND < at + 140);
 // The same hero with closed eyes. Only the eye layer differs, so hats, hair and glasses stay exactly where they are.
-function shutEyes(c, spec, alone, spin) {
+function shutEyes(c, spec, still) {
   if (c.shut) return true;
-  const who = { ...spec.who, eyes: 'closed' }, eyes = layersOf(who, spec.eq).filter(l => l.slot === 'eyes').map(l => l.path);
-  for (const p of eyes) read(p); if (!eyes.every(p => files.get(p))) return false;
-  c.shut = compose(who, spec.eq, p => files.get(p), { pick: l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1) });
+  const who = { ...spec.who, eyes: 'closed' }, paths = layersOf(who, spec.eq).filter(still).map(l => l.path);
+  if (!paths.map(p => read(p, c)).every(Boolean) && !paths.every(loaded)) return false;
+  c.shut = stamp(who, spec.eq, { pick: still }, spec.view, c.zoom);
   return true;
 }
 
 function paint(c) {
   const spec = c.spec ??= JSON.parse(c.dataset.hero), v = spec.view, box = c.getBoundingClientRect();
-  const fit = Math.min(box.width / v[2], box.height / v[3]) || 1, z = Math.max(1, Math.min(8, Math.ceil(fit * devicePixelRatio - .02)));
-  const alone = l => !spec.solo || (l.slot === spec.solo && !l.tint), paths = layersOf(spec.who, spec.eq).filter(alone).map(l => l.path);
-  for (const p of paths) read(p, c); if (spec.fx) for (const p of FX) read(p, c);
-  if (!paths.every(loaded)) return; // the whole hero appears at once, never half dressed
-  const now = performance.now(), arm = spec.eq.held && files.get(`items/held/${spec.eq.held}.png`), spin = arm ? Math.max(1, Math.floor(arm.w / frameWidth(`items/held/${spec.eq.held}.png`))) : 1;
-  if (!c.body || c.zoom !== z) {
-    c.zoom = z; c.width = v[2] * z; c.height = v[3] * z;
-    c.body = compose(spec.who, spec.eq, p => files.get(p), { pick: l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1) });
-    c.shut = null;
+  const z = zoomFor((Math.min(box.width / v[2], box.height / v[3]) || .5) * devicePixelRatio), held = spec.eq.held && `items/held/${spec.eq.held}.png`, aura = spec.eq.aura && `items/aura/${spec.eq.aura}.png`;
+  const alone = l => !spec.solo || (l.slot === spec.solo && !l.tint), fresh = !c.body || c.zoom !== z;
+  // A dressed hero is already painted, so only a new or resized one needs its files. The whole hero appears at once, never half dressed.
+  if (fresh) { const paths = layersOf(spec.who, spec.eq).filter(alone).map(l => l.path); for (const p of paths) read(p, c); if (!paths.every(loaded)) return; }
+  if (aura && !loaded(aura)) read(aura, c); if (spec.fx) for (const p of FX) read(p, c);
+  const now = performance.now(), arm = held && files.get(held); if (arm) c.spin = Math.max(1, Math.floor(arm.w / WIDE)); const spin = held ? c.spin ?? 1 : 1;
+  const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1);
+  if (fresh) {
+    c.zoom = z; c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z);
+    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null;
     // An animated weapon is painted over the finished hero, so it works with every body and outfit.
-    c.held = spin > 1 ? Array.from({ length: spec.rich ? spin : 1 }, (_, frame) => compose(spec.who, spec.eq, p => files.get(p), { frame, pick: l => alone(l) && l.slot === 'held' })) : null;
+    c.held = spin > 1 ? Array.from({ length: spec.rich ? spin : 1 }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: l => alone(l) && l.slot === 'held' }, v, z)) : null;
     c.born ??= now; c.last = '';
   }
   const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const beat = spec.rich && !calm ? Math.floor(now / TICK) : 0, breath = spec.rich && !calm && Math.floor(now / 900) % 2 ? 1 : 0;
-  const wink = spec.rich && !calm && spec.who.eyes !== 'closed' && blinking(now - c.born) && shutEyes(c, spec, alone, spin) ? 1 : 0;
+  const wink = spec.rich && !calm && spec.who.eyes !== 'closed' && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
   const fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
-  const aura = spec.eq.aura && `items/aura/${spec.eq.aura}.png`, count = aura && files.get(aura) ? Math.max(1, Math.floor(files.get(aura).w / frameWidth(aura))) : 1;
-  const key = `${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}`; if (c.last === key) return; c.last = key;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, c.width, c.height);
+  const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
+  const key = `${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
+  const g = pen(c, z); g.clearRect(0, 0, c.width, c.height);
   if (aura) strip(g, aura, beat % count, v, z);
   if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
-  if (v[3] > 250 && !spec.solo) for (const [y, r] of [[291, 50], [293, 56], [295, 58], [297, 54], [299, 44]]) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); }
-  let s; const draw = (y0, y1, down) => { const a = Math.max(y0, v[1]), b = Math.min(y1, v[1] + v[3]); if (b > a) g.drawImage(s, v[0], a, v[2], b - a, 0, (a - v[1] + down) * z, v[2] * z, (b - a) * z); };
-  for (const px of [wink ? c.shut : c.body, c.held?.[beat % c.held.length]]) if (px) { s = stamp(px); if (breath) { draw(186, H, 0); draw(0, 186, 1); } else draw(0, H, 0); } // breathing in moves the chest one pixel
+  if (v[3] > 500 && !spec.solo) for (const [y, r] of SHADOW) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); }
+  const split = Math.round((WAIST - v[1]) * z), dip = Math.max(1, Math.round(2 * z));
+  for (const s of [wink ? c.shut : c.body, c.held?.[beat % c.held.length]]) if (s) {
+    if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split, s.width, s.height - split); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width, split); } // breathing in moves the chest a touch
+    else g.drawImage(s, 0, breath ? dip : 0);
+  }
   if (fx < FX_FRAMES) strip(g, FX[1], fx, v, z);
   c.dataset.ready = '';
   if (!spec.rich) c.body = c.held = c.shut = null; // small pictures never move, and a full shop holds hundreds
 }
+const WAIST = 372, SHADOW = Array.from({ length: 10 }, (_, i) => [582 + i * 2, Math.round(116 * Math.sqrt(1 - ((i - 4.5) / 5.6) ** 2))]); // a soft oval under the feet
 
 // Visible heroes are painted before the browser shows the page, so nothing flickers. The rest wait for scrolling.
 const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); queue(e.target); } }, { rootMargin: '400px' });

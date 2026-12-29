@@ -1,0 +1,1 @@
+for(let y=0;y<304;y++)for(const x of [0,255])if(k.get(x,y))k.px(x,y,'ink');for(let x=0;x<256;x++)if(k.get(x,0))k.px(x,0,'ink');

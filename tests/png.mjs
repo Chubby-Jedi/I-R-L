@@ -29,3 +29,11 @@ export function writePng(w, h, px) {
   const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head.set([8, 6, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
+// The same picture with a palette, a quarter of the size. Color 0 is clear. Nothing is lost, so more than 255 colors is an error.
+export function packPng(w, h, px) {
+  const seen = new Map(), pal = [0, 0, 0], raw = Buffer.alloc(h * (w + 1)), chunk = (k, d) => { const b = Buffer.concat([Buffer.from(k), d]), o = Buffer.alloc(8); o.writeUInt32BE(d.length); o.writeUInt32BE(crc32(b), 4); return Buffer.concat([o.subarray(0, 4), b, o.subarray(4)]); };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * w + x]; if (!v) continue; let n = seen.get(v); if (!n) { n = seen.size + 1; seen.set(v, n); pal.push(v & 255, v >> 8 & 255, v >> 16 & 255); } raw[y * (w + 1) + 1 + x] = n; }
+  if (seen.size > 255) throw new Error(`${seen.size} colors`);
+  const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head.set([8, 3, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('PLTE', Buffer.from(pal)), chunk('tRNS', Buffer.from([0])), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}

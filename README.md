@@ -56,7 +56,7 @@ Then open http://localhost:8080.
 
 ### Artwork
 
-Every cosmetic is a separate layer, never a finished character. To replace one, save a new PNG over the old file: same name, same size (160 x 304, or 256 x 304 for wide items), fully opaque or fully clear pixels. Positions are in `art-tests/template-v2/template.json`.
+Every cosmetic is a separate layer, never a finished character. To replace one, save a new PNG over the old file: same name, same size (320 x 608, or 512 x 608 for wide items), fully opaque or fully clear pixels, at most 255 colors. Positions are in `art-tests/template-v3/template.json`. The programs that draw the current set are in `tools/hero-art/`.
 
 To add a cosmetic, add a line to `cosmetics.js` and its picture at `assets/pixel/items/<slot>/<id>.png`. The tests fail if either half is missing. Never rename an id that has shipped, because saves refer to it.
 

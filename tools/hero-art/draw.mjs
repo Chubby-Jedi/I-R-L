@@ -1,0 +1,27 @@
+// Draws the hero artwork from code, at 320 x 608 (512 x 608 for wide items).
+//   node tools/hero-art/draw.mjs                  every picture, into assets/pixel (about a minute)
+//   node tools/hero-art/draw.mjs hat-wizard       only the pictures whose path matches
+//   OUT=folder node tools/hero-art/draw.mjs       somewhere else, to compare first
+// look.mjs and items.mjs hold drawings made by hand for this size. Everything else comes from src/, the shapes behind the
+// first set: port.mjs works each shape out again at this size and gives it cloth, leather, metal, stitching and engraving.
+import {begin,end,raw,nudge} from './kit.mjs';import {port,compile,SRC} from './port.mjs';import {look} from './look.mjs';import {items} from './items.mjs';import {CFG,AFTER} from './cfg.mjs';import {fx} from './fx.mjs';
+import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';import {readPng,packPng} from '../../tests/png.mjs';import {COSMETICS} from '../../js/data/cosmetics.js';import {OVER_SHOES,frameWidth} from '../../js/data/artwork.js';
+const map=JSON.parse(readFileSync(new URL('map.json',import.meta.url))),PIX=new URL('../../assets/pixel/',import.meta.url).pathname,OUT=(process.env.OUT??PIX).replace(/\/?$/,'/'),F=new RegExp(process.argv[2]??'.');
+const RK={starter:0,common:0,uncommon:1,rare:2,epic:3,legendary:4,mythic:5},rk=Object.fromEntries(COSMETICS.map(c=>[c.id,RK[c.rarity]])),cc={},INK=0xff38162a,W=320,H=608;
+// touch-up passes only fixed low resolution pixels: go back to the drawing they were laid over
+const PASS=/^(00984|01289|01402|01403|01404|01609|02354|02772|02773|02743|02744)/,SR=readdirSync(SRC).sort(),load=s=>cc[s]??=(()=>{const src=readFileSync(SRC+s,'utf8');return{src,fn:compile(src)}})();
+const base=(s,fr)=>{if(!PASS.test(s))return load(s);const L=SR.filter(x=>x.split('_')[1]==s.split('_')[1]&&x<s&&!PASS.test(x)).reverse();for(const x of L){const c=load(x);if(!/\.rect\(0,0,/.test(c.src))continue;try{begin(true);c.fn(port(c.src,fr,/width|255/.test(c.src),{}).k,{frame:fr,width:256,height:304,t:0},port(c.src,fr,true,{}).X);const ok=raw().A.some(v=>v);begin(WIDEF);if(ok)return c}catch(e){}}throw Error('no base')};let WIDEF;
+const save=(f,w,px)=>{mkdirSync(OUT+f.replace(/[^/]*$/,''),{recursive:true});writeFileSync(OUT+f,packPng(w,H,px))};
+function drawing(f){const key=f.replace('.png',''),fw=frameWidth(f),wide=WIDEF=fw>W,n=JOB[f],id=key.split('/').pop().replace('.front',''),slot=key.startsWith('look')?'look':key.split('/')[1],hand=key.startsWith('look/')?look[key.slice(5)]:items[key.slice(6)],m=map[f],o=new Uint32Array(fw*n*H);
+ for(let i=0;i<n;i++){begin(wide);if(hand)hand(i/n,i);else{const frame=n>1?Math.floor(m.fr/8)*8+i:m.fr,c=base(m.s,frame),p=port(c.src,frame,wide,{slot,id,rank:rk[id]??0,t:i/n,cfg:CFG[id]??CFG[slot]??{}});if(CFG[id]?.dx)nudge(CFG[id].dx);
+   c.fn(p.k,{frame,width:wide?256:160,height:304,t:i/n},p.X);AFTER[key.slice(6)]?.(i/n,i)}const px=end().px;for(let y=0;y<H;y++)o.set(px.subarray(y*fw,y*fw+fw),y*fw*n+i*fw)}
+ return{w:fw*n,px:o}}
+// Pushes a shoe's outline out by the odd pixel where a bare foot or a trouser leg would peek past it.
+let body,legs;function seal(f,s){if(!/items\/shoes/.test(f)||/sandal|flipflop|socks/.test(f))return s;body??=drawing('look/body.png').px;const fill=i=>{if(!s.px[i])s.px[i]=INK};
+ for(let i=560*W;i<H*W;i++)if(body[i]&&body[i]!==INK)fill(i);
+ if(f.endsWith('shoes-tall.png')){legs??=Object.keys(map).filter(p=>p.startsWith('items/pants/')&&!OVER_SHOES.includes(p.slice(12,-4))).map(p=>drawing(p).px);for(let y=500;y<552;y++)for(let x=80;x<240;x++){const i=y*W+x;for(const l of[...legs,body])if(l[i]&&l[i]!==INK)fill(i)}}
+ return s}
+const FRAMES=JSON.parse(readFileSync(new URL('frames.json',import.meta.url))),JOB=Object.fromEntries(Object.keys(map).map(f=>[f,FRAMES[f]??1]));
+let done=0;for(const f in map)if(F.test(f)){try{const s=seal(f,drawing(f));save(f,s.w,s.px);done++}catch(e){console.log('FAIL',f,e.message);process.exitCode=1}}
+for(const f in fx)if(F.test(f)){save(f,W*16,fx[f]());done++}
+console.log(done,'pictures drawn into',OUT);

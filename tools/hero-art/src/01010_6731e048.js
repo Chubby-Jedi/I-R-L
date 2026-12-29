@@ -1,0 +1,2 @@
+const px=[];for(let y=258;y<=279;y++)for(let x=44;x<116;x++)px.push([x,y+4,k.get(x,y)]);const top=[];for(let x=44;x<116;x++)top.push([x,k.get(x,257)]);
+k.rect(44,258,115,283,null,{filled:true});const g={};const add=(x,y,c)=>{if(c)(g[c]??=[]).push([x,y])};for(const[x,y,c]of px)add(x,y,c);for(let y=258;y<262;y++)for(const[x,c]of top)add(x,y,c);for(const c in g)k.points(g[c],c);

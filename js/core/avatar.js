@@ -7,17 +7,17 @@ const { w: W, h: H, center: MID } = CANVAS;
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const pack = ([r, g, b]) => (255 << 24 | b << 16 | g << 8 | r) >>> 0; // how a canvas stores a pixel
 const blend = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
-// Seven steps from one swatch. Shadows lean violet and highlights lean warm, like the painted ramps.
+// Ten steps from one swatch. Shadows lean violet and highlights lean warm, like the painted ramps.
 export function rampFor(kind, hex) {
   const known = EXACT[kind][hex]; if (known) return known.map(rgb);
   const c = rgb(hex), light = (.3 * c[0] + .59 * c[1] + .11 * c[2]) / 255, at = 1.5 + 3.2 * light;
   const vivid = blend(c.map(v => v * Math.min(3, 255 / Math.max(...c))), [255, 240, 205], .3), most = .3 + .45 * light;
-  return RAMPS[kind].map((_, i) => i < at ? blend(c, [44, 16, 50], (at - i) / at * .74) : blend(c, vivid, (i - at) / (6 - at) * most));
+  return RAMPS[kind].map((_, n) => { const i = n * 6 / (RAMPS[kind].length - 1); return i < at ? blend(c, [44, 16, 50], (at - i) / at * .74) : blend(c, vivid, (i - at) / (6 - at) * most); });
 }
 
-// Body type and build. Each number is how many pixels a side moves out at that height; heads never change,
+// Body type and build. Each number is how many pairs of pixels a side moves out at that height; heads never change,
 // so every hat fits everyone. Clothes go through the same table as the body, so every piece fits every body.
-const ROWS = [122, 135, 165, 185, 199, 215, 239, 278, 296];
+const ROWS = [244, 270, 330, 370, 398, 430, 478, 556, 592];
 const BUILD = { slender: [0, -2, -3, -3, -2, -2, -2, -1, 0], average: null, sturdy: [0, 4, 4, 3, 3, 3, 2, 2, 2], stout: [0, 3, 8, 11, 9, 7, 4, 2, 2] };
 const FRAME = { feminine: [0, -3, -3, -2, 1, 1, 0, 0, 0], neutral: null, masculine: [0, 4, 2, 0, 0, 0, 0, 0, 0] };
 const spread = (look, y) => {
@@ -26,9 +26,9 @@ const spread = (look, y) => {
     let i = 1; while (i < ROWS.length - 1 && y > ROWS[i]) i++;
     n += t[i - 1] + (t[i] - t[i - 1]) * Math.min(1, Math.max(0, (y - ROWS[i - 1]) / (ROWS[i] - ROWS[i - 1])));
   }
-  return Math.round(n);
+  return Math.round(n * 2);
 };
-const INNER = 8, OUTER = 24; // the middle stays put, the band between stretches, arms and sleeves shift
+const INNER = 16, OUTER = 48; // the middle stays put, the band between stretches, arms and sleeves shift
 
 // The layers for one hero, back to front. This list is the only place that decides order.
 export function layersOf(who, eq) {
@@ -69,37 +69,59 @@ export function layersOf(who, eq) {
   }
   return out;
 }
-const inHand = (x, y) => y >= 189 && ((x - 126) / 12.6) ** 2 + ((y - 199.5) / 13) ** 2 <= 1; // right hand, in body pixels
+const inHand = (x, y) => y >= 378 && ((x - 252.5) / 25.2) ** 2 + ((y - 399.5) / 26) ** 2 <= 1; // right hand, in body pixels
 
 const colorOf = (tint, look) => tint === 'skin' ? ['skin', look.skin] : tint === 'eye' ? ['eye', look.eyeColor] : ['hair', tint === 'brow' && look.hair === 'hair-flame' ? '#96552e' : look.hairColor];
 
-// Places one layer on the full canvas. `file` is { w, h, px } with px one number per pixel.
+// Artwork is mostly air. A frame keeps only the box that has pixels in it, one byte per pixel, and its few colors.
+//   { x, y, w, h, idx, pal }   idx 0 is clear; anything else is a place in pal
+export function trim(px, w, left, fw, h) {
+  let x0 = fw, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0, i = y * w + left; x < fw; x++, i++) if (px[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+  if (x1 < 0) return { x: 0, y: 0, w: 0, h: 0, idx: new Uint8Array(0), pal: new Uint32Array(1) };
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, seen = new Map(), pal = [0], wide = new Uint16Array(cw * ch);
+  for (let y = 0, o = 0; y < ch; y++) for (let x = 0, i = (y + y0) * w + left + x0; x < cw; x++, i++, o++) {
+    const v = px[i]; if (!v) continue;
+    let n = seen.get(v); if (!n) { seen.set(v, n = pal.length); pal.push(v); } wide[o] = n;
+  }
+  return { x: x0, y: y0, w: cw, h: ch, idx: pal.length < 257 ? Uint8Array.from(wide) : wide, pal: Uint32Array.from(pal) };
+}
+const trimmed = new WeakMap(); // plain { w, h, px } files, as the tests read them
+const frameOf = (file, fw, n) => {
+  if (file.at) return file.at(n);
+  let set = trimmed.get(file); if (!set) trimmed.set(file, set = []);
+  return set[n] ??= trim(file.px, file.w, fw * n, fw, file.h);
+};
+
+// Places one layer on the canvas. A layer that is not stretched or cut keeps its pixels and only gains a position.
 function place(layer, look, file, frame) {
-  const fw = frameWidth(layer.path), left = MID - fw / 2, count = Math.max(1, Math.floor(file.w / fw)), skip = fw * (frame % count), out = new Uint32Array(W * H);
-  let swap = null;
-  if (layer.tint) { const [kind, hex] = colorOf(layer.tint, look), to = rampFor(kind, hex); swap = new Map(RAMPS[kind].map((c, i) => [pack(rgb(c)), pack(to[i])])); }
-  let side = 1;
-  if (layer.fit === 'beside') { let sum = 0; file.px.forEach((v, i) => { if (v) sum += i % file.w % fw - fw / 2; }); side = Math.sign(sum) || 1; }
-  const rigid = layer.fit === 'hand' ? spread(look, 199) : layer.fit === 'beside' ? side * Math.max(0, spread(look, 185)) : 0;
-  for (let y = Math.max(0, layer.from ?? 0); y < Math.min(H, file.h, layer.to ?? H); y++) {
-    const s = layer.fit === 'body' ? spread(look, y) : layer.fit === 'shoulders' ? spread(look, 135) : 0;
-    for (let x = 0; x < W; x++) {
+  const fw = frameWidth(layer.path), left = MID - fw / 2, f = frameOf(file, fw, frame % Math.max(1, Math.floor(file.w / fw)));
+  let pal = f.pal;
+  if (layer.tint) { const [kind, hex] = colorOf(layer.tint, look), to = rampFor(kind, hex), swap = new Map(RAMPS[kind].map((c, i) => [pack(rgb(c)), pack(to[i])])); pal = pal.map(v => swap.get(v) ?? v); }
+  const rigid = layer.fit === 'hand' ? spread(look, 398) : layer.fit === 'beside' ? (f.x + f.w / 2 < fw / 2 ? -1 : 1) * Math.max(0, spread(look, 370)) : 0;
+  const move = layer.fit === 'body' ? y => spread(look, y) : layer.fit === 'shoulders' ? () => spread(look, 270) : null;
+  const top = Math.max(f.y, layer.from ?? 0), end = Math.min(H, f.y + f.h, layer.to ?? H), rows = Math.max(0, end - top), by = [];
+  let most = 0; if (move) for (let y = top; y < end; y++) { by.push(move(y)); most = Math.max(most, Math.abs(by.at(-1))); }
+  if (!most && !layer.only) return { x: f.x + left + rigid, y: top, w: f.w, h: rows, idx: top === f.y ? f.idx : f.idx.subarray((top - f.y) * f.w), pal };
+  const x0 = Math.max(0, f.x + left + rigid - most), w = Math.min(W, f.x + left + rigid + f.w + most) - x0, idx = new f.idx.constructor(w * rows);
+  for (let y = top, o = 0; y < end; y++) {
+    const s = move ? by[y - top] : 0, line = (y - f.y) * f.w - f.x - left;
+    for (let c = 0, x = x0; c < w; c++, x++, o++) {
       let sx = x - rigid;
       if (s) {
         const d = x + .5 - MID, a = Math.abs(d);
         if (a >= OUTER + s) sx = x - Math.sign(d) * s;
         else if (a > INNER) sx = Math.floor(MID + Math.sign(d) * (INNER + (a - INNER) * (OUTER - INNER) / (OUTER + s - INNER)));
       }
-      const fx = sx - left; if (fx < 0 || fx >= fw) continue;
-      if (layer.only && !inHand(sx - (MID - 80), y)) continue;
-      const v = file.px[y * file.w + skip + fx]; if (v) out[y * W + x] = swap?.get(v) ?? v;
+      const fx = sx - left - f.x; if (fx < 0 || fx >= f.w || (layer.only && !inHand(sx - (MID - 160), y))) continue;
+      idx[o] = f.idx[line + sx];
     }
   }
-  return out;
+  return { x: x0, y: top, w, h: rows, idx, pal };
 }
 
 // Remembers placed layers, so trying on a hat redraws a hat and not a whole hero.
-export function createComposer(limit = 160) {
+export function createComposer(limit = 120) {
   const kept = new Map();
   const placed = (layer, look, file, frame) => {
     const key = JSON.stringify([layer.path, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? colorOf(layer.tint, look) : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, frame]);
@@ -108,13 +130,14 @@ export function createComposer(limit = 160) {
     if (kept.size > limit) kept.delete(kept.keys().next().value);
     return hit;
   };
-  // read(path) returns a file, or nothing if it has not arrived. pick(layer) can limit what is drawn.
-  return function compose(who, eq, read, { frame = 0, pick = () => true } = {}) {
-    const look = { ...DEFAULT_LOOK, ...who }, out = new Uint32Array(W * H);
+  // read(path) returns a file, or nothing if it has not arrived. pick(layer) can limit what is drawn. into: a canvas to reuse.
+  // rows: only fill in from one height to another, for a close-up.
+  return function compose(who, eq, read, { frame = 0, pick = () => true, into, rows: [top, end] = [0, H] } = {}) {
+    const look = { ...DEFAULT_LOOK, ...who }, out = into ? into.fill(0, top * W, end * W) : new Uint32Array(W * H);
     for (const layer of layersOf(look, eq)) {
       const file = pick(layer) && read(layer.path); if (!file) continue;
-      const px = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0);
-      for (let i = 0; i < px.length; i++) if (px[i]) out[i] = px[i];
+      const { x, y, w, h, idx, pal } = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0), a = Math.max(0, -x), b = Math.min(w, W - x);
+      for (let r = Math.max(0, top - y), last = Math.min(h, end - y); r < last; r++) { const to = (y + r) * W + x, from = r * w; for (let c = a; c < b; c++) { const v = idx[from + c]; if (v) out[to + c] = pal[v]; } }
     }
     return out;
   };

@@ -1,0 +1,21 @@
+const t=(f.frame-28)/8,W=256,TAU=6.283185,S=Math.sin,Q=Math.cos,M=Math.round,A=.17,ca=Q(A),sa=S(A),HX=174,HY=199;k.rect(0,0,255,303,null,{filled:true});
+const at=(u,v)=>[HX+u*ca+v*sa,HY+u*sa-v*ca];
+const cols={},put=(x,y,c)=>{x=M(x);y=M(y);if(x>=0&&x<W&&y>=0&&y<304)(cols[c]??=[]).push([x,y])},flush=()=>{for(const c in cols){for(let i=0;i<cols[c].length;i+=4000)k.points(cols[c].slice(i,i+4000),c);delete cols[c]}};
+const TIP=158,BASE=18;
+const half=v=>v<BASE||v>TIP?0:v>TIP-30?9.5*Math.pow((TIP-v)/30,.75):v<BASE+12?9+(BASE+12-v)*.35:9.5+1.2*S((v-30)/16);
+// tongues of fire: teardrops that leave the edges, curl and rise
+const T=[];for(let i=0;i<14;i++){const p=(t+i/14*3)%1,s=i%2?1:-1,b=14+(i>>1)*21;T.push([s*(9+p*7),b+p*30,(1-p)*8+5,30-p*8,s*(3+4*S(TAU*(p+i*.2)))])}
+for(let i=0;i<3;i++){const p=(t+i/3)%1;T.push([(i-1)*4*(1-p),TIP-18+p*16,10-p*4,34-p*8,5*S(TAU*(t+i/3))])}
+const heat=(u,v)=>{const e=half(Math.min(v,TIP-6))+7+2*S(v*.12-TAU*t+(u<0?2:0));let m=v>4&&v<TIP+6?Math.max(0,1-Math.abs(u)/(e*(v<BASE?(v-4)/14:1)+.01))*.9:0;for(const[a,b,r,h,c]of T){const y=(v-b)/h;if(y<-.4||y>1)continue;const x=u-a-c*Math.max(0,y)*Math.max(0,y)*2,w=y<0?r*Math.sqrt(Math.max(0,1-(y/.4)**2)):r*(1-y)**.8;if(w>.3){const q=1-Math.abs(x)/w;if(q>0)m=Math.max(m,Math.min(1,q*(1.15-y*.45)))}}return m};
+for(let y=0;y<204;y++)for(let x=124;x<256;x++){const dx=x+.5-HX,dy=y+.5-HY,u=dx*ca+dy*sa,v=dx*sa-dy*ca;if(v<2||v>TIP+40||Math.abs(u)>46)continue;const r=heat(u,v);if(r>.01)put(x,y,r<.14?'red.1':r<.32?'red.3':r<.5?'orange.2':r<.66?'orange.4':r<.82?'gold.4':'gold.6')}flush();
+for(let y=0;y<200;y++)for(let x=130;x<256;x++){const dx=x+.5-HX,dy=y+.5-HY,u=dx*ca+dy*sa,v=dx*sa-dy*ca,h=half(v),a=Math.abs(u);if(a>h+2||v<BASE-2||v>TIP+2)continue;if(a>h){put(x,y,'ink');continue}const e=h-a,g=S(v*.09-TAU*t);put(x,y,e<2?(g>.2?'gold.6':'orange.5'):a<1?'night.0':u<0?(e<4?'red.5':g>.5?'red.4':'red.3'):(e<4?'red.3':g>.5?'red.2':'red.1'))}flush();
+const R=[[[0,-5],[0,5],[0,-5],[4,-1],[0,1],[4,5]],[[-3,-5],[3,0],[-3,5],[3,5]],[[-3,5],[0,-5],[3,5],[-2,1],[2,1]],[[-3,-5],[-3,5],[3,-5],[3,5]],[[0,-5],[4,0],[0,5],[-4,0],[0,-5]],[[-3,-4],[3,-4],[0,0],[0,5]]];
+R.forEach((r,i)=>{const v=40+i*17,p=.5+.5*S(TAU*t-i*1.05),c=p>.66?'white':p>.3?'gold.6':'gold.4',X=j=>at(r[j][0]*.95,v-r[j][1]).map(M);if(p>.3)for(let j=0;j<r.length-1;j++){const a=X(j),b=X(j+1);for(const[m,n]of[[1,0],[-1,0],[0,1],[0,-1]])k.line(a[0]+m,a[1]+n,b[0]+m,b[1]+n,'orange.4')}for(let j=0;j<r.length-1;j++){const a=X(j),b=X(j+1);k.line(a[0],a[1],b[0],b[1],c)}});
+for(let i=0;i<4;i++){const p=(t+i*.25)%1,v=24+i*32+p*16,s=i%2?1:-1,h=15*(1-p)+5,w=4.5*(1-p)+1.5,b=at(s*8,v),m=at(s*10,v+h*.5),e=at(s*(9+3*S(TAU*p)),v+h);k.polygon([[b[0]-w,b[1]-2],[b[0],b[1]+3],[b[0]+w,b[1]-2],[m[0]+w*.7,m[1]],e,[m[0]-w*.7,m[1]]].map(q=>q.map(M)),'orange.4',{filled:true});k.polygon([[b[0]-w*.5,b[1]-1],[b[0]+w*.5,b[1]-1],m].map(q=>q.map(M)),'gold.6',{filled:true})}
+const pg=(v,c)=>k.polygon(v.map(([u,w])=>at(u,w).map(M)),c,{filled:true});
+const wing=[[0,8],[10,9],[22,16],[31,31],[33,20],[27,6],[12,-1],[0,-2]];
+for(const s of[-1,1]){const g=(o,c)=>pg(wing.map(([u,w])=>[s*(u*(1+o*.05)),w+(w>7?o:-o)*1.2]),c);g(1.7,'ink');g(0,'night.2');pg([[s*2,7],[s*10,8],[s*21,15],[s*30,28],[s*24,13],[s*11,4],[s*2,4]],'night.4');pg([[s*6,3],[s*14,4],[s*24,11],[s*13,2]],'orange.4')}
+const box=(a,b,c,d,o,c1,c2,c3)=>{pg([[a-2,b-2],[c+2,b-2],[c+2,d+2],[a-2,d+2]],o);pg([[a,b],[c,b],[c,d],[a,d]],c1);pg([[a,b],[a+(c-a)*.4,b],[a+(c-a)*.4,d],[a,d]],c2);pg([[c-1,b],[c,b],[c,d],[c-1,d]],c3)};
+box(-4,-20,4,-2,'ink','leather.2','leather.4','leather.0');for(let i=0;i<4;i++){const a=at(-4,-5-i*4),b=at(4,-7-i*4);k.line(M(a[0]),M(a[1]),M(b[0]),M(b[1]),'gold.4')}
+const orb=(u,v,r,c)=>{const[x,y]=at(u,v).map(M);k.disc(x,y,r+2,'ink');k.disc(x,y,r,c+'.2');k.disc(x-1,y-1,r-1,c+'.3');k.disc(x-1,y-1,Math.max(1,r-3),c+(S(TAU*t)>0?'.6':'.5'));k.px(x-2,y-2,'white')};orb(0,-24,6,'orange');orb(0,6,7,'red');
+for(let i=0;i<22;i++){const p=(t+i*.283)%1,s=i%2?1:-1,b=at(s*(12+(i*7)%16),24+(i*43)%130),x=b[0]+s*p*(12+(i*5)%14)+4*S(TAU*p+i),y=b[1]-p*(50+(i*11)%30),r=p<.35?2:p<.7?1:0;if(y>=0)k.rect(M(x),M(y),M(x)+r,M(y)+r,p<.35?'gold.6':p<.7?'orange.4':'red.4',{filled:true})}
