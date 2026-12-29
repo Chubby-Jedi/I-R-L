@@ -1,5 +1,5 @@
 // Google sign-in and cloud saves in real browsers, against the stand-in in cloud-server.mjs. SHOTS=folder saves screenshots.
-//   node tests/cloud-browser.mjs welcome | accounts | beta | tasks | challenge     (no argument: all)
+//   node tests/cloud-browser.mjs welcome | accounts | beta | tasks | challenge | realm     (no argument: all)
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -150,6 +150,24 @@ await step('two real friends start a challenge, finish it together, and each get
 });
 await step('with last release\'s database, everything but challenges works and says so', async () => {
   await cloud.db.query('alter function public.my_challenges() rename to my_challenges_gone'); try { const p = await device(); await signIn(p, 'quin'); await calm(p); await begin(p, 'Quin'); await go(p, 'together'); await p.getByText('Challenges could not be fetched').waitFor(); await go(p, 'friends'); assert.ok(await p.locator('#main input').count()); await log(p); await settled(p, 'quin', s => s.history.length === 1); await p.context().close(); } finally { await cloud.db.query('alter function public.my_challenges_gone() rename to my_challenges'); }
+});
+}
+if (['all', 'realm'].includes(part)) {
+story = true; let one, two, three; const at = async (p, hash) => { await p.evaluate(h => { const d = document.querySelector('#sheet'); if (d.open) d.close(); location.hash = h; }, hash); await p.waitForTimeout(600); }, tap = async (p, q) => { await p.waitForTimeout(560); await p.locator(q).first().click(); await p.waitForTimeout(150); }, RUG = 'dec-rug-braid';
+const rich = async (who, coins) => { const id = await cloud.user(who); await cloud.db.query(`update public.saves set extra_coins = extra_coins + $2, state = state || jsonb_build_object('coins', (state ->> 'coins')::int + $2), revision = revision + 1 where user_id = $1`, [id, coins]); };
+await step('furniture, a planned outfit and a due date are bought or set once and reach another device', async () => {
+  one = await device(); await signIn(one, 'rae'); await calm(one); await begin(one, 'Rae'); await settled(one, 'rae', s => s.onboarded); await rich('rae', 2000); await one.reload(); await calm(one); const start = (await remote('rae')).coins;
+  await at(one, 'stronghold'); await tap(one, '[data-act=holdedit]'); await tap(one, '.spot[data-id=rug]'); await tap(one, `[data-act=holdput][data-id="${RUG}"]`); await one.waitForTimeout(400); await one.locator(`[data-act=holdbuy][data-id="${RUG}"]`).dblclick(); await tap(one, '[data-act=holdsave]'); await settled(one, 'rae', s => s.stronghold?.rooms?.hearth?.rug === RUG);
+  let s = await remote('rae'); assert.equal(s.purchased.filter(x => x === RUG).length, 1); assert.ok([60, 50].includes(start - s.coins), `paid ${start - s.coins}`);
+  await at(one, 'dressing'); await tap(one, '[data-act=fiton][data-id=hat-wool]'); await tap(one, '[data-act=fitplan]'); await one.fill('#plan-name', 'Snow day'); await tap(one, '[data-act=plansave]'); await at(one, 'activities'); await tap(one, '#act-list [data-act=pinsheet]'); await one.fill('#due-day', '2031-05-05'); await one.locator('#due-day').dispatchEvent('change'); await settled(one, 'rae', x => x.plans?.length === 1 && Object.keys(x.journal?.due ?? {}).length === 1);
+  two = await device({ width: 1280, height: 860 }); await signIn(two, 'rae'); await calm(two); s = await local(two); assert.equal(s.stronghold.rooms.hearth.rug, RUG); assert.equal(s.plans[0].name, 'Snow day'); assert.equal(Object.values(s.journal.due)[0].day, '2031-05-05'); assert.equal(s.coins, (await remote('rae')).coins); await at(two, 'stronghold'); await shot(two, 'hold-second-device'); await two.context().close();
+});
+await step('a friend can visit only while the owner allows it, and cannot change anything', async () => {
+  three = await device({ width: 1280, height: 860 }); await signIn(three, 'sol'); await calm(three); await begin(three, 'Sol'); await settled(three, 'sol', s => s.onboarded); const [r, q] = [await cloud.user('rae'), await cloud.user('sol')]; await cloud.rpc(r, 'friend_request', { p_user: q }); await cloud.rpc(q, 'friend_respond', { p_user: r, p_accept: true });
+  const profile = async () => { await three.reload(); await calm(three); await at(three, 'fellowship'); await three.locator('[data-act=feltab][data-id=friends]').first().click(); await three.waitForTimeout(700); await tap(three, '[data-act=profile]'); await three.locator('#sheet').getByText('Rae').first().waitFor(); };
+  await profile(); assert.equal(await three.locator('[data-act=visit]').count(), 0, 'closed until the owner opens it');
+  await at(one, 'stronghold'); await tap(one, '[data-act=holdshare]'); await one.locator('#hold-share').check(); await settled(one, 'rae', s => s.stronghold.shared === true); await profile(); await tap(three, '#sheet [data-act=visit]'); assert.equal(await three.locator('#sheet .spot, #sheet [data-act=holdput], #sheet [data-act=holdbuy]').count(), 0); assert.equal(await three.locator('#sheet').getByText('Demo').count(), 0); await shot(three, 'hold-visit');
+  await one.locator('#hold-share').uncheck(); await settled(one, 'rae', s => s.stronghold.shared === false); await profile(); assert.equal(await three.locator('[data-act=visit]').count(), 0, 'and closed again'); await one.context().close(); await three.context().close();
 });
 }
 await browser.close(); server.close(); await cloud.stop();

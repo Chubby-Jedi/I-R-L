@@ -19,7 +19,7 @@ const VIEW = { phone: { viewport: { width: 390, height: 844 }, hasTouch: true, i
 const DAY = 864e5, save = p => p.evaluate(() => JSON.parse(localStorage.getItem('irl.save3'))), wait = (p, ms = 560) => p.waitForTimeout(ms), money = s => [s.coins, s.xp, s.purchased.length];
 async function open(change = {}, more = {}) {
   const c = await browser.newContext({ ...VIEW, ...more }); c.setDefaultTimeout(6000); const p = await c.newPage();
-  p.on('pageerror', e => problems.push('page error: ' + e.message)); p.on('console', m => ['error', 'warning'].includes(m.type()) && problems.push('console: ' + m.text())); p.on('response', r => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
+  p.on('pageerror', e => problems.push('page error: ' + e.message)); p.on('console', m => ['error', 'warning'].includes(m.type()) && !m.text().startsWith('Canvas2D: Multiple readback') && problems.push('console: ' + m.text())); p.on('response', r => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
   await p.goto(url); await p.locator('[data-act=local]').click(); await p.getByRole('button', { name: 'Begin the journey' }).click(); await wait(p);
   await p.evaluate(o => { const s = JSON.parse(localStorage.getItem('irl.save3')); for (const [k, v] of Object.entries(o)) s[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...s[k], ...v } : v; localStorage.setItem('irl.save3', JSON.stringify(s)); }, { coins: 3000, xp: 9000, ...change }); await p.reload(); return p;
 }
