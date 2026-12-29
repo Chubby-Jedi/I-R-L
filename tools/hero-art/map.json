@@ -406,5 +406,11 @@
  "items/aura/ascend-fun.png": {"s": "", "fr": 0},
  "items/face/face-revel.png": {"s": "", "fr": 0},
  "items/held/relic-fun.png": {"s": "", "fr": 0},
- "items/neck/neck-bells.png": {"s": "", "fr": 0}
+ "items/neck/neck-bells.png": {"s": "", "fr": 0},
+ "items/pet/friend-dragon.png": {"s": "", "fr": 0},
+ "items/pet/friend-whale.png": {"s": "", "fr": 0},
+ "items/back/friend-cape.png": {"s": "", "fr": 0},
+ "items/back/friend-cape.front.png": {"s": "", "fr": 0},
+ "items/back/friend-wings.png": {"s": "", "fr": 0},
+ "items/aura/friend-aura.png": {"s": "", "fr": 0}
 }

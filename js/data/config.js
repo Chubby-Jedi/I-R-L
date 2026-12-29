@@ -1,5 +1,5 @@
 // Every tunable number in the economy lives here.
-// Version 3 brought Entertainment, paths and slower schedules. It has its own place in storage, so a tab still running
+// Version 3 brought Leisure, paths and slower schedules. It has its own place in storage, so a tab still running
 // the last release cannot write over it. The older save is read once and left where it was.
 export const SAVE_KEY = 'irl.save3', OLD_SAVE_KEY = 'irl.save';
 export const SOCIAL_KEY = 'irl.social.demo';
@@ -69,3 +69,24 @@ export const MONTHLY_GOALS = [
   { id: 'm-cats',  name: 'Train 8 different stats',   target: 8,  coins: 60 },
   { id: 'm-tiers', name: 'Finish 3 tiers on any path', target: 3, coins: 60 },
 ];
+
+// Shown in the feedback form and sent with every report.
+export const APP_VERSION = '2026.12.30-beta';
+
+// Exceptional Effort: a bonus on a deed that went well beyond the usual. See core/boost.js for what qualifies.
+// supabase/1-schema.sql applies the same two numbers in irl.boosts().
+export const BOOST = { bonus: .25, perDay: 3, noteLength: 120 };
+
+export const PINNED_QUESTS = 6; // most weekly quests and goals a player can pin at a time
+
+// Clothing slots that can be recolored. Horns can be too.
+export const DYE_SLOTS = ['hat', 'shirt', 'jacket', 'pants', 'shoes', 'gloves', 'back'];
+
+// A friend counts once they have finished creating a hero and logged this much, on the server's clock.
+// supabase/2-catalog.sql carries these numbers to the server, which is the only one that decides.
+export const REFERRAL = { deeds: 5, days: 3, welcome: 100, freshDays: 7 };
+
+// Share of the collection that earns each collector's title.
+export const COLLECTION_MARKS = [25, 50, 75, 100];
+
+export const FEEDBACK = { textLength: 2000, shots: 2, shotBytes: 450000, perDay: 10 };

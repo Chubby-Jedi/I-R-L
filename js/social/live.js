@@ -6,6 +6,7 @@ import { TIER } from '../data/paths.js';
 import { BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
 import { cleanLook } from '../data/character.js';
 import { REACTIONS } from './demo.js';
+import { cleanColors } from '../core/colors.js';
 
 const FEATS = new Set(ACHIEVEMENTS.map(a => a.id)), num = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0, has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const NEWS = { title: id => has(TITLE, id), achievement: id => FEATS.has(id), item: id => has(BY_ID, id), tier: id => has(TIER, id) };
@@ -17,7 +18,7 @@ function cleanEvent(who, e) {
 }
 export function cleanPerson(p) {
   return {
-    id: String(p.id), username: String(p.username ?? ''), name: String(p.name ?? 'Hero').slice(0, 20), friend: p.friend === true, xp: num(p.xp), title: has(TITLE, p.title) ? p.title : 'newcomer', look: cleanLook(p.look),
+    id: String(p.id), username: String(p.username ?? ''), name: String(p.name ?? 'Hero').slice(0, 20), friend: p.friend === true, xp: num(p.xp), title: has(TITLE, p.title) ? p.title : 'newcomer', look: cleanLook(p.look), colors: cleanColors(p.colors),
     equipped: Object.fromEntries(Object.keys(SLOTS).map(k => { const id = p.equipped?.[k]; return [k, has(BY_ID, id) && BY_ID[id].slot === k ? id : DEFAULT_EQUIP[k]]; })),
     achievements: (Array.isArray(p.achievements) ? p.achievements : []).filter(id => FEATS.has(id)).slice(0, 3), stats: p.stats ? Object.fromEntries(Object.keys(CATEGORIES).map(c => [c, num(p.stats[c])])) : null,
     events: (Array.isArray(p.events) ? p.events : []).map(e => cleanEvent(p.id, e)).filter(Boolean),

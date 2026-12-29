@@ -6,8 +6,11 @@ import { CATALOG_BY_ID } from '../data/catalog.js';
 import { ACHIEVEMENTS, TITLES } from '../data/progression.js';
 import { COSMETICS, DEFAULT_EQUIP, SLOTS, RARITIES, BY_ID } from '../data/cosmetics.js';
 import { TRAITS, SECTIONS, PARTS, NEEDS, PRESETS } from '../data/character.js';
-import { status, indexToday, summarize, weeklyGoals, monthlyGoals, levelOf, titleOf, owns, undoable, recentFree, freeActivity, justLogged, lookalikes, everyActivity, findActivity } from '../core/game.js';
-import { questBoard, search, recentlyDone } from '../core/quests.js';
+import { status, indexToday, summarize, weeklyGoals, monthlyGoals, levelOf, titleOf, owns, undoable, recentFree, coinsOf, freeActivity, justLogged, lookalikes, everyActivity, findActivity } from '../core/game.js';
+import { questBoard, search, recentlyDone, weekPins, weeklyQuest } from '../core/quests.js';
+import { lookOf } from '../core/colors.js';
+import { boostMark } from './boost.js';
+import { homeTabs, pinnedSection, weekCard, weeklyGoalList, weekLeft } from './weekly.js';
 import { currentTier, indexSteps, progressOf } from '../core/tiers.js';
 import { PATHS_OF } from '../data/paths.js';
 import { deedKey } from '../core/match.js';
@@ -27,6 +30,7 @@ export * from './journey.js';
 export * from './shop.js';
 export { paths, pathSheet, tierUp } from './climb.js';
 export { outfitSheet } from './wardrobe.js';
+export { collections } from './collection.js';
 export { confirmSheet } from './parts.js';
 
 const LIVE = { ready: 0, unpaid: 1, cooldown: 2, done: 3 };
@@ -82,11 +86,11 @@ function weekPanel(s, now, sum) {
   <div class="facts"><div><b>${w?.deeds ?? 0}</b>activities</div><div><b>${w?.days.size ?? 0}</b>active days</div><div><b>${w?.coins ?? 0}</b>coins earned</div></div></section>`;
 }
 const goalRows = list => list.map(g => `<div class="goal"><p><span>${g.name}</span><span>${g.done ? 'Earned' : `+${g.coins} ${coin}`}</span></p>${bar(g.value, g.target, g.done ? 'var(--good)' : 'var(--gold)', g.name)}</div>`).join('');
-const goalsPanel = (s, now, sum) => `<section class="panel"><h2>Weekly goals</h2>${goalRows(weeklyGoals(s, now, sum))}<h2>${new Date(now).toLocaleDateString([], { month: 'long' })} goals</h2>${goalRows(monthlyGoals(s, now, sum))}<p class="soft">Goals are optional and pay out on their own. They start again each Monday and on the 1st.</p></section>`;
+const goalsPanel = (s, now, sum, monthOnly) => `<section class="panel">${monthOnly ? '' : `<h2>Weekly goals</h2>${goalRows(weeklyGoals(s, now, sum))}`}<h2>${new Date(now).toLocaleDateString([], { month: 'long' })} goals</h2>${goalRows(monthlyGoals(s, now, sum))}<p class="soft">Goals are optional and pay out on their own. They start again each Monday and on the 1st.</p></section>`;
 
 function deeds(s, list, now) {
   const u = undoable(s, now);
-  return `<ul class="hist">${list.map(e => `<li><span><b>${esc(e.name)}</b><small>${e.day === dayKey(now) ? clock(e.t) : new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + clock(e.t)}${e.bonus ? `. ${coinSources(e)}` : ''}</small></span><span class="end">${u?.id === e.id ? `<button class="opt" data-act="undo" data-id="${e.id}">Undo</button>` : ''}<span>${e.coins + e.bonus ? `+${e.coins + e.bonus} ${coin}` : 'Recorded'}</span><button class="iconbtn" data-act="share" data-id="${e.id}" ${pressed(e.shared)} aria-label="Share with friends">${icon(e.shared ? 'eye' : 'lock')}</button></span></li>`).join('')}</ul>`;
+  return `<ul class="hist">${list.map(e => `<li><span><b>${esc(e.name)}</b><small>${e.day === dayKey(now) ? clock(e.t) : new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + clock(e.t)}${e.bonus ? `. ${coinSources(e)}` : ''}</small>${boostMark(s, e, now)}</span><span class="end">${u?.id === e.id ? `<button class="opt" data-act="undo" data-id="${e.id}">Undo</button>` : ''}<span>${coinsOf(e) ? `+${coinsOf(e)} ${coin}` : 'Recorded'}</span><button class="iconbtn" data-act="share" data-id="${e.id}" ${pressed(e.shared)} aria-label="Share with friends">${icon(e.shared ? 'eye' : 'lock')}</button></span></li>`).join('')}</ul>`;
 }
 // A guest's Fellowship is a demo on this device, so the label says where a shared deed really goes.
 const privateToggle = (s, live) => `<button class="chip small" data-act="private" data-id="" ${pressed(s.settings.private)}>${icon(s.settings.private ? 'lock' : 'eye')}${s.settings.private ? 'Private check-ins' : live ? 'Sharing on' : 'Shared to demo profile'}</button>`;
@@ -96,27 +100,29 @@ const onPath = (s, now, steps) => a => {
   const id = deedKey(a.id, a.name), at = { day: dayKey(now), week: weekKey(now) }, p = (PATHS_OF[id] ?? []).find(p => currentTier(s, p)?.by.includes(id) && !s.paths.hidden.includes(p.id) && !(steps.get(p.id) ?? []).some(x => x.e.day === at.day)); if (!p) return '';
   const t = currentTier(s, p); return `Tier ${t.n} of ${esc(p.name)}, ${Math.min(progressOf(s, t, at, steps), t.need - 1)} of ${t.need}`;
 };
-export function home(s, now, live) {
+export function home(s, now, live, ui = {}) {
   const sum = summarize(s), today = dayKey(now), done = s.history.filter(e => e.day === today).reverse(), idx = indexToday(s, now);
   const board = withStatus(s, s.activities.filter(a => a.pinned && (!finished(s, a) || done.some(e => e.aid === a.id))), now, idx);
   const steps = indexSteps(s), { paths, daily, weekly, monthly } = questBoard(s, now, idx, steps), climb = onPath(s, now, steps);
   // What can be done now comes first, in its own sections. Everything else gathers below them.
-  const everything = [...board, ...daily, ...weekly, ...monthly], open = x => x.st.state === 'ready', G = Object.fromEntries(steady('home', '', [
+  const week = ui.homeTab === 'weekly', everything = week ? [...weekly, ...monthly] : [...board, ...daily], pins = weekPins(s, now, idx).map(q => ({ a: { id: 'pin-' + q.id }, st: q.st, q })), open = x => x.st.state === 'ready', G = Object.fromEntries(steady('home', week ? 'week' : '', [
+    { key: 'pins', rows: pins.filter(x => !x.q.done) }, { key: 'unpinned', rows: pins.filter(x => x.q.done) },
     { key: 'board', rows: board.filter(open) }, { key: 'daily', rows: daily.filter(open) }, { key: 'weekly', rows: weekly.filter(open) }, { key: 'monthly', rows: monthly.filter(open) },
     { key: 'resting', rows: everything.filter(x => ['cooldown', 'unpaid'].includes(x.st.state)).sort((x, y) => (x.st.wait ?? Infinity) - (y.st.wait ?? Infinity) || 0) },
     { key: 'done', rows: everything.filter(x => x.st.state === 'done') }]).map(g => [g.key, g.rows]));
   const list = (rows, o) => `<ul class="list">${rows.map(x => row(x, { ...o, climb: climb(x.a) })).join('')}</ul>`;
+  const pinned = new Set(pins.map(x => x.q.id)), accomplished = `<section class="panel"><h2>Accomplished today</h2>${done.length ? deeds(s, done, now) : `<p class="soft">Nothing yet. A glass of water is a fine first deed.</p>`}${done.length && !live ? '<p class="soft">You are playing as a guest. A deed with an open eye appears in Fellowship, under My profile, on this device only.</p>' : ''}</section>`;
   return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}</section>
-  <div class="page">${journeyNotice(s, now)}<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done` : ''}</span></div><div class="opts">${privateToggle(s, live)}<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button></div>
+  <div class="page">${journeyNotice(s, now)}${pinnedSection(s, now, G.pins.map(x => x.q))}${homeTabs(week ? 'weekly' : 'daily', { daily: [...board, ...daily].filter(open).length, weekly: weekly.filter(open).length })}
+  ${week ? `<section class="list"><div class="head"><h1>This week's quests</h1><span class="soft">${weekLeft(now)}</span></div><div class="opts"><button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button></div>
+  ${G.weekly.length ? `<ul class="list">${G.weekly.map(x => weekCard(s, weeklyQuest(s, x.a.id, now, idx), now, { pinned: pinned.has(x.a.id), swap: true })).join('')}</ul>` : '<p class="soft">No weekly quests are open. New ones arrive on Monday.</p>'}</section>${weeklyGoalList(s, now, sum, idx)}` : `<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done` : ''}</span></div><div class="opts">${privateToggle(s, live)}<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button></div>
   ${G.board.length ? list(G.board) : board.length ? '<p class="soft">Your board is clear for now.</p>' : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>
-  ${pathsOnHome(s, paths)}
-  ${G.daily.length ? `<section class="list"><div class="head"><h2>Fresh today</h2><span class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</span></div>${list(G.daily, { swap: 'daily' })}</section>` : ''}
-  ${G.weekly.length ? `<section class="list"><div class="head"><h2>This week's quests</h2><span class="soft">New ones on Monday</span></div>${list(G.weekly, { swap: 'weekly' })}</section>` : ''}
-  ${G.monthly.length ? `<section class="list"><div class="head"><h2>Before the month is out</h2><span class="soft">No rush at all</span></div>${list(G.monthly, { swap: 'monthly' })}</section>` : ''}
+  ${pathsOnHome(s, paths)}`}
+  ${!week && G.daily.length ? `<section class="list"><div class="head"><h2>Fresh today</h2><span class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</span></div>${list(G.daily, { swap: 'daily' })}</section>` : ''}
+  ${week && G.monthly.length ? `<section class="list"><div class="head"><h2>Before the month is out</h2><span class="soft">No rush at all</span></div>${list(G.monthly, { swap: 'monthly' })}</section>` : ''}
   ${G.resting.length ? `<section class="list group resting"><div class="head"><h2>${icon('clock')}On cooldown</h2><span class="soft">Rewards come back later</span></div>${list(G.resting)}</section>` : ''}
   ${G.done.length ? `<section class="list group finished"><div class="head"><h2>${icon('check')}Completed</h2><span class="soft">Nothing left to do here</span></div>${list(G.done)}</section>` : ''}
-  <section class="panel"><h2>Accomplished today</h2>${done.length ? deeds(s, done, now) : `<p class="soft">Nothing yet. A glass of water is a fine first deed.</p>`}${done.length && !live ? '<p class="soft">You are playing as a guest. A deed with an open eye appears in Fellowship, under My profile, on this device only.</p>' : ''}</section>
-  ${weekPanel(s, now, sum)}${goalsPanel(s, now, sum)}</div></div>`;
+  ${week ? weekPanel(s, now, sum) + goalsPanel(s, now, sum, true) : accomplished}</div></div>`;
 }
 export function questSheet(s) {
   const count = (kind, label) => `<fieldset><legend>${label}</legend><div class="opts">${[...Array(LIMITS.quests + 1)].map((_, n) => `<button type="button" class="opt" data-act="questcount" data-key="${kind}" data-id="${n}" ${pressed(s.quests[kind] === n)}>${n || 'None'}</button>`).join('')}</div></fieldset>`;
@@ -180,8 +186,8 @@ const same = (a, b) => Object.keys(TRAITS).every(k => a[k] === b[k]);
 export const makerStage = m => figure({ name: 'Your', look: m.look, equipped: m.bare ? { background: m.wear.background, ...plain(m) } : m.wear }, 'Your hero, live preview');
 export const makerControls = m => `<div class="makertabs" role="group" aria-label="What to change">${Object.entries(TABS).map(([k, n]) => `<button type="button" data-act="section" data-id="${k}" ${pressed(m.section === k)} aria-label="${n}">${SHORT[k] ?? n}</button>`).join('')}</div>
   <div class="makerhead"><h2>${TABS[m.section]}</h2><div class="acts"><button type="button" class="btn" data-act="reroll" data-id="${m.section}">${icon('dice')}Randomize ${(SHORT[m.section] ?? TABS[m.section]).toLowerCase()}</button><button type="button" class="btn" data-act="randomize">${icon('dice')}Randomize all</button></div></div>
-  ${m.section === 'race' ? `<p class="soft">A race is a starting point. Mix any feature with any other afterwards. No race is stronger than another.</p><div class="picks presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" data-act="preset" data-id="${k}" ${pressed(same(m.look, p.look))}>${hero(p.look, plain(m), { view: CROPS.crest })}<span>${p.name}</span></button>`).join('')}</div>`
-    : m.section === 'wear' ? Object.keys(STARTER).map(slot => group(slot, SLOTS[slot].name, m, `<div class="picks">${starters(slot).map(c => option(slot, c.id, m.wear[slot] === c.id, hero(m.look, { ...plain(m), [slot]: c.id }, { view: CROPS[slot] }), c.name)).join('')}</div>`)).join('')
+  ${m.section === 'race' ? `<p class="soft">A race is a starting point. Mix any feature with any other afterwards. No race is stronger than another.</p><div class="picks presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" data-act="preset" data-id="${k}" ${pressed(same(m.look, p.look))}>${hero(lookOf(p), plain(m), { view: CROPS.crest })}<span>${p.name}</span></button>`).join('')}</div>`
+    : m.section === 'wear' ? Object.keys(STARTER).map(slot => group(slot, SLOTS[slot].name, m, `<div class="picks">${starters(slot).map(c => option(slot, c.id, m.wear[slot] === c.id, hero(lookOf(m), { ...plain(m), [slot]: c.id }, { view: CROPS[slot] }), c.name)).join('')}</div>`)).join('')
     : `${PARTS[m.section] ? `<div class="chips parts" role="group" aria-label="Part of ${TABS[m.section].toLowerCase()}">${Object.entries(PARTS[m.section]).map(([k, n]) => `<button type="button" class="chip" data-act="part" data-id="${k}" ${pressed(partOf(m) === k)}>${n}</button>`).join('')}</div>` : ''}${Object.keys(TRAITS).filter(k => TRAITS[k].section === m.section && (!PARTS[m.section] || TRAITS[k].part === partOf(m)) && (!NEEDS[k] || m.look[NEEDS[k]] !== 'none')).map(k => trait(k, m)).join('')}`}`;
 const bareSwitch = m => `<button type="button" class="btn" data-act="bare" ${pressed(m.bare)}>${icon(m.bare ? 'eye' : 'eyeoff')}${m.bare ? 'Show gear' : 'Hide gear'}</button>`;
 const resetButton = `<button type="button" class="btn" data-act="resetlook">${icon('undo')}Reset</button>`;
@@ -288,15 +294,16 @@ export const CAST = [
 export const castFigure = i => `${hero(CAST[i].look, CAST[i].equipped, { label: `Example hero: ${CAST[i].name}`, rich: true })}<div class="who"><b>${CAST[i].name}</b><span class="dots">${CAST.map((c, k) => `<button data-act="cast" data-id="${k}" ${pressed(k === i)} aria-label="Show ${c.name}"></button>`).join('')}</span></div>`;
 const G_LOGO = '<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 export const googleButton = `<button class="google" data-act="signin">${G_LOGO}<span>Sign in with Google</span></button>`;
-export const landing = ready => `<div class="landing"><div class="view"><img class="vista pix" src="${globalThis.IRL_ART?.['ui/welcome.png'] ?? ART + 'ui/welcome.png'}" width="480" height="300" alt=""><div class="mast"><h1>I-R-L</h1><p>Level up your real life.</p></div>
+export const landing = (ready, invited) => `<div class="landing"><div class="view"><img class="vista pix" src="${globalThis.IRL_ART?.['ui/welcome.png'] ?? ART + 'ui/welcome.png'}" width="480" height="300" alt=""><div class="mast"><h1>I-R-L</h1><p>Level up your real life.</p></div>
   <div id="cast" class="cast">${castFigure(0)}</div></div>
-  <div class="gate">${googleButton}<p>${ready ? 'Your hero, coins and progress follow you to every device.' : 'With an account, your hero, coins and progress will follow you to every device. Sign-in is not switched on yet.'}</p><button class="btn" data-act="local">Play without an account</button><small>Progress is then saved on this device only. You can move it to an account later.</small></div></div>`;
-const totals = s => `<div class="panel bare save"><span class="face">${hero(s.look, s.equipped, { view: CROPS.bust })}</span><div><b>${esc(s.name)}, level ${levelOf(s.xp).level}</b><small>${plural(s.coins, 'coin')}, ${plural(s.history.length, 'activity', 'activities')}, ${plural(COSMETICS.filter(c => (c.price || c.reward) && owns(s, c.id)).length, 'item')}</small></div></div>`;
+  <div class="gate">${invited ? '<p class="invited"><b>A friend invited you.</b> Sign in with a new account to accept.</p>' : ''}${googleButton}<p>${ready ? 'Your hero, coins and progress follow you to every device.' : 'With an account, your hero, coins and progress will follow you to every device. Sign-in is not switched on yet.'}</p><button class="btn" data-act="local">Play without an account</button><small>Progress is then saved on this device only. You can move it to an account later.</small></div></div>`;
+const totals = s => `<div class="panel bare save"><span class="face">${hero(lookOf(s), s.equipped, { view: CROPS.bust })}</span><div><b>${esc(s.name)}, level ${levelOf(s.xp).level}</b><small>${plural(s.coins, 'coin')}, ${plural(s.history.length, 'activity', 'activities')}, ${plural(COSMETICS.filter(c => (c.price || c.reward) && owns(s, c.id)).length, 'item')}</small></div></div>`;
 export const moveSheet = s => `<div data-stay></div><div class="head"><h2 id="sheet-title">Bring your progress along?</h2></div><p>You are signed in, and this account has no hero yet. This one lives on this device:</p>${totals(s)}<p class="soft">Moving takes everything: coins, stats, items, outfits, history and Journey rewards. It happens once.</p><button class="btn gold wide" data-act="move-yes">Move my progress</button><button class="btn wide" data-act="move-no">Start a new hero instead</button><p class="soft">A new hero leaves the one on this device where it is.</p>`;
 export const joinSheet = (cloud, local) => `<div data-stay></div><div class="head"><h2 id="sheet-title">Two heroes found</h2></div><p>Your account already has a hero:</p>${totals(cloud)}<p>This device has another:</p>${totals(local)}<p class="soft">They cannot be combined, because the same coins could be counted twice. Nothing is deleted either way.</p><button class="btn gold wide" data-act="join-yes">Continue with my account</button><button class="btn wide" data-act="join-no">Sign out and stay on this device</button>`;
 const CLOUD_SAYS = { saved: 'Everything is saved to your account.', saving: 'Saving to your account…', offline: 'You are offline. Changes are kept on this device and upload when you reconnect.' };
 
 export const settings = (s, saved, hasBackup, cloud) => `${sheetHead('Settings')}${saved ? '' : '<p class="err">This browser is blocking storage, so progress will be lost when you close the page. Copy your save below.</p>'}
+<button class="btn wide" data-act="feedback">${icon('quill')}Send beta feedback</button>${cloud?.admin ? `<button class="btn wide" data-act="fblist" data-id="new">${icon('scroll')}Read tester feedback</button>` : ''}
 <label class="switch"><input type="checkbox" id="calm" ${s.settings.calm ? 'checked' : ''}>Reduce motion</label>
 <div class="panel bare"><h3>Account</h3>${cloud ? `<p>Signed in${cloud.username ? ` as <b>@${esc(cloud.username)}</b>` : ''}. ${CLOUD_SAYS[cloud.status]}</p><div class="acts"><button class="btn" data-act="syncnow">Save now</button><button class="btn" data-act="signout">Sign out</button></div>` : `<p class="soft">Sign in to keep this hero on every device. You will be asked before anything moves.</p>${googleButton}`}</div>
 <div class="panel bare"><h3>Back up your save</h3><p class="soft">${cloud ? 'Your account keeps your save. You can also keep your own copy.' : 'Progress lives only in this browser. Keep a copy somewhere safe.'}</p><div class="acts"><button class="btn" data-act="export">Download file</button><button class="btn" data-act="copy">Copy as text</button></div></div>

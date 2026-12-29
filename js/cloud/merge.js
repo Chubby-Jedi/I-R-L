@@ -1,7 +1,8 @@
 // Joins two versions of one player's save that both grew from `base`: `mine` on this device, `theirs` in the cloud.
 // The cloud copy is the starting point. New deeds from this device are played onto it by the normal rules, so a daily
 // done on two devices pays once. Choices, such as the outfit, come from this device only if they were changed here.
-import { complete, findActivity, takeBack } from '../core/game.js';
+import { complete, coinsOf, findActivity, takeBack } from '../core/game.js';
+import { boost } from '../core/boost.js';
 import { samePeriod, paid } from '../core/rhythm.js';
 import { deedKey } from '../core/match.js';
 import { validate } from '../core/save.js';
@@ -21,10 +22,12 @@ export function merge(base, mine, theirs) {
       for (const x of mine[k]) if (!was.has(x.id) && !s[k].some(y => y.id === x.id)) s[k].push(x);
     } else s[k] = structuredClone(mine[k]);
   }
+  // Colors join up item by item, so a hat painted here and boots painted there both keep their paint.
+  for (const id of new Set([...Object.keys(mine.colors), ...Object.keys(base.colors)])) if (!same(mine.colors[id], base.colors[id])) { if (mine.colors[id]) s.colors[id] = structuredClone(mine.colors[id]); else delete s.colors[id]; }
   // A deed undone here is undone there too.
   const left = new Set(mine.history.map(e => e.id));
   for (const e of [...s.history].reverse()) if (old.has(e.id) && !left.has(e.id)) {
-    s.history = s.history.filter(x => x.id !== e.id); s.coins = Math.max(0, s.coins - e.coins - e.bonus); takeBack(s, e);
+    s.history = s.history.filter(x => x.id !== e.id); s.coins = Math.max(0, s.coins - coinsOf(e)); takeBack(s, e);
   }
   const fresh = mine.history.filter(e => !old.has(e.id) && !have.has(e.id)).sort((a, b) => a.t - b.t);
   for (const e of fresh) {
@@ -41,6 +44,8 @@ export function merge(base, mine, theirs) {
     s.history.push(...later);
   }
   for (const e of s.history) { const m = mine.history.find(x => x.id === e.id), b = base.history.find(x => x.id === e.id); if (m && b && m.shared !== b.shared) e.shared = m.shared; }
+  // Exceptional Effort marked here. The rules decide again, so two devices cannot mark more than the day allows.
+  for (const m of mine.history) if (m.boost && !base.history.find(x => x.id === m.id)?.boost) boost(s, m.id, m.boost.note, m.t);
   return validate(s);
 }
 // The step on a path may already have been taken elsewhere that day. The deed still counts.

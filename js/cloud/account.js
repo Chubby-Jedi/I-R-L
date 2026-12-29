@@ -43,7 +43,7 @@ export function openAccount(storage, uid, onChange) {
   const base = () => { try { const b = JSON.parse(storage.getItem(baseOf(uid)) ?? storage.getItem(oldBaseOf(uid))); return b ? { revision: b.revision, state: validate(b.state) } : null; } catch { return null; } };
   const setBase = (revision, state) => { try { storage.setItem(baseOf(uid), text({ revision, state })); } catch { /* the next sync starts from the cloud */ } };
   const say = v => { status = v; if (!closed) onChange(v); };
-  const learn = r => { info = { username: r.username, today: r.today }; return r; };
+  const learn = r => { info = { username: r.username, today: r.today, admin: r.admin === true }; return r; };
   // Takes a newer cloud save, keeping anything done here since `from`.
   const adopt = (r, from) => { store.load(); const theirs = validate(r.state), mine = store.state, next = from && text(mine) !== text(from) ? merge(from, mine, theirs) : theirs; setBase(r.revision, theirs); store.set(next); return next; };
   const dirty = () => { const b = base(); store.load(); return !b || text(b.state) !== text(store.state); };
@@ -73,13 +73,13 @@ export function openAccount(storage, uid, onChange) {
   const online = () => sync(), seen = () => { if (!document.hidden) sync(); }, ear = setInterval(() => { if (!document.hidden) sync(); }, 60000);
   addEventListener('online', online); document.addEventListener('visibilitychange', seen);
   return {
-    uid, store, sync, soon, dirty, get status() { return status; }, get username() { return info.username; }, get key() { return keyOf(uid); },
+    uid, store, sync, soon, dirty, get status() { return status; }, get username() { return info.username; }, get admin() { return info.admin === true; }, get key() { return keyOf(uid); },
     look: async () => learn(await call('my_account', { p_timezone: zone() })),
     start: async state => { const r = learn(await call('create_save', { p_state: state, p_timezone: zone() })); setBase(r.revision, validate(r.state)); store.set(validate(r.state)); say('saved'); return !r.exists; },
     loaded: () => !!base(),
     // The player has chosen this account on this device, so it opens without asking again.
     known: () => !!base() && storageHas(storage, 'irl.joined.' + uid), choose() { try { storage.setItem('irl.joined.' + uid, '1'); } catch { /* asked again next time */ } },
-    claim: () => decide('claim_journey', {}), buy: id => decide('purchase_item', { p_item: id }),
+    claim: () => decide('claim_journey', {}), buy: id => decide('purchase_item', { p_item: id }), claimReferral: n => decide('claim_referral', { p_n: n }),
     rename: async u => { const r = await call('set_username', { p_username: u }); if (r.username) info.username = r.username; return r; },
     close() { closed = true; clearTimeout(timer); clearInterval(ear); removeEventListener('online', online); document.removeEventListener('visibilitychange', seen); },
     async signOut() { this.close(); try { storage.removeItem(LAST); } catch { /* nothing to forget */ } 

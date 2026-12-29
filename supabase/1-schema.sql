@@ -74,10 +74,38 @@ alter table public.activity_rules add column if not exists same text;
 create table if not exists public.tier_prizes (id text primary key, path text not null, tier integer not null, cat text not null, prize integer not null);
 create table if not exists public.activity_phrases (phrase text primary key, id text not null, words text[] not null, alias boolean not null);
 create table if not exists public.plain_words (word text primary key, kind text not null, root text not null default '');
+-- Exceptional Effort: which activities may take the bonus, and one row with its rules. Filled by 2-catalog.sql from js/core/boost.js.
+alter table public.activity_rules add column if not exists boost boolean not null default false;
+create table if not exists public.boost_rules (id integer primary key check (id = 1), bonus numeric not null, per_day integer not null, cats text[] not null, words text not null);
+
+-- Inviting friends. A code says nothing about its owner. One row per invited player, so nobody can be counted twice.
+create table if not exists public.referral_rules (id integer primary key check (id = 1), deeds integer not null, days integer not null, welcome integer not null, fresh_days integer not null);
+create table if not exists public.referral_rewards (n integer primary key, item text not null, title text);
+create table if not exists public.referral_codes (user_id uuid primary key references public.profiles (user_id) on delete cascade, code text not null unique, created_at timestamptz not null default now());
+create table if not exists public.referrals (
+  friend uuid primary key references public.profiles (user_id) on delete cascade,
+  inviter uuid not null references public.profiles (user_id) on delete cascade,
+  created_at timestamptz not null default now(), qualified_at timestamptz, check (friend <> inviter)
+);
+create index if not exists referrals_inviter on public.referrals (inviter);
+-- Deeds the server saw an invited player log, dated by the server's clock and not by the browser's.
+create table if not exists public.referral_deeds (friend uuid not null references public.referrals (friend) on delete cascade, deed text not null, day date not null, primary key (friend, deed));
+create table if not exists public.referral_claims (user_id uuid not null references public.profiles (user_id) on delete cascade, n integer not null, claimed_at timestamptz not null default now(), primary key (user_id, n));
+
+-- Beta feedback. Players can send it and never read it back. Only the accounts listed in admins can, through review_feedback().
+create table if not exists public.admins (user_id uuid primary key references public.profiles (user_id) on delete cascade);
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  user_id uuid references public.profiles (user_id) on delete set null,
+  kind text not null check (kind in ('bug', 'idea', 'art')), body text not null check (length(body) between 3 and 2000),
+  version text not null, device text not null, screen text not null,
+  status text not null default 'new' check (status in ('new', 'seen', 'done')), created_at timestamptz not null default now()
+);
+create table if not exists public.feedback_shots (feedback_id bigint not null references public.feedback (id) on delete cascade, n integer not null, image text not null, primary key (feedback_id, n));
 
 -- ---- Row-level security
 do $$ declare t text; begin
-  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','tier_prizes','activity_phrases','plain_words'] loop
+  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','tier_prizes','activity_phrases','plain_words','boost_rules','referral_rules','referral_rewards','referral_codes','referrals','referral_deeds','referral_claims','admins','feedback','feedback_shots'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
@@ -121,20 +149,29 @@ create or replace function irl.earned(p_state jsonb, out coins bigint, out xp bi
   feats as (select sum(a.coins) as c from public.achievements a where jsonb_typeof(p_state -> 'achievements') = 'object' and p_state -> 'achievements' ? a.id),
   -- A path takes one step a day at most, so nobody has finished more tiers than the days they stepped on it.
   steps as (select tp.path, count(distinct e ->> 'day') as days from deeds cross join lateral jsonb_array_elements_text(irl.list(e -> 'steps')) k join public.tier_prizes tp on tp.id = k group by tp.path),
+  -- Exceptional Effort: never more than the bonus on what the deed itself paid, for so many deeds a day.
+  extra as (select sum(bc) as c, sum(bx) as x from (select least(irl.whole(e #> '{boost,coins}', 50), greatest(1, round(c * b.bonus))) as bc, least(irl.whole(e #> '{boost,xp}', 50), greatest(1, round(x * b.bonus))) as bx,
+      row_number() over (partition by e ->> 'day' order by c desc) as nth, b.per_day from deeds cross join public.boost_rules b where c > 0 and jsonb_typeof(e -> 'boost') = 'object') q where nth <= per_day),
   climbs as (select sum(tp.prize) as c from public.tier_prizes tp join steps st on st.path = tp.path and st.days >= tp.tier where jsonb_typeof(p_state -> 'tiers') = 'object' and p_state -> 'tiers' ? tp.id)
-  select (coalesce((select sum(c) from by_day), 0) + coalesce((select c from goals), 0) + coalesce((select c from feats), 0) + coalesce((select c from climbs), 0))::bigint,
-    (coalesce((select sum(x) from by_day), 0) + coalesce((select c from climbs), 0))::bigint $$;
+  select (coalesce((select sum(c) from by_day), 0) + coalesce((select c from goals), 0) + coalesce((select c from feats), 0) + coalesce((select c from climbs), 0) + coalesce((select c from extra), 0))::bigint,
+    (coalesce((select sum(x) from by_day), 0) + coalesce((select c from climbs), 0) + coalesce((select x from extra), 0))::bigint $$;
 
 -- The parts of a save that only the server may decide, put back over whatever the browser sent.
 create or replace function irl.settle(p_user uuid, p_state jsonb, p_extra_coins integer, p_extra_xp integer, p_old_spent bigint) returns jsonb language plpgsql stable set search_path = '' as $$
-declare spent bigint; bought jsonb; claims jsonb; e record; had bigint;
+declare spent bigint; bought jsonb; claims jsonb; e record; had bigint; won jsonb; no text[]; bare text[]; s jsonb := p_state;
 begin
+  -- Rewards for inviting friends are worn only by players who claimed them here.
+  select coalesce(jsonb_agg(n order by n), '[]') into won from public.referral_claims where user_id = p_user;
+  select coalesce(array_agg(item) filter (where item is not null), '{}'), coalesce(array_agg(title) filter (where title is not null), '{}') into no, bare from public.referral_rewards where not won @> to_jsonb(n);
+  if jsonb_typeof(s -> 'equipped') = 'object' then s := jsonb_set(s, '{equipped}', (select coalesce(jsonb_object_agg(key, case when value #>> '{}' = any (no) then 'null'::jsonb else value end), '{}') from jsonb_each(s -> 'equipped'))); end if;
+  if irl.list(s -> 'titles') ?| bare then s := jsonb_set(s, '{titles}', (s -> 'titles') - bare); end if;
+  if s ->> 'title' = any (bare) then s := jsonb_set(s, '{title}', 'null'); end if;
   select coalesce(sum(price), 0) + p_old_spent, coalesce(jsonb_agg(item_id order by bought_at, item_id), '[]') into spent, bought from public.purchases where user_id = p_user;
   select coalesce(jsonb_object_agg(journey, days), '{}') into claims from (
     select journey, jsonb_agg(jsonb_build_object('day', to_char(day, 'YYYY-MM-DD'), 't', floor(extract(epoch from claimed_at) * 1000)::bigint) order by n) as days from public.journey_claims where user_id = p_user group by journey) j;
   select * into e from irl.earned(p_state);
   had := irl.whole(p_state -> 'coins') + irl.whole(p_state -> 'spent');
-  return p_state || jsonb_build_object('purchased', bought, 'spent', spent, 'journeys', claims,
+  return s || jsonb_build_object('referral', jsonb_build_object('claimed', won, 'welcome', exists (select 1 from public.referrals where friend = p_user and qualified_at is not null)),'purchased', bought, 'spent', spent, 'journeys', claims,
     'coins', greatest(0, least(had, e.coins + p_extra_coins) - spent), 'xp', least(irl.whole(p_state -> 'xp'), e.xp + p_extra_xp));
 end $$;
 
@@ -213,6 +250,51 @@ begin
   return s;
 end $$;
 
+-- Exceptional Effort, decided again here. A bonus that is new in this save stays only if the deed may take one, was logged today or
+-- yesterday where the player lives, is the first of its kind that day and is within the day's allowance. The same rules as js/core/boost.js.
+create or replace function irl.boosts(p_user uuid, p_old jsonb, p_state jsonb) returns jsonb language plpgsql stable set search_path = '' as $$
+declare s jsonb := p_state; rule public.boost_rules; d record; k text; may boolean; today date; bc bigint; bx bigint; drops text[] := '{}'; used jsonb := '{}'; keys jsonb := '{}'; day text; cx bigint;
+begin
+  if not jsonb_path_exists(s, '$.history[*].boost') then return s; end if;
+  select * into rule from public.boost_rules; select (now() at time zone timezone)::date into today from public.profiles where user_id = p_user;
+  for d in select e, exists (select 1 from jsonb_array_elements(irl.list(p_old -> 'history')) o where o ->> 'id' = e ->> 'id' and o #> '{boost,coins}' = e #> '{boost,coins}' and o #> '{boost,xp}' = e #> '{boost,xp}') as kept
+    from jsonb_array_elements(irl.list(s -> 'history')) e where e ? 'boost' order by 2 desc, irl.whole(e -> 't', 9000000000000) loop
+    day := coalesce(d.e ->> 'day', ''); k := coalesce(irl.deed_key(d.e ->> 'aid', coalesce(d.e ->> 'name', '')), ''); bc := irl.whole(d.e -> 'coins', 50); bx := irl.whole(d.e -> 'xp', 50);
+    may := d.kept;
+    if not may and rule.id is not null then
+      may := bc > 0 and d.e ->> 'effort' is distinct from 'quick' and coalesce((select boost from public.activity_rules where id = k), d.e ->> 'cat' = any (rule.cats) and coalesce(d.e ->> 'name', '') !~* rule.words)
+        and day in (to_char(today, 'YYYY-MM-DD'), to_char(today - 1, 'YYYY-MM-DD')) and irl.whole(used -> day) < rule.per_day and not coalesce(keys -> day, '[]') ? k
+        and irl.whole(d.e #> '{boost,coins}', 1000) <= greatest(1, round(bc * rule.bonus)) and irl.whole(d.e #> '{boost,xp}', 1000) <= greatest(1, round(bx * rule.bonus));
+    end if;
+    if coalesce(may, false) then
+      used := used || jsonb_build_object(day, irl.whole(used -> day) + 1); keys := keys || jsonb_build_object(day, coalesce(keys -> day, '[]') || to_jsonb(k));
+    else
+      drops := drops || (d.e ->> 'id'); bc := irl.whole(d.e #> '{boost,coins}', 1000); bx := irl.whole(d.e #> '{boost,xp}', 1000); cx := irl.whole(s #> array['catXp', d.e ->> 'cat']);
+      s := s || jsonb_build_object('coins', greatest(0, irl.whole(s -> 'coins') - bc), 'xp', greatest(0, irl.whole(s -> 'xp') - bx));
+      if d.e ->> 'cat' is not null and jsonb_typeof(s -> 'catXp') = 'object' then s := jsonb_set(s, array['catXp', d.e ->> 'cat'], to_jsonb(greatest(0, cx - bx))); end if;
+    end if;
+  end loop;
+  if cardinality(drops) > 0 then s := jsonb_set(s, '{history}', (select jsonb_agg(case when e ->> 'id' = any (drops) then e - 'boost' else e end order by o) from jsonb_array_elements(s -> 'history') with ordinality q(e, o))); end if;
+  return s;
+end $$;
+
+-- Notes the paid deeds an invited player has just logged, and says whether they have now really started playing.
+create or replace function irl.settle_in(p_user uuid, p_old jsonb, p_state jsonb) returns boolean language plpgsql set search_path = '' as $$
+declare r public.referral_rules; got record;
+begin
+  if not exists (select 1 from public.referrals where friend = p_user and qualified_at is null) then return false; end if;
+  select * into r from public.referral_rules; if not found then return false; end if;
+  insert into public.referral_deeds select p_user, e ->> 'id', (now() at time zone p.timezone)::date from jsonb_array_elements(irl.list(p_state -> 'history')) e, public.profiles p
+    where p.user_id = p_user and length(e ->> 'id') between 1 and 80 and irl.whole(e -> 'coins') > 0 and irl.whole(e -> 't', 9000000000000) > (extract(epoch from now()) - 172800) * 1000
+      and not exists (select 1 from jsonb_array_elements(irl.list(p_old -> 'history')) o where o ->> 'id' = e ->> 'id') on conflict do nothing;
+  -- A deed that was undone afterwards does not count.
+  select count(*) as deeds, count(distinct d.day) as days into got from public.referral_deeds d where d.friend = p_user
+    and exists (select 1 from jsonb_array_elements(irl.list(p_state -> 'history')) e where e ->> 'id' = d.deed and irl.whole(e -> 'coins') > 0);
+  if p_state -> 'onboarded' is distinct from 'true' or got.deeds < r.deeds or got.days < r.days then return false; end if;
+  update public.referrals set qualified_at = now() where friend = p_user and qualified_at is null; delete from public.referral_deeds where friend = p_user;
+  return true;
+end $$;
+
 create or replace function irl.check_state(p_state jsonb) returns void language plpgsql immutable set search_path = '' as $$
 begin
   if jsonb_typeof(p_state) is distinct from 'object' or p_state ->> 'app' is distinct from 'i-r-l' or jsonb_typeof(p_state -> 'version') is distinct from 'number'
@@ -229,7 +311,8 @@ create or replace function irl.keep_zone(p_user uuid, p_zone text) returns void 
   where user_id = p_user and p_zone is not null and timezone <> irl.known_zone(p_zone) and timezone_set_at < now() - interval '20 hours' $$;
 
 create or replace function irl.answer(p_user uuid) returns jsonb language sql stable set search_path = '' as $$
-  select jsonb_build_object('username', p.username, 'timezone', p.timezone, 'today', to_char(now() at time zone p.timezone, 'YYYY-MM-DD'), 'state', s.state, 'revision', s.revision)
+  select jsonb_build_object('username', p.username, 'timezone', p.timezone, 'today', to_char(now() at time zone p.timezone, 'YYYY-MM-DD'), 'state', s.state, 'revision', s.revision,
+    'admin', exists (select 1 from public.admins a where a.user_id = p.user_id))
   from public.profiles p left join public.saves s using (user_id) where p.user_id = p_user $$;
 
 -- ---- The account and its save
@@ -272,7 +355,7 @@ end $$;
 
 -- Stores a change made on top of revision p_base. If another device was faster, nothing is written and the newer save comes back.
 create or replace function public.push_save(p_state jsonb, p_base bigint, p_timezone text default null) returns jsonb language plpgsql security definer set search_path = '' as $$
-declare me uuid := irl.me(); old public.saves;
+declare me uuid := irl.me(); old public.saves; next jsonb; gift integer := 0;
 begin
   perform irl.check_state(p_state);
   select * into old from public.saves where user_id = me for update;
@@ -282,7 +365,9 @@ begin
   if old.revision <> p_base then return irl.answer(me) || '{"conflict": true}'; end if;
   insert into public.save_backups values (me, current_date, old.state, old.revision) on conflict do nothing;
   delete from public.save_backups where user_id = me and day < current_date - 14;
-  update public.saves set state = irl.settle(me, irl.judge(old.state, p_state), old.extra_coins, old.extra_xp, old.old_spent), revision = revision + 1, updated_at = now() where user_id = me;
+  next := irl.boosts(me, old.state, irl.judge(old.state, p_state));
+  if irl.settle_in(me, old.state, next) then select welcome into gift from public.referral_rules; next := next || jsonb_build_object('coins', irl.whole(next -> 'coins') + gift); end if;
+  update public.saves set state = irl.settle(me, next, old.extra_coins + gift, old.extra_xp, old.old_spent), extra_coins = old.extra_coins + gift, revision = revision + 1, updated_at = now() where user_id = me;
   perform irl.keep_zone(me, p_timezone);
   return irl.answer(me);
 end $$;
@@ -322,6 +407,78 @@ begin
   return irl.answer(me) || jsonb_build_object('journey', j.id, 'day', j.done + 1, 'complete', j.done + 1 = j.days);
 end $$;
 
+-- ---- Inviting friends. Only counts come back: never a name, an account id or an email address.
+create or replace function public.my_referrals() returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); mine text; tries integer := 0; letters constant text := 'ABCDEFGHJKMNPQRSTVWXYZ23456789'; made text;
+begin
+  select code into mine from public.referral_codes where user_id = me;
+  while mine is null loop
+    select string_agg(substr(letters, 1 + (get_byte(b, i) % 30), 1), '') into made from (select decode(replace(gen_random_uuid()::text, '-', ''), 'hex') as b) r, unnest(array[0, 1, 2, 3, 4, 5, 10, 11]) i;
+    begin insert into public.referral_codes (user_id, code) values (me, made) on conflict (user_id) do nothing; exception when unique_violation then tries := tries + 1; if tries > 5 then raise; end if; end;
+    select code into mine from public.referral_codes where user_id = me;
+  end loop;
+  return jsonb_build_object('code', mine, 'joined', (select count(*) from public.referrals where inviter = me and qualified_at is not null), 'waiting', (select count(*) from public.referrals where inviter = me and qualified_at is null),
+    'claimed', coalesce((select jsonb_agg(n order by n) from public.referral_claims where user_id = me), '[]'),
+    'invited', (select jsonb_build_object('done', qualified_at is not null, 'deeds', (select count(*) from public.referral_deeds where friend = me), 'days', (select count(distinct day) from public.referral_deeds where friend = me)) from public.referrals where friend = me),
+    'canEnter', not exists (select 1 from public.referrals where friend = me) and exists (select 1 from public.profiles p, public.referral_rules r where p.user_id = me and p.created_at > now() - make_interval(days => r.fresh_days)));
+end $$;
+-- Used once, by a new account. Whoever invited must have been here first, so two players cannot invite each other.
+create or replace function public.use_referral(p_code text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); host uuid; mine public.profiles; r public.referral_rules;
+begin
+  select * into mine from public.profiles where user_id = me for update; select * into r from public.referral_rules;
+  if mine.user_id is null or r.id is null then return jsonb_build_object('error', 'Try again in a moment.'); end if;
+  if exists (select 1 from public.referrals where friend = me) then return jsonb_build_object('error', 'You have already used an invite.', 'final', true); end if;
+  if mine.created_at < now() - make_interval(days => r.fresh_days) then return jsonb_build_object('error', 'Invites are for new accounts.', 'final', true); end if;
+  select user_id into host from public.referral_codes where code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if host is null then return jsonb_build_object('error', 'No invite has that code.', 'final', true); end if;
+  if host = me then return jsonb_build_object('error', 'That is your own code.', 'final', true); end if;
+  perform 1 from public.profiles where user_id = host for update; -- so two friends arriving at once are counted one by one
+  if (select created_at from public.profiles where user_id = host) >= mine.created_at then return jsonb_build_object('error', 'That player joined after you did.', 'final', true); end if;
+  if (select count(*) from public.referrals where inviter = host and created_at > now() - interval '1 day') >= 10 then return jsonb_build_object('error', 'That invite is very popular today. Try again tomorrow.'); end if;
+  insert into public.referrals (friend, inviter) values (me, host);
+  return jsonb_build_object('ok', true);
+end $$;
+create or replace function public.claim_referral(p_n integer) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); s public.saves; reward public.referral_rewards;
+begin
+  select * into s from public.saves where user_id = me for update;
+  if not found then raise exception 'This account has no save yet.' using errcode = 'P0002'; end if;
+  select * into reward from public.referral_rewards where n = p_n; if not found then return jsonb_build_object('error', 'There is no such reward.'); end if;
+  if (select count(*) from public.referrals where inviter = me and qualified_at is not null) < p_n then return irl.answer(me) || jsonb_build_object('error', 'Not enough friends have started playing yet.'); end if;
+  insert into public.referral_claims (user_id, n) values (me, p_n) on conflict do nothing;
+  if not found then return irl.answer(me) || jsonb_build_object('error', 'You have claimed this already.'); end if;
+  update public.saves set state = irl.settle(me, s.state, s.extra_coins, s.extra_xp, s.old_spent), revision = revision + 1, updated_at = now() where user_id = me;
+  return irl.answer(me) || jsonb_build_object('item', reward.item);
+end $$;
+
+-- ---- Beta feedback
+create or replace function public.send_feedback(p_kind text, p_body text, p_version text, p_device text, p_screen text, p_shots jsonb default '[]') returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); made bigint; words text := trim(coalesce(p_body, '')); shots jsonb := irl.list(p_shots);
+begin
+  perform 1 from public.profiles where user_id = me for update; if not found then return jsonb_build_object('error', 'Try again in a moment.'); end if;
+  if p_kind is null or p_kind not in ('bug', 'idea', 'art') then return jsonb_build_object('error', 'Choose what this is about.'); end if;
+  if length(words) not between 3 and 2000 then return jsonb_build_object('error', 'Write between 3 and 2,000 characters.'); end if;
+  if jsonb_array_length(shots) > 2 or exists (select 1 from jsonb_array_elements(shots) x where jsonb_typeof(x) <> 'string' or length(x #>> '{}') > 620000 or x #>> '{}' !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$') then return jsonb_build_object('error', 'That screenshot could not be used.'); end if;
+  if (select count(*) from public.feedback where user_id = me and created_at > now() - interval '1 day') >= 10 then return jsonb_build_object('error', 'That is a lot of feedback for one day. Thank you! Send more tomorrow.'); end if;
+  insert into public.feedback (user_id, kind, body, version, device, screen) values (me, p_kind, words, left(coalesce(p_version, ''), 40), left(coalesce(p_device, ''), 60), left(coalesce(p_screen, ''), 40)) returning id into made;
+  insert into public.feedback_shots select made, o, x #>> '{}' from jsonb_array_elements(shots) with ordinality q(x, o);
+  return jsonb_build_object('ok', true);
+end $$;
+create or replace function irl.admin() returns void language plpgsql stable set search_path = '' as $$
+begin if not exists (select 1 from public.admins where user_id = irl.me()) then raise exception 'Only an admin can do that.' using errcode = '42501'; end if; end $$;
+create or replace function public.review_feedback(p_status text default null, p_before bigint default null) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform irl.admin();
+  return jsonb_build_object('counts', (select coalesce(jsonb_object_agg(status, n), '{}') from (select status, count(*) as n from public.feedback group by status) c),
+    'list', coalesce((select jsonb_agg(to_jsonb(q) order by q.id desc) from (select f.id, f.kind, f.body, f.version, f.device, f.screen, f.status, floor(extract(epoch from f.created_at) * 1000)::bigint as t, p.username as "from", (select count(*) from public.feedback_shots x where x.feedback_id = f.id) as shots
+      from public.feedback f left join public.profiles p using (user_id) where (p_status is null or f.status = p_status) and (p_before is null or f.id < p_before) order by f.id desc limit 30) q), '[]'));
+end $$;
+create or replace function public.feedback_images(p_id bigint) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin perform irl.admin(); return coalesce((select jsonb_agg(image order by n) from public.feedback_shots where feedback_id = p_id), '[]'); end $$;
+create or replace function public.mark_feedback(p_id bigint, p_status text) returns void language plpgsql security definer set search_path = '' as $$
+begin perform irl.admin(); update public.feedback set status = p_status where id = p_id; end $$;
+
 -- ---- Fellowship
 create or replace function public.set_username(p_username text) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare me uuid := irl.me(); u text := lower(trim(p_username));
@@ -350,6 +507,8 @@ create or replace function irl.card(p_user uuid, p_friend boolean, p_viewer uuid
   select jsonb_build_object('id', p.user_id, 'username', p.username, 'friend', p_friend,
     'name', left(coalesce(s.state ->> 'name', 'Hero'), 20), 'xp', irl.whole(s.state -> 'xp'),
     'title', coalesce(s.state ->> 'title', irl.list(s.state -> 'titles') ->> -1, 'newcomer'), 'look', s.state -> 'look', 'equipped', s.state -> 'equipped',
+    -- Only the colors of what is being worn. The rest of the wardrobe is nobody else's business.
+    'colors', case when jsonb_typeof(s.state -> 'colors') = 'object' then (select coalesce(jsonb_object_agg(key, value), '{}') from jsonb_each(s.state -> 'colors') where key in (select v #>> '{}' from jsonb_each(case when jsonb_typeof(s.state -> 'equipped') = 'object' then s.state -> 'equipped' else '{}' end) w(k, v)) or key = 'horns-' || (s.state #>> '{look,horns}')) else '{}' end,
     'achievements', case when p_friend and s.state #> '{privacy,achievements}' = 'true' then coalesce((select jsonb_agg(x.v) from (select v from jsonb_array_elements_text(irl.list(s.state #> '{privacy,picks}')) v limit 3) x), '[]') else '[]' end,
     'stats', case when p_friend and s.state #> '{privacy,stats}' = 'true' then s.state -> 'catXp' end,
     'events', case when not p_friend then '[]' else coalesce((
@@ -404,7 +563,7 @@ end $$;
 -- ---- Only signed-in players may call these
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
-    and p.proname in ('my_account','create_save','push_save','purchase_item','claim_journey','set_username','fellowship','find_player','friend_request','friend_respond','friend_remove','player_block','player_unblock','react') loop
+    and p.proname in ('my_account','create_save','push_save','purchase_item','claim_journey','set_username','fellowship','find_player','friend_request','friend_respond','friend_remove','player_block','player_unblock','react','my_referrals','use_referral','claim_referral','send_feedback','review_feedback','feedback_images','mark_feedback') loop
     execute format('revoke all on function %s from public, anon', f.sig); execute format('grant execute on function %s to authenticated', f.sig);
   end loop;
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'irl' loop execute format('revoke all on function %s from public', f.sig); end loop;

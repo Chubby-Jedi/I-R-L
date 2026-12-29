@@ -21,7 +21,7 @@ const step = (s, id, t) => complete(s, currentTier(s, PATH[id]).logs, t, { again
 const on = (r, id) => r.steps.some(t => TIER[t.key].path.id === id);
 const NOTES = Object.fromEntries([...CATALOG, ...STARTER_ACTIVITIES].map(a => [a.id, a]));
 
-test('Entertainment has at least 60 activities, and everything else a category needs', () => {
+test('Leisure has at least 60 activities, and everything else a category needs', () => {
   const fun = [...STARTER_ACTIVITIES, ...CATALOG].filter(a => a.cat === 'fun'); assert.ok(fun.length >= 60, `${fun.length}`); assert.equal(Object.keys(CATEGORIES).length, 11); assert.equal(CATEGORIES.fun.stat, 'Spirit');
   for (const a of fun) assert.ok(ICONS[a.icon] && a.flavor, a.id); assert.equal(new Set(Object.values(CATEGORIES).map(c => c.color)).size, 11);
   const s = newSave(), r = complete(s, 'movie', at(1)); assert.ok(r.paid); assert.equal(s.catXp.fun, r.entry.xp + r.tiers.reduce((n, t) => n + t.prize, 0));

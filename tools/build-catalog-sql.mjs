@@ -3,11 +3,14 @@
 import { writeFileSync } from 'node:fs';
 import { COSMETICS } from '../js/data/cosmetics.js';
 import { ACHIEVEMENTS } from '../js/data/progression.js';
-import { WEEKLY_GOALS, MONTHLY_GOALS } from '../js/data/config.js';
+import { WEEKLY_GOALS, MONTHLY_GOALS, BOOST, REFERRAL } from '../js/data/config.js';
 import { PATHS } from '../js/data/paths.js';
 import { JOURNEYS } from '../js/data/journeys.js';
 import { STARTER_ACTIVITIES } from '../js/data/activities.js';
 import { CATALOG, RETIRED, MERGED } from '../js/data/catalog.js';
+import { REFERRALS } from '../js/data/referrals.js';
+import { TITLES } from '../js/data/progression.js';
+import { boostableActivity, BOOST_OPEN, BOOST_WORDS } from '../js/core/boost.js';
 import { FILLER, LIGHT_STEMS, IRREGULAR, PHRASES, meaning } from '../js/core/match.js';
 const q = v => v === null ? 'null' : typeof v === 'number' || typeof v === 'boolean' ? String(v) : Array.isArray(v) ? `'{${v.join(',')}}'` : `'${v.replaceAll("'", "''")}'`;
 const ALL = [...STARTER_ACTIVITIES, ...CATALOG], unique = rows => [...new Map([...rows].reverse().map(r => [r[0].join(' '), r])).values()].reverse(); // an activity's own name wins over an alias
@@ -18,7 +21,10 @@ writeFileSync(new URL('../supabase/2-catalog.sql', import.meta.url), `-- Made by
   fill('weekly_goals', ['id', 'coins'], [...WEEKLY_GOALS, ...MONTHLY_GOALS].map(g => [g.id, g.coins])),
   fill('journeys', ['id', 'position', 'days'], JOURNEYS.map((j, i) => [j.id, i + 1, j.items.length])),
   'delete from public.journey_items;\n' + fill('journey_items', ['id', 'journey', 'day'], JOURNEYS.flatMap(j => j.items.map((c, i) => [c.id, j.id, i + 1]))),
-  fill('activity_rules', ['id', 'schedule', 'cooldown', 'most', 'same'], [...ALL, ...RETIRED].map(a => [a.id, a.schedule, a.cooldown ?? 60, a.max ?? 3, MERGED[a.id] ?? null])),
+  fill('activity_rules', ['id', 'schedule', 'cooldown', 'most', 'same', 'boost'], [...ALL, ...RETIRED].map(a => [a.id, a.schedule, a.cooldown ?? 60, a.max ?? 3, MERGED[a.id] ?? null, boostableActivity(a)])),
+  fill('boost_rules', ['id', 'bonus', 'per_day', 'cats', 'words'], [[1, BOOST.bonus, BOOST.perDay, BOOST_OPEN, BOOST_WORDS.replaceAll('\\b', '\\y')]]),
+  fill('referral_rules', ['id', 'deeds', 'days', 'welcome', 'fresh_days'], [[1, REFERRAL.deeds, REFERRAL.days, REFERRAL.welcome, REFERRAL.freshDays]]),
+  'delete from public.referral_rewards;\n' + fill('referral_rewards', ['n', 'item', 'title'], REFERRALS.map(r => [r.n, r.id, TITLES.find(t => t.referral === r.n)?.id ?? null])),
   'delete from public.tier_prizes;\n' + fill('tier_prizes', ['id', 'path', 'tier', 'cat', 'prize'], PATHS.flatMap(p => p.tiers.map(t => [t.key, p.id, t.n, p.cat, t.prize]))),
   'delete from public.plain_words;\n' + fill('plain_words', ['word', 'kind', 'root'], [...FILLER.map(w => [w, 'filler', '']), ...LIGHT_STEMS.map(w => [w, 'light', '']), ...Object.entries(IRREGULAR).map(([w, r]) => [w, 'root', r])]),
   'delete from public.activity_phrases;\n' + fill('activity_phrases', ['phrase', 'id', 'words', 'alias'], unique([...ALL.map(a => [meaning(a.name), a.id, false]), ...PHRASES.map(p => [p.words, p.id, true])]).map(([w, id, alias]) => [w.join(' '), id, w, alias])),

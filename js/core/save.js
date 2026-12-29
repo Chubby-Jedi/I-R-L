@@ -1,5 +1,5 @@
 // Creates, checks, loads and stores the save. Nothing here touches the page.
-import { SAVE_KEY as GUEST_KEY, OLD_SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS, QUEST_DEFAULTS } from '../data/config.js';
+import { SAVE_KEY as GUEST_KEY, OLD_SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS, QUEST_DEFAULTS, BOOST, PINNED_QUESTS } from '../data/config.js';
 import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLE, oldTitleId } from '../data/progression.js';
 import { BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../data/cosmetics.js';
@@ -10,6 +10,8 @@ import { OLD_RULES } from '../data/legacy.js';
 import { DEFAULT_LOOK, cleanLook, lookFromV1 } from '../data/character.js';
 import { dayKey, weekKey } from './time.js';
 import { owns, grantTitles } from './game.js';
+import { cleanColors } from './colors.js';
+import { REFERRALS } from '../data/referrals.js';
 
 const APP = 'i-r-l';
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -30,9 +32,10 @@ export const newSave = (now = Date.now()) => ({
   activities: starters(), seeded: STARTER_ACTIVITIES.map(a => a.id),
   history: [], purchased: [], achievements: {}, goals: {},
   titles: ['newcomer'], title: null,
-  look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [],
+  look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [], colors: {},
   settings: { calm: false, private: false },
-  interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {} }, journeys: {},
+  interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {}, pins: { week: '', ids: [] } }, journeys: {},
+  referral: { claimed: [], welcome: false }, // written by the server only
   tiers: {}, paths: { goals: {}, follow: [], hidden: [] }, // finished tiers with the time they were reached, and the player's own choices about paths
   privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, milestones: false, picks: [] },
 });
@@ -61,6 +64,7 @@ const cleanEntry = e => {
     day: key(e.day) ? e.day : dayKey(e.t), week: key(e.week) ? e.week : weekKey(e.t),
     coins: int(e.coins, 0, 1000), xp: int(e.xp, 0, 1000), bonus: int(e.bonus, 0, 1e4),
     ach: ids(e.ach), goals: ids(e.goals), titles: ids(e.titles), steps: keys(e.steps), tiers: keys(e.tiers), shared: e.shared === true,
+    ...(isObj(e.boost) && int(e.boost.coins, 0, 50) ? { boost: { coins: int(e.boost.coins, 0, 50), xp: int(e.boost.xp, 0, 50), note: text(e.boost.note, BOOST.noteLength) } } : {}),
   };
 };
 
@@ -120,6 +124,8 @@ export function validate(raw) {
   s.purchased = uniq(raw.purchased).filter(id => has(BY_ID, id) && BY_ID[id].price > 0);
   for (const { id } of ACHIEVEMENTS) if (okTime(raw.achievements?.[id])) s.achievements[id] = raw.achievements[id];
   if (isObj(raw.goals)) for (const [w, ids] of Object.entries(raw.goals)) if (/^\d{4,6}-\d\d-\d\d$/.test(w) && Array.isArray(ids)) s.goals[w] = uniq(ids.filter(okId));
+  if (isObj(raw.referral)) s.referral = { claimed: Array.isArray(raw.referral.claimed) ? uniq(raw.referral.claimed).filter(n => REFERRALS.some(r => r.n === n)) : [], welcome: raw.referral.welcome === true };
+  s.colors = cleanColors(raw.colors);
   if (Array.isArray(raw.titles)) s.titles = uniq(['newcomer', ...raw.titles.filter(t => has(TITLE, t))]);
   // Titles added in a later release reach players who already qualify. They slot in behind the newest one,
   // so nobody's displayed title changes without them choosing it.
@@ -138,6 +144,7 @@ export function validate(raw) {
   if (isObj(raw.quests)) {
     for (const k in QUEST_DEFAULTS) s.quests[k] = int(raw.quests[k], 0, LIMITS.quests, QUEST_DEFAULTS[k]);
     if (Array.isArray(raw.quests.hidden)) s.quests.hidden = uniq(raw.quests.hidden.map(moved)).filter(okId).slice(0, 700);
+    if (isObj(raw.quests.pins) && okDay(raw.quests.pins.week) && Array.isArray(raw.quests.pins.ids)) s.quests.pins = { week: raw.quests.pins.week, ids: uniq(raw.quests.pins.ids).filter(okId).slice(0, PINNED_QUESTS) };
     if (isObj(raw.quests.skip)) for (const [k, ids] of Object.entries(raw.quests.skip).slice(-6)) if (okDay(k.slice(1)) && Array.isArray(ids)) s.quests.skip[k] = uniq(ids).filter(okId).slice(0, 100);
   }
   s.equipped = cleanOutfit(raw.equipped, id => owns(s, id));

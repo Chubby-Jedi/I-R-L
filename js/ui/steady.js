@@ -24,12 +24,15 @@ export function steady(surface, sig, groups, max = Infinity) {
 
 // The second half of a double-click belongs to the button that was aimed at, whatever lies there now.
 const QUICK = 500, NEAR = 32, SETTLED = 400;
-let last = null, settledAt = -Infinity;
+const LOOK = 600; // long enough to see what a page offers before a tap may spend coins or change clothes
+let last = null, settledAt = -Infinity, openedAt = -Infinity;
+export const opened = () => { openedAt = performance.now(); };
 export const settled = () => { settledAt = performance.now(); };
-export function stray(e, key, pays) {
+export function stray(e, key, pays, commits) {
   if (!e.detail) return false; // the keyboard, which follows focus and not a place on the screen
   const t = performance.now(), again = last && t - last.t < QUICK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
   if (again) { last.t = t; if (key !== last.key) return true; }
   else last = { t, key, x: e.clientX, y: e.clientY };
+  if (commits && t - openedAt < LOOK) return true; // the finger was already on its way when this page appeared under it
   return pays && t - settledAt < SETTLED; // the rows moved an instant before this tap
 }

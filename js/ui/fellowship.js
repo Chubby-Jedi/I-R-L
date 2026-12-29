@@ -5,6 +5,8 @@ import { BY_ID, RARITIES } from '../data/cosmetics.js';
 import { LIMITS } from '../data/config.js';
 import { levelOf, statOf } from '../core/game.js';
 import { hero, CROPS } from '../core/art.js';
+import { lookOf } from '../core/colors.js';
+import { invite } from './invite.js';
 import { icon, coin } from '../core/icons.js';
 import { REACTIONS } from '../social/demo.js';
 import { publicProfile } from '../social/privacy.js';
@@ -14,7 +16,7 @@ import { badge } from './badges.js';
 import { TIER_RANK, tierBadge } from './climb.js';
 import { TIER } from '../data/paths.js';
 
-const face = (p, cls = '') => `<span class="face ${cls}">${hero(p.look, p.equipped, { view: CROPS.bust })}</span>`;
+const face = (p, cls = '') => `<span class="face ${cls}">${hero(lookOf(p), p.equipped, { view: CROPS.bust })}</span>`;
 const titleRarity = p => TITLE[p.title]?.rarity ?? 'common';
 const rank = p => `<span class="ptitle k-${titleRarity(p)}">${esc(TITLE[p.title]?.name ?? 'Adventurer')}</span>, level ${levelOf(p.xp).level}`;
 // Fictional players carry this everywhere they appear, so nobody mistakes them for a person.
@@ -55,11 +57,11 @@ function relation(f, p) {
 }
 export const searchResults = (f, ui) => !ui.query.trim() ? '' : ui.results.length ? `<ul class="list">${ui.results.map(p => person(p, relation(f, p))).join('')}</ul>` : `<p class="empty">No player has that username.</p>`;
 
-export function fellowship(s, ui, now, f, username) {
-  const tabs = [['feed', 'Feed'], ['friends', `Friends${f?.incoming.length ? ` (${f.incoming.length} ${f.demo ? 'demo' : 'new'})` : ''}`], ['me', 'My profile']];
-  const head = `<div class="head"><h1>Fellowship</h1></div>${f?.demo ? `<p class="demo"><b>Demo.</b> Everyone here is fictional and lives only on this device. Nothing you do is sent to anyone. Check-ins you share appear only in My profile, so you can see how sharing would look.</p>` : ''}<div class="chips" role="group" aria-label="Fellowship sections">${tabs.map(([k, n]) => `<button class="chip" data-act="feltab" data-id="${k}" ${pressed(ui.fel === k)}>${n}</button>`).join('')}</div>`;
+export function fellowship(s, ui, now, f, username, invites) {
+  const tabs = [['feed', 'Feed'], ['friends', `Friends${f?.incoming.length ? ` (${f.incoming.length} ${f.demo ? 'demo' : 'new'})` : ''}`], ['invite', 'Invite'], ['me', 'My profile']];
+  const head = `<div class="head"><h1>Fellowship</h1></div>${f?.demo && ui.fel !== 'invite' ? `<p class="demo"><b>Demo.</b> Everyone here is fictional and lives only on this device. Nothing you do is sent to anyone. Check-ins you share appear only in My profile, so you can see how sharing would look.</p>` : ''}<div class="chips" role="group" aria-label="Fellowship sections">${tabs.map(([k, n]) => `<button class="chip" data-act="feltab" data-id="${k}" ${pressed(ui.fel === k)}>${n}</button>`).join('')}</div>`;
   if (!f) return `<div class="page">${head}<p class="panel empty">Gathering the fellowship…</p></div>`;
-  return `<div class="page narrow">${head}${ui.fel === 'feed' ? feed(f, now) : ui.fel === 'friends' ? friends(f, ui) : me(s, now, username)}</div>`;
+  return `<div class="page narrow">${head}${ui.fel === 'feed' ? feed(f, now) : ui.fel === 'friends' ? friends(f, ui) : ui.fel === 'invite' ? invite(s, ui.invite, invites) : me(s, now, username)}</div>`;
 }
 const feed = (f, now) => f.feed.length ? `<ul class="list">${f.feed.map(e => post(f.friends.find(p => p.id === e.who), e, now)).join('')}</ul>` : `<p class="panel empty">${f.friends.length ? 'All quiet for now.' : 'Add a friend and their good news will show up here.'}</p>`;
 const friends = (f, ui) => `<section class="panel"><h2>Find a player</h2><input type="search" id="friend-q" aria-label="Search by username" placeholder="Search by username" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(ui.query)}">${f.demo ? '<p class="soft">Try "lark", "priya", "finn" or "yuki". Demo players accept after a few seconds.</p>' : ''}<div id="friend-results">${searchResults(f, ui)}</div></section>

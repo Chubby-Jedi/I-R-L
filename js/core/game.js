@@ -9,6 +9,8 @@ import { dayKey, weekKey, monthOf, duration } from './time.js';
 import { spent } from './rhythm.js';
 import { stepsFor, climbTiers, dropTiers } from './tiers.js';
 import { PATHS, TIER } from '../data/paths.js';
+import { HIDDEN_BY } from '../data/artwork.js';
+import { collectedPct } from './collection.js';
 
 const climb = ({ base, step, most = Infinity, max = Infinity }) => xp => {
   const need = l => Math.min(most, base + step * (l - 1)); let level = 1;
@@ -59,6 +61,10 @@ export function status(s, a, now, idx = indexToday(s, now)) {
   return { state: 'ready', last, today, week };
 }
 
+// Everything a deed brought: its own pay, the goals and medals it finished, and an Exceptional Effort bonus.
+export const coinsOf = e => e.coins + e.bonus + (e.boost?.coins ?? 0);
+const xpOf = e => e.xp + (e.boost?.xp ?? 0);
+
 const LIVE = new Set('concert fun-cinema fun-open-mic fun-busker fun-theater fun-stand-up fun-variety fun-dance-show fun-story-night fun-local-stage fun-sporting-event fun-local-team'.split(' '));
 export function summarize(s) {
   const byCat = Object.fromEntries(Object.keys(CATEGORIES).map(c => [c, 0])), days = new Map(), weeks = new Map();
@@ -67,9 +73,9 @@ export function summarize(s) {
     byCat[e.cat]++; if (e.effort === 'grand') grand++;
     if (e.cat === 'fun') { const id = deedKey(e.aid, e.name); kinds.add(id); if (LIVE.has(id)) live++; }
     const month = monthOf(e.day), m = months.get(month) ?? { days: new Set(), cats: new Set(), tiers: 0 }; m.days.add(e.day); m.cats.add(e.cat); m.tiers += e.tiers.length; months.set(month, m);
-    const d = days.get(e.day) ?? { deeds: 0, coins: 0 }; d.deeds++; d.coins += e.coins + e.bonus; days.set(e.day, d);
+    const d = days.get(e.day) ?? { deeds: 0, coins: 0 }; d.deeds++; d.coins += coinsOf(e); days.set(e.day, d);
     const w = weeks.get(e.week) ?? { deeds: 0, coins: 0, days: new Set(), cats: new Set() };
-    w.deeds++; w.coins += e.coins + e.bonus; w.days.add(e.day); w.cats.add(e.cat); weeks.set(e.week, w);
+    w.deeds++; w.coins += coinsOf(e); w.days.add(e.day); w.cats.add(e.cat); weeks.set(e.week, w);
   }
   const best = (m, f) => Math.max(0, ...[...m.values()].map(f));
   return {
@@ -94,7 +100,7 @@ export function monthlyGoals(s, now, sum = summarize(s)) {
 
 export const statLevel = (s, cat) => statOf(s.catXp[cat]).level;
 // One rule for every unlock, used by titles and by cosmetic rewards.
-export const unlocked = (s, need) => need.journey ? (s.journeys[need.journey]?.length ?? 0) >= need.day : need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
+export const unlocked = (s, need) => need.referral ? s.referral.claimed.includes(need.referral) : need.collect ? collectedPct(s) >= need.collect : need.journey ? (s.journeys[need.journey]?.length ?? 0) >= need.day : need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
 export function grantTitles(s) {
   const got = TITLES.filter(t => !t.retired && !s.titles.includes(t.id) && unlocked(s, t));
   s.titles.push(...got.map(t => t.id));
@@ -176,7 +182,7 @@ export function complete(s, what, now, { shared = false, again = false, on = [] 
 
 // Everything an entry brought except its coins, which undo() and a merge handle in their own way.
 export function takeBack(s, e) {
-  s.xp = Math.max(0, s.xp - e.xp); s.catXp[e.cat] = Math.max(0, s.catXp[e.cat] - e.xp); dropTiers(s, e);
+  s.xp = Math.max(0, s.xp - xpOf(e)); s.catXp[e.cat] = Math.max(0, s.catXp[e.cat] - xpOf(e)); dropTiers(s, e);
   for (const id of e.ach) delete s.achievements[id];
   for (const key of [e.week, monthOf(e.day) + '-01']) if (s.goals[key]) s.goals[key] = s.goals[key].filter(g => !e.goals.includes(g));
   s.titles = s.titles.filter(t => !e.titles.includes(t));
@@ -185,9 +191,9 @@ export const undoable = (s, now) => { const e = s.history.at(-1); return e && no
 export function undo(s, entryId, now) {
   const e = undoable(s, now);
   if (!e || e.id !== entryId) return fail('Only your latest activity can be undone, within 10 minutes.');
-  if (s.coins < e.coins + e.bonus) return fail('You have already spent those coins.');
+  if (s.coins < coinsOf(e)) return fail('You have already spent those coins.');
   s.history.pop();
-  s.coins -= e.coins + e.bonus; takeBack(s, e);
+  s.coins -= coinsOf(e); takeBack(s, e);
   if (!s.titles.includes(s.title)) s.title = null;
   s.privacy.picks = s.privacy.picks.filter(id => s.achievements[id]);
   for (const slot in SLOTS) if (s.equipped[slot] && !owns(s, s.equipped[slot])) s.equipped[slot] = DEFAULT_EQUIP[slot];
@@ -214,7 +220,7 @@ export function buy(s, id, now) {
   const price = priceOf(s, c);
   if (s.coins < price) return fail(`You need ${price - s.coins} more coins.`);
   s.coins -= price; s.spent += price; s.purchased.push(id);
-  return { ok: true, item: c, ach: award(s, now) };
+  const ach = award(s, now); return { ok: true, item: c, ach, titles: grantTitles(s) };
 }
 // Changes one slot. Nothing else the player wears is touched.
 export function equip(s, slot, id) {
@@ -232,6 +238,16 @@ export function wear(s, id) {
 }
 // What a hero would look like with this on.
 export const tryOn = (eq, c) => ({ ...eq, ...(c.pieces ? Object.fromEntries(c.pieces.map(id => [BY_ID[id].slot, id])) : { [c.slot]: c.id }) });
+
+// What to show when the point is to see this one item: worn, with whatever would cover it put aside. Only the picture changes.
+export function showOff(eq, c) {
+  const worn = tryOn(eq, c), mine = new Set((c.pieces ?? [c.id]).map(id => BY_ID[id].slot)), off = [];
+  for (const slot of mine) for (const [over, ids] of Object.entries(HIDDEN_BY[slot] ?? {}))
+    if (!mine.has(over) && worn[over] && worn[over] !== DEFAULT_EQUIP[over] && (ids === true || ids.includes(worn[over]))) { off.push(worn[over]); worn[over] = DEFAULT_EQUIP[over]; }
+  return { equipped: worn, off };
+}
+// What covers an item that is being worn right now, if anything does.
+export const coveredBy = (s, c) => showOff(s.equipped, c).off;
 
 export function saveOutfit(s, name, id = null) {
   const n = name.trim().slice(0, LIMITS.outfitNameLength), old = s.outfits.find(o => o.id === id);

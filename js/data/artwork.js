@@ -15,7 +15,7 @@ const WIDE_SLOTS = ['back', 'held', 'face', 'neck', 'pet', 'aura'];
 export const frameWidth = path => WIDE_SLOTS.some(s => path.startsWith(`items/${s}/`)) ? WIDE : NARROW;
 
 // Items with a second file in front of the clothes.
-export const FRONTS = ['back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll',
+export const FRONTS = ['friend-cape', 'back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll',
   'back-school', 'back-towel', 'back-quiver', 'back-guitar', 'back-swords', 'back-shell', 'back-leaf', 'back-mech', 'back-dawn', 'journey-satchel', 'journey-cloak', 'journey-cape'];
 // Hats that close over the head: hair above the line tucks inside. Open crowns leave hair alone.
 const BRIM = 124;
@@ -77,3 +77,18 @@ export const FACE_TONES = ['jaw', 'cheeks', 'age', 'freckles', 'scar']; // gray 
 export const HEIGHTS = { short: [-22, -34], standard: null, tall: [16, 24] };
 export const CHEST = [276, 372], LEGS = [432, 540], HEADROOM = 40;
 export const UNBLINKING = ['closed', 'hollow', 'starry', 'lens']; // eyes with no lids to shut
+
+// What hides what. Trying on a piece takes these off the picture first, or the page would show the jacket and not the shirt
+// that was tapped. Read it as: to see a <slot>, put aside this slot if it holds one of these (true: whatever it holds).
+// tests/preview.test.js measures the artwork and fails if a piece can be hidden that is not listed here.
+export const HIDDEN_BY = {
+  hat: { held: ['relic-health'] },
+  shirt: { jacket: true, neck: ['journey-scarf'] },
+  jacket: { neck: ['journey-scarf'] },
+  pants: { shirt: ['journey-tunic', 'shirt-apron', 'shirt-blue', 'shirt-bones', 'shirt-camp', 'shirt-chain', 'shirt-corset', 'shirt-fern', 'shirt-gi', 'shirt-gown', 'shirt-guild', 'shirt-hooded', 'shirt-hoodie', 'shirt-iron', 'shirt-layered', 'shirt-linen', 'shirt-mermaid', 'shirt-nebula', 'shirt-oath', 'shirt-peasant', 'shirt-pirate', 'shirt-rune', 'shirt-scale', 'shirt-stripe', 'shirt-sun', 'shirt-sweater', 'shirt-toga', 'shirt-track', 'shirt-vest', 'shirt-wrap'], jacket: true },
+  shoes: { shirt: ['shirt-gown', 'shirt-nebula'], jacket: ['jacket-hoard', 'jacket-king', 'jacket-necro', 'jacket-oracle', 'jacket-sage', 'journey-robe'], pants: ['pants-bell', 'pants-gown', 'pants-hakama', 'pants-harem', 'pants-widecut'] },
+  back: { hat: ['hat-knight'], shirt: ['shirt-mermaid', 'shirt-nebula', 'shirt-rune', 'shirt-sun', 'shirt-toga'], jacket: ['jacket-admiral', 'jacket-battlemage', 'jacket-demon', 'jacket-frost', 'jacket-hoard', 'jacket-king', 'jacket-mech', 'jacket-necro', 'jacket-oracle', 'jacket-plate', 'jacket-rain', 'jacket-sage', 'jacket-samurai', 'jacket-titan', 'journey-celestial', 'journey-robe'], held: ['acc-umbrella', 'journey-inferno', 'relic-community', 'relic-explore', 'relic-finance', 'relic-health', 'relic-social'] },
+  neck: { face: ['face-bandit'], held: ['acc-shield', 'journey-book'] },
+  gloves: { shirt: ['journey-tunic', 'shirt-baseball', 'shirt-bones', 'shirt-braces', 'shirt-flannel', 'shirt-henley', 'shirt-hooded', 'shirt-hoodie', 'shirt-layered', 'shirt-mermaid', 'shirt-nebula', 'shirt-pirate', 'shirt-rune', 'shirt-sun', 'shirt-sweater', 'shirt-track', 'shirt-turtleneck', 'shirt-vest', 'shirt-wrap'], jacket: true },
+  face: { hat: ['hat-antlers', 'hat-beanie', 'hat-beret', 'hat-bucket', 'hat-cap', 'hat-chef', 'hat-cowboy', 'hat-crystal', 'hat-dawn', 'hat-dragon', 'hat-feather', 'hat-flowers', 'hat-halo', 'hat-headband', 'hat-horned', 'hat-jester', 'hat-keeper', 'hat-knight', 'hat-kraken', 'hat-laurel', 'hat-mushroom', 'hat-party', 'hat-pirate', 'hat-plume', 'hat-resolve', 'hat-scholar', 'hat-storm', 'hat-straw', 'hat-tophat', 'hat-vault', 'hat-will', 'hat-witch', 'hat-wizard', 'hat-wool', 'journey-cap', 'journey-circlet', 'journey-eternal', 'journey-silver', 'journey-tophat'], held: ['acc-axe', 'relic-health'] },
+};

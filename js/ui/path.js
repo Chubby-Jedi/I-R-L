@@ -3,7 +3,7 @@ import { STAT_CURVE, MILESTONES } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLES } from '../data/progression.js';
 import { COSMETICS, RARITIES } from '../data/cosmetics.js';
-import { statOf, statXpAt, tryOn } from '../core/game.js';
+import { statOf, statXpAt, showOff } from '../core/game.js';
 import { icon } from '../core/icons.js';
 import { esc } from './dom.js';
 import { badge } from './badges.js';
@@ -28,7 +28,7 @@ function stop(s, k, x, xp, level, next) {
 export function statCard(s, k, open) {
   const c = CATEGORIES[k], xp = s.catXp[k], t = statOf(xp), road = ROADS[k], next = road.find(x => x.level > t.level), nextTitle = road.find(x => x.level > t.level && x.titles.length)?.titles[0], prize = road.find(x => x.level > t.level && x.items.length)?.items[0] ?? road.at(-1).items[0], top = road.at(-1);
   return `<section class="statbox panel ${open ? 'open' : ''} ${t.max ? 'mastered' : ''}" style="--c:${c.color}"><h3><button class="stat" data-act="stat" data-id="${k}" aria-expanded="${open}" aria-controls="road-${k}">${emblem(k)}<span class="grow"><span class="top"><b>${c.stat}</b><b class="lv num">${t.level}<small>/${STAT_CURVE.max}</small></b></span>${bar(t.into, t.need, c.color, `${c.stat} progress`)}<small>${t.max ? 'Mastered' : `${nextTitle.name} at ${nextTitle.level}`}</small></span>${icon('chevron')}</button></h3>
-  ${open ? `<div class="road" id="road-${k}"><div class="roadtop"><div class="preview">${figure({ ...s, equipped: tryOn(s.equipped, prize) }, `Your hero with ${esc(prize.name)}`)}<span class="trying">${prize.reward.level > t.level ? `At ${c.stat} ${prize.reward.level}` : 'Yours'}: ${esc(prize.name)}</span></div>
+  ${open ? `<div class="road" id="road-${k}"><div class="roadtop"><div class="preview">${figure({ ...s, equipped: showOff(s.equipped, prize).equipped }, `Your hero with ${esc(prize.name)}`)}<span class="trying">${prize.reward.level > t.level ? `At ${c.stat} ${prize.reward.level}` : 'Yours'}: ${esc(prize.name)}</span></div>
   <div class="roadfacts"><p><b class="big">${c.stat} ${t.level}</b></p><p class="soft">${c.name} deeds train this. ${t.max ? 'You have reached the summit. There is nothing left to prove here.' : `${(t.need - t.into).toLocaleString()} XP to level ${t.level + 1}, and ${(statXpAt(STAT_CURVE.max) - xp).toLocaleString()} to mastery.`}</p>
   <div class="rail" role="img" aria-label="${road.filter(x => t.level >= x.level).length} of ${road.length} milestones reached"><i style="width:${t.level}%"></i>${road.map(x => `<span class="k-${x.rarity} ${t.level >= x.level ? 'got' : ''}" style="left:${x.level}%"></span>`).join('')}</div>
   <button class="spoil k-mythic" data-act="view" data-id="${top.items[0].id}" aria-label="Preview the level 100 reward, ${esc(top.items[0].name)}"><span class="thumb">${preview(s, top.items[0])}</span><span><small>Mastery reward</small><b>${esc(top.items[0].name)}</b></span></button>

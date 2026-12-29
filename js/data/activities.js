@@ -13,7 +13,7 @@ export const CATEGORIES = {
   finance:   cat('Finances',        'Prosperity',  '#6fd45f', 'chest',   40, false, 'A well-kept vault weathers any winter.'),
   explore:   cat('Exploration',     'Adventuring', '#c99464', 'compass', 50, true,  'The map grows wider.'),
   community: cat('Community',       'Compassion',  '#f3e8c6', 'heart',   60, true,  'Kindness travels farther than you will see.'),
-  fun:       cat('Entertainment',   'Spirit',      '#e06bff', 'masks',   40, true,  'Joy counts. Write it down.'),
+  fun:       cat('Leisure',         'Spirit',      '#e06bff', 'masks',   40, true,  'Joy counts. Write it down.'),
 };
 
 // How often each deed pays, matched to how often people really do it. Doing it more often is always recorded, just not paid twice.

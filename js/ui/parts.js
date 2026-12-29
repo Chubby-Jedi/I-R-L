@@ -5,11 +5,12 @@ import { TIER } from '../data/paths.js';
 import { JOURNEY } from '../data/journeys.js';
 import { WEEKLY_GOALS, MONTHLY_GOALS } from '../data/config.js';
 import { SLOTS, RARITIES, slotName } from '../data/cosmetics.js';
-import { levelOf, owns, priceOf, wearing, tryOn } from '../core/game.js';
+import { levelOf, owns, priceOf, wearing, showOff } from '../core/game.js';
+import { lookOf } from '../core/colors.js';
 import { hero, scene, CROPS } from '../core/art.js';
 import { icon, coin } from '../core/icons.js';
 import { air } from './ambience.js';
-import { esc, sheetHead } from './dom.js';
+import { esc, plural, sheetHead } from './dom.js';
 
 export const pressed = v => `aria-pressed="${!!v}"`;
 export const ACH = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
@@ -23,11 +24,11 @@ const SHAPES = {
   finance: 'M14 3H34L45.500 14.500V39.500L34 51H14L2.500 39.500V14.500Z', explore: 'M24 1.500L47 27L24 52.500L1 27Z', fun: 'M3 5C10 9 17 10 24 6C31 10 38 9 45 5V28C45 40 36 47 24 52.500C12 47 3 40 3 28Z', community: 'M24 10C30 0 46 2 46 18C46 34 33 44 24 52C15 44 2 34 2 18C2 2 18 0 24 10Z',
 };
 export const emblem = (cat, name = CATEGORIES[cat].icon) => `<span class="emblem" data-cat="${cat}" style="--c:${CATEGORIES[cat].color}"><svg viewBox="0 0 48 54" aria-hidden="true"><path d="${SHAPES[cat]}" class="field"/><path d="${SHAPES[cat]}" fill="url(#sheen)" stroke="url(#gold)" stroke-width="3.500" stroke-linejoin="round"/></svg>${icon(name)}</span>`;
-export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p.equipped.background) + air(p.equipped.background ?? 'bg-meadow') + hero(p.look, p.equipped, { label, rich: true, ...more });
+export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p.equipped.background) + air(p.equipped.background ?? 'bg-meadow') + hero(lookOf(p), p.equipped, { label, rich: true, ...more });
 export const rarityTag = r => `<span class="rtag k-${r}">${RARITIES[r].name}</span>`;
 
 // One sentence for every way something can be unlocked.
-export const need = r => r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
+export const need = r => r.referral ? `Invite ${plural(r.referral, 'friend')} who start${r.referral === 1 ? 's' : ''} playing` : r.collect ? `Collect ${r.collect}% of all items` : r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
 export const more = (act, left) => left > 0 ? `<button class="btn" data-act="${act}">Show more (${left})</button>` : '';
 
 // Where a deed's coins came from: "5 for the deed, 10 for The First Step".
@@ -38,7 +39,7 @@ export const coinSources = e => [...(e.coins ? [`${e.coins} for the deed`] : [])
 export const without = eq => ({ ...eq, hat: null, face: null, gloves: null, back: null, held: null, neck: null, pet: null, aura: null });
 export function preview(s, c) {
   if (c.slot === 'background') return scene(c.id);
-  return hero(s.look, tryOn({ ...without(s.equipped), jacket: null }, c), { view: CROPS[c.slot], solo: c.slot === 'pet' ? 'pet' : '' }); // a pet poses alone, or half a leg gets in the picture
+  return hero(lookOf(s), showOff({ ...without(s.equipped), jacket: null }, c).equipped, { view: CROPS[c.slot], solo: c.slot === 'pet' ? 'pet' : '' }); // a pet poses alone, or half a leg gets in the picture
 }
 export function card(s, c) {
   const own = owns(s, c.id), on = wearing(s, c), price = priceOf(s, c), rar = RARITIES[c.rarity], locked = !own && (c.reward || levelOf(s.xp).level < c.level);

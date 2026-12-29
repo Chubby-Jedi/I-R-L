@@ -32,13 +32,18 @@ const FIRST = {
 const OLD = { home: 'Hearthwarden', health: 'Vanguard', growth: 'Loremaster', work: 'Tinkerer', self: 'Sage', social: 'Herald', 'home+health': 'Castellan', 'growth+home': 'Alchemist', 'home+work': 'Steward', 'home+self': 'Druid', 'home+social': 'Innkeeper', 'growth+health': 'Spellblade', 'health+work': 'Siegewright', 'health+self': 'Monk', 'health+social': 'Paladin', 'growth+work': 'Runewright', 'growth+self': 'Oracle', 'growth+social': 'Bard', 'self+work': 'Candlewright', 'social+work': 'Guildmaster', 'self+social': 'Cleric' };
 export const oldTitleId = id => id === 'wanderer' ? 'newcomer' : 'old-' + id.replace('+', '-');
 
-// Each title names exactly one way to earn it: a stat level, a hero level or an achievement.
+// Each title names exactly one way to earn it: a stat level, a hero level, an achievement, a share of the collection or friends invited.
 export const TITLES = [
   { id: 'newcomer', name: 'Newly Sworn', level: 1, rarity: 'common' },
   ...Object.entries(LADDERS).flatMap(([stat, names]) => names.map((name, i) => ({ id: `${stat}-lv${MILESTONES[i][0]}`, name, stat, level: MILESTONES[i][0], rarity: MILESTONES[i][1] }))),
   { id: 'hero-5', name: 'Sworn Adventurer', level: 5, rarity: 'common' },
   { id: 'hero-10', name: 'Hero of the Vale', level: 10, rarity: 'uncommon' },
   { id: 'hero-20', name: 'Living Legend', level: 20, rarity: 'rare' },
+  { id: 'collect-25', name: 'Keeper of Shiny Things', collect: 25, rarity: 'uncommon' },
+  { id: 'collect-50', name: 'Curator of Curiosities', collect: 50, rarity: 'rare' },
+  { id: 'collect-75', name: 'Warden of the Endless Wardrobe', collect: 75, rarity: 'legendary' },
+  { id: 'collect-100', name: 'Owner of Absolutely Everything', collect: 100, rarity: 'mythic' },
+  { id: 'referral-25', name: 'The Open Door', referral: 25, rarity: 'mythic' },
   { id: 'dragonslayer', name: 'Dragonslayer', achievement: 'dragon', rarity: 'rare' },
   { id: 'suns', name: 'Child of Thirty Suns', achievement: 'days30', rarity: 'epic' },
   ...Object.entries(FIRST).flatMap(([stat, names]) => names.map((name, i) => ({ id: `${stat}-${i + 1}`, name, stat, retired: true, rarity: ['common', 'uncommon', 'rare', 'epic'][i] }))),
@@ -49,7 +54,7 @@ export const TITLE = Object.fromEntries(TITLES.map(t => [t.id, t]));
 // rarity and icon choose the medal each achievement is drawn as: see ui/badges.js.
 // value(summary) reads the totals built by summarize() in core/game.js.
 const cat = (key, name, label) => ({ id: 'c-' + key, rarity: 'uncommon', icon: CATEGORIES[key].icon, name, text: `Complete 10 ${label} activities`, target: 10, coins: 25, value: s => s.byCat[key] });
-// Entertainment came later. "A Whole Life" still asks for the ten categories it always did, so nobody's progress went backwards.
+// Leisure came later. "A Whole Life" still asks for the ten categories it always did, so nobody's progress went backwards.
 const FOUNDING = ['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community'];
 export const ACHIEVEMENTS = [
   { id: 'first', rarity: 'common', icon: 'boot', name: 'The First Step', text: 'Complete your first activity', target: 1, coins: 10, value: s => s.deeds },
@@ -69,8 +74,8 @@ export const ACHIEVEMENTS = [
   cat('home', 'Embers Never Die', 'Home'), cat('health', 'Trained in the Yard', 'Health'), cat('growth', 'Reader of Runes', 'Personal growth'),
   cat('work', 'A Promise Kept', 'Productivity'), cat('self', 'At Peace', 'Self-care'), cat('social', 'Friend to Many', 'Social'),
   cat('creative', 'Sparks from the Anvil', 'Creativity'), cat('finance', 'Vault in Order', 'Finances'), cat('explore', 'Dust on Your Boots', 'Exploration'), cat('community', 'Lights in the Window', 'Community'),
-  cat('fun', 'The Night Is Young', 'Entertainment'),
-  { id: 'c-fun-ten', rarity: 'rare', icon: 'dice', name: 'A Taste of Everything', text: 'Try 10 different Entertainment activities', target: 10, coins: 50, value: s => s.funKinds },
+  cat('fun', 'The Night Is Young', 'Leisure'),
+  { id: 'c-fun-ten', rarity: 'rare', icon: 'dice', name: 'A Taste of Everything', text: 'Try 10 different Leisure activities', target: 10, coins: 50, value: s => s.funKinds },
   { id: 'c-fun-live', rarity: 'epic', icon: 'masks', name: 'You Had to Be There', text: 'See 5 things live: a show, a game, a gig or a street musician', target: 5, coins: 75, value: s => s.live },
   { id: 'tier', rarity: 'common', icon: 'peak', name: 'One Step Up', text: 'Finish your first tier on any path', target: 1, coins: 10, value: s => s.tiers },
   { id: 'tiers25', rarity: 'epic', icon: 'peak', name: 'The Long Climb', text: 'Finish 25 tiers', target: 25, coins: 100, value: s => s.tiers },

@@ -1,5 +1,6 @@
 // Small page helpers: escaping, dialogs, toasts and reward effects.
 import { coin, icon } from '../core/icons.js';
+import { opened } from './steady.js';
 export const $ = (q, el = document) => el.querySelector(q);
 const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = v => String(v).replace(/[&<>"']/g, c => MAP[c]);
@@ -10,7 +11,7 @@ const sheet = $('#sheet'), toasts = $('#toasts'), fx = $('#fx');
 export function openSheet(html) {
   document.body.append(toasts, fx); // out of the way before the old content is replaced
   sheet.innerHTML = `<div class="dlg">${html}</div>`;
-  if (!sheet.open) sheet.showModal();
+  opened(); if (!sheet.open) sheet.showModal();
   scroller().scrollTop = 0;
   // Toasts and effects live inside the open dialog, or its backdrop would cover them. Toasts take a strip of their own at its foot.
   sheet.append(toasts, fx);
@@ -30,11 +31,11 @@ sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.querySel
 sheet.addEventListener('cancel', e => { if (sheet.querySelector('[data-stay]')) e.preventDefault(); });
 export const sheetHead = title => `<div class="head"><h2 id="sheet-title">${title}</h2><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></div>`;
 
-export function toast(title, detail = '', action, ms = 6000, meter = '', kind = '', deed = '') {
+export function toast(title, detail = '', actions, ms = 6000, meter = '', kind = '', deed = '') {
   const el = document.createElement('div');
   el.className = `toast ${kind}`; el.dataset.deed = deed; el.dataset.kind = kind;
   el.innerHTML = `<div>${esc(title)}${detail ? `<small>${esc(detail)}</small>` : ''}${meter}</div>`;
-  if (action) {
+  for (const action of [actions ?? []].flat()) {
     const b = document.createElement('button');
     b.innerHTML = `${icon(action.icon)}${esc(action.label)}`;
     const born = performance.now(); // the second tap of a double-tap is not an answer to a toast that just appeared under it

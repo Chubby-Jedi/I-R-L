@@ -1,7 +1,7 @@
 // The 30-day login collection: the notice on Home, the reward board and the reveal.
 import { JOURNEYS, JOURNEY } from '../data/journeys.js';
 import { RARITIES } from '../data/cosmetics.js';
-import { tryOn } from '../core/game.js';
+import { showOff } from '../core/game.js';
 import { journeyStatus } from '../core/journey.js';
 import { icon } from '../core/icons.js';
 import { esc } from './dom.js';
@@ -28,7 +28,7 @@ export function journey(s, ui, now) {
 // A chest shakes and bursts open, then the hero steps out wearing what was in it.
 export function claimed(s, r) {
   const c = r.item, great = GREAT.has(r.day);
-  return `<div class="levelup reveal dlg bare k-${c.rarity} ${great ? 'great' : ''}"><p class="soft">Day ${r.day} of the ${JOURNEY[c.reward.journey].name}</p><div class="preview framed"><span class="rays"></span>${figure({ ...s, equipped: tryOn(s.equipped, c) }, `Your hero with ${esc(c.name)}`, { fx: true })}<span class="crate" aria-hidden="true">${icon('chest')}</span><span class="flash"></span><span class="sparks" aria-hidden="true">${[...Array(great ? 18 : 10)].map((_, i) => `<i style="--a:${i * (great ? 20 : 36)}deg"></i>`).join('')}</span></div>
+  return `<div class="levelup reveal dlg bare k-${c.rarity} ${great ? 'great' : ''}"><p class="soft">Day ${r.day} of the ${JOURNEY[c.reward.journey].name}</p><div class="preview framed"><span class="rays"></span>${figure({ ...s, equipped: showOff(s.equipped, c).equipped }, `Your hero with ${esc(c.name)}`, { fx: true })}<span class="crate" aria-hidden="true">${icon('chest')}</span><span class="flash"></span><span class="sparks" aria-hidden="true">${[...Array(great ? 18 : 10)].map((_, i) => `<i style="--a:${i * (great ? 20 : 36)}deg"></i>`).join('')}</span></div>
   <p class="big" id="sheet-title">${esc(c.name)}</p><p class="rar">${kindOf(c)}</p><p>${esc(c.desc)}</p>${r.complete ? '<p class="goldtext">That was the last one. The collection is complete!</p>' : ''}
   <button class="btn gold" data-act="equip" data-id="${c.id}">Equip now</button><button class="btn" data-act="close">Keep it for later</button></div>`;
 }

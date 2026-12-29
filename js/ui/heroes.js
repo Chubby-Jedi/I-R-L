@@ -1,18 +1,31 @@
 // Paints every <canvas data-hero> on the page, and keeps large ones alive.
 import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
+import { unpack } from '../core/png.js';
 const { w: W, h: H } = CANVAS, TICK = 120, FX_TICK = 80, FX_FRAMES = 16, ROOM = 40e6; // ROOM: bytes of artwork kept ready
 const files = new Map(), waiting = new Map(), live = new Set(), compose = createComposer();
 // The preview build can hand over the files directly instead of fetching them.
 const source = path => globalThis.IRL_ART?.[path] ?? ART + path;
 const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w), height: Math.max(1, h) });
+// Phones give all canvases together a fixed amount of memory and free it late. Handing it back at once keeps the next picture paintable.
+const free = s => { if (s) s.width = s.height = 0; };
+function release(c) { free(c.body); free(c.shut); c.held?.forEach(free); c.body = c.held = c.shut = null; }
+// True when reading a canvas gives back exactly what was drawn. See core/png.js for when it does not.
+let honest;
+function readsTrue() {
+  if (honest !== undefined) return honest;
+  const g = surface(32, 32).getContext('2d', { willReadFrequently: true }), data = new ImageData(32, 32), px = new Uint32Array(data.data.buffer);
+  for (let i = 0; i < px.length; i++) px[i] = (255 << 24 | (i * 7 & 255) << 16 | (i * 13 & 255) << 8 | i * 29 & 255) >>> 0;
+  g.putImageData(data, 0, 0); return honest = new Uint32Array(g.getImageData(0, 0, 32, 32).data.buffer).every((v, i) => v === px[i]);
+}
 
 // A file hands out one trimmed frame at a time, so a shop full of auras only ever unpacks their first frames.
 let bench;
-function open(img, path) {
+function open(img, path, plain) {
   const fw = frameWidth(path), h = img.naturalHeight, frames = [], count = Math.max(1, Math.floor(img.naturalWidth / fw));
   const file = { w: img.naturalWidth, h, img, bytes: 0, used: 0, at(n) {
     if (frames[n]) return frames[n];
+    if (plain) { const f = frames[n] = trim(plain.px, plain.w, fw * n, fw, h); file.bytes += f.idx.byteLength; return f; }
     bench ??= surface(WIDE, H).getContext('2d', { willReadFrequently: true });
     bench.clearRect(0, 0, WIDE, H); bench.drawImage(img, fw * n, 0, fw, h, 0, 0, fw, h);
     const px = new Uint32Array(bench.getImageData(0, 0, fw, h).data.buffer);
@@ -33,14 +46,26 @@ function read(path, canvas) {
   let set = waiting.get(path);
   if (!set) {
     waiting.set(path, set = new Set());
-    const img = new Image(), done = file => { if (file) file.used = performance.now(); files.set(path, file); waiting.delete(path); tidy(performance.now()); for (const c of set) if (c.isConnected) queue(c); };
-    img.src = source(path); // unpacked away from the main thread, so scrolling stays smooth
-    img.decode().then(() => done(open(img, path)), () => { console.warn('Missing artwork', path); done(null); });
+    const done = file => { if (file) file.used = performance.now(); files.set(path, file); waiting.delete(path); tidy(performance.now()); for (const c of set) if (c.isConnected) queue(c); };
+    fetchArt(path).then(done, () => { console.warn('Missing artwork', path); done(null); later(path); });
   }
   if (canvas) set.add(canvas);
   return null;
 }
 const loaded = path => files.has(path);
+// A dropped connection or a full memory is no reason to leave an item off the hero, so a picture gets several tries.
+const PAUSES = [250, 800, 2000], wait = ms => new Promise(ok => setTimeout(ok, ms));
+async function fetchArt(path) {
+  for (let n = 0; ; n++) try {
+    const img = new Image(); img.src = source(path); // unpacked away from the main thread, so scrolling stays smooth
+    await img.decode(); return open(img, path, readsTrue() ? null : await unpack(source(path)));
+  } catch (e) { if (n >= PAUSES.length) throw e; await wait(PAUSES[n]); }
+}
+// Still missing: the hero is shown without it and says so (data-missing), and it is tried again until it arrives.
+function later(path) {
+  const again = () => { removeEventListener('online', again); clearTimeout(timer); if (files.get(path) === null) { files.delete(path); for (const c of document.querySelectorAll('canvas[data-missing]')) { c.zoom = 0; queue(c); } } };
+  const timer = setTimeout(again, 10000); addEventListener('online', again);
+}
 
 // Art pixels stay hard when there is room to show them all. A thumbnail has fewer pixels than the art, so it is averaged down.
 const zoomFor = fit => fit < 1 ? Math.max(1 / 8, Math.ceil(fit * 16 - .05) / 16) : Math.min(4, Math.ceil(fit - .15));
@@ -50,6 +75,7 @@ function stamp(who, eq, options, v, z) {
   scratch ??= new ImageData(W, H + HEADROOM); sheet ??= surface(W, H + HEADROOM);
   compose(who, eq, p => read(p), { ...options, room: HEADROOM, rows: [v[1] + HEADROOM, v[1] + v[3] + HEADROOM], into: new Uint32Array(scratch.data.buffer) });
   sheet.getContext('2d').putImageData(scratch, 0, 0, v[0], v[1] + HEADROOM, v[2], v[3]);
+  z = Math.min(z, 1); // kept at the size it was drawn. Enlarging happens on the page, by whole pixels
   const c = surface(Math.round(v[2] * z), Math.round(v[3] * z)); pen(c, z).drawImage(sheet, v[0], v[1] + HEADROOM, v[2], v[3], 0, 0, c.width, c.height);
   return c;
 }
@@ -81,6 +107,7 @@ function paint(c) {
   const now = performance.now(), arm = held && files.get(held); if (arm) c.spin = Math.max(1, Math.floor(arm.w / WIDE)); const spin = held ? c.spin ?? 1 : 1;
   const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1);
   if (fresh) {
+    release(c); c.toggleAttribute('data-missing', filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null));
     c.zoom = z; c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z);
     c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null;
     // An animated weapon is painted over the finished hero, so it works with every body and outfit.
@@ -97,37 +124,46 @@ function paint(c) {
   if (aura) strip(g, aura, beat % count, v, z);
   if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
   if (v[3] > 500 && !spec.solo) for (const [y, r] of SHADOW) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); }
-  const split = Math.round((WAIST - v[1]) * z), dip = Math.max(1, Math.round(2 * z));
+  const small = Math.min(z, 1), k = z / small, split = Math.round((WAIST - v[1]) * small), dip = Math.max(1, Math.round(2 * z));
   for (const s of [wink ? c.shut : c.body, c.held?.[beat % c.held.length]]) if (s) {
-    if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split, s.width, s.height - split); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width, split); } // breathing in moves the chest a touch
-    else g.drawImage(s, 0, breath ? dip : 0);
+    if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
+    else g.drawImage(s, 0, 0, s.width, s.height, 0, breath ? dip : 0, s.width * k, s.height * k);
   }
   if (fx < FX_FRAMES) strip(g, FX[1], fx, v, z);
   c.dataset.ready = '';
-  if (!spec.rich) c.body = c.held = c.shut = null; // small pictures never move, and a full shop holds hundreds
+  if (!spec.rich) release(c); // small pictures never move, and a full shop holds hundreds
 }
 const WAIST = 372, SHADOW = Array.from({ length: 10 }, (_, i) => [582 + i * 2, Math.round(116 * Math.sqrt(1 - ((i - 4.5) / 5.6) ** 2))]); // a soft oval under the feet
 
 // Visible heroes are painted before the browser shows the page, so nothing flickers. The rest wait for scrolling.
 const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); queue(e.target); } }, { rootMargin: '400px' });
-const resized = new ResizeObserver(list => { for (const e of list) if (e.target.body) paint(e.target); });
+const resized = new ResizeObserver(list => { for (const e of list) if (e.target.body) attempt(e.target); });
 let todo = new Set(), booked = false;
 function queue(c) {
   todo.add(c); if (booked) return; booked = true;
   requestAnimationFrame(function run() {
     const stop = performance.now() + 10;
-    for (const x of todo) { todo.delete(x); if (x.isConnected) paint(x); if (performance.now() > stop) break; }
+    for (const x of todo) { todo.delete(x); if (x.isConnected) attempt(x); if (performance.now() > stop) break; }
     if (todo.size) requestAnimationFrame(run); else booked = false;
   });
 }
-function adopt() {
+// One picture that cannot be painted must never stop the ones after it. Out of memory is the usual reason, so it frees some and tries again.
+function attempt(c) {
+  try { paint(c); c.tries = 0; } catch (e) {
+    release(c); c.zoom = 0; for (const x of live) if (!x.isConnected) { release(x); free(x); live.delete(x); resized.unobserve(x); }
+    if (scratch && !sheet?.getContext('2d')) sheet = null;
+    c.tries = (c.tries ?? 0) + 1; if (c.tries < 6) setTimeout(() => c.isConnected && queue(c), 150 * c.tries); else console.warn('Could not paint a hero', e.message);
+  }
+}
+function adopt(changes = []) {
+  for (const m of changes) for (const n of m.removedNodes) if (n.nodeType === 1) for (const c of n.matches('canvas[data-hero]') ? [n] : n.querySelectorAll('canvas[data-hero]')) if (!c.isConnected) { live.delete(c); resized.unobserve(c); near.unobserve(c); release(c); free(c); }
   for (const c of document.querySelectorAll('canvas[data-hero]:not([data-seen])')) {
     c.dataset.seen = ''; const b = c.getBoundingClientRect(), rich = c.dataset.hero.includes('"rich":true');
     if (rich) live.add(c); if (rich) resized.observe(c);
-    if (rich || (b.bottom > 0 && b.top < innerHeight && b.height)) paint(c); else near.observe(c);
+    if (rich || (b.bottom > 0 && b.top < innerHeight && b.height)) attempt(c); else near.observe(c);
   }
 }
 export function startHeroes() {
-  new MutationObserver(adopt).observe(document.body, { childList: true, subtree: true }); adopt();
-  setInterval(() => { if (!document.hidden) for (const c of live) c.isConnected ? c.body && paint(c) : (live.delete(c), resized.unobserve(c)); }, 40);
+  new MutationObserver(list => adopt(list)).observe(document.body, { childList: true, subtree: true }); adopt();
+  setInterval(() => { if (!document.hidden) for (const c of live) c.isConnected ? c.body && attempt(c) : (live.delete(c), resized.unobserve(c)); }, 40);
 }

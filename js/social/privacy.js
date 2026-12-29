@@ -6,6 +6,7 @@ import { CATALOG, RETIRED } from '../data/catalog.js';
 import { TIER } from '../data/paths.js';
 import { TITLE } from '../data/progression.js';
 import { LIMITS } from '../data/config.js';
+import { wornColors } from '../core/colors.js';
 
 // Private ones are left out, so their names cannot leave the device even if someone shares the entry.
 const KNOWN = Object.fromEntries([...STARTER_ACTIVITIES, ...[...CATALOG, ...RETIRED].filter(a => !a.private)].map(a => [a.id, a]));
@@ -33,7 +34,7 @@ export function milestones(s, max = 12) {
 export function publicProfile(s) {
   const picks = s.privacy.picks.length ? s.privacy.picks : Object.keys(s.achievements).slice(-LIMITS.showcase);
   return {
-    name: s.name, xp: s.xp, title: TITLE[s.title ?? s.titles.at(-1)].id, look: { ...s.look }, equipped: { ...s.equipped },
+    name: s.name, xp: s.xp, title: TITLE[s.title ?? s.titles.at(-1)].id, look: { ...s.look }, equipped: { ...s.equipped }, colors: wornColors(s),
     achievements: s.privacy.achievements ? [...picks] : [], stats: s.privacy.stats ? { ...s.catXp } : null, events: [...sharedEvents(s), ...milestones(s)].sort((a, b) => b.t - a.t),
   };
 }
