@@ -13,13 +13,13 @@ import { bar, card, figure, more, pressed } from './parts.js';
 // Around the hero, left column then right column. The picture is what an empty slot shows, as a shadow.
 const DOLL = { hat: ['Hat', 'hat-wizard'], face: ['Glasses', 'acc-specs'], neck: ['Neck', 'neck-moon'], shirt: ['Shirt', 'shirt-linen'], jacket: ['Jacket', 'jacket-ranger'], pants: ['Pants', 'pants-brown'], shoes: ['Shoes', 'shoes-worn'],
   back: ['Back', 'back-cape'], gloves: ['Gloves', 'gloves-gauntlet'], held: ['Held', 'acc-sword'], pet: ['Pet', 'pet-cat'], aura: ['Aura', 'aura-dreams'], background: ['Scene', 'bg-meadow'] };
-const picture = (slot, id) => slot === 'background' ? scene(id) : hero(DEFAULT_LOOK, { [slot]: id }, { view: CROPS[slot], solo: slot });
+const picture = (s, slot, id) => slot === 'background' ? scene(id) : hero({ ...DEFAULT_LOOK, dye: s.colors }, { [slot]: id }, { view: CROPS[slot], solo: slot });
 const pieces = COSMETICS.filter(c => !c.pieces);
 const tally = s => Object.fromEntries(Object.keys(SLOTS).map(k => [k, pieces.filter(c => c.slot === k && owns(s, c.id)).length]));
 
 function slotButton(s, ui, k, i, count) {
   const [name, sample] = DOLL[k], id = s.equipped[k], c = id && BY_ID[id];
-  return `<button class="slot ${c ? `k-${c.rarity}` : 'bare'}" style="--n:${i % 7 + 1};--side:${i < 7 ? 1 : 3}" data-act="slot" data-id="${k}" ${pressed(ui.slot === k)} aria-label="${SLOTS[k].name}: ${c ? esc(c.name) : 'empty'}. ${count} owned"><span class="slotpic">${picture(k, id ?? sample)}</span><span>${name}</span></button>`;
+  return `<button class="slot ${c ? `k-${c.rarity}` : 'bare'}" style="--n:${i % 7 + 1};--side:${i < 7 ? 1 : 3}" data-act="slot" data-id="${k}" ${pressed(ui.slot === k)} aria-label="${SLOTS[k].name}: ${c ? esc(c.name) : 'empty'}. ${count} owned"><span class="slotpic">${picture(s, k, id ?? sample)}</span><span>${name}</span></button>`;
 }
 function outfits(s) {
   return `<section class="list"><button class="btn gold" data-act="outfit" data-id="">${icon('plus')}Save this look as an outfit</button>
