@@ -14,7 +14,7 @@ const surface = (w, h) => Object.assign(document.createElement('canvas'), { widt
 // So every hero has canvases of its own, pictures that never move are written pixel by pixel, and nothing is copied at all.
 // Phones give all canvases together a fixed amount of memory and free it late, so canvases are handed back as soon as late copies are done.
 const free = s => { if (s) s.width = s.height = 0; }, retire = s => { if (s) setTimeout(free, 1000, s); };
-function release(c) { retire(c.body); retire(c.shut); c.held?.forEach(retire); c.body = c.held = c.shut = null; }
+function release(c) { retire(c.body); retire(c.shut); retire(c.pet); c.held?.forEach(retire); c.body = c.held = c.shut = c.pet = null; }
 // True when reading a canvas gives back exactly what was drawn. See core/png.js for when it does not.
 let honest;
 function readsTrue() {
@@ -133,7 +133,8 @@ function paint(c) {
   if (fresh) { const paths = filesOf(layersOf(spec.who, spec.eq).filter(alone)); for (const p of paths) read(p, c); if (!paths.every(loaded)) { if (!c.body) borrow(c, spec, z); return; } }
   if (aura && !loaded(aura)) read(aura, c); if (spec.fx) for (const p of FX) read(p, c);
   const now = performance.now(), arm = held && files.get(held); if (arm) c.spin = Math.max(1, Math.floor(arm.w / WIDE)); const spin = held ? c.spin ?? 1 : 1;
-  const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1);
+  const pet = spec.rich && !spec.solo && spec.eq.pet; // a pet moves by itself, so it and the weapon in front of it are kept apart from the hero
+  const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && (spin > 1 || pet)) && !(l.slot === 'pet' && pet);
   if (fresh) {
     release(c); c.toggleAttribute('data-missing', filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null));
     if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
@@ -145,9 +146,9 @@ function paint(c) {
       g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
       c.dataset.ready = ''; return;
     }
-    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null;
+    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null; c.pet = pet ? stamp(spec.who, spec.eq, { pick: l => l.slot === 'pet' }, v, z) : null;
     // An animated weapon is painted over the finished hero, so it works with every body and outfit.
-    c.held = spin > 1 ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z)) : null;
+    c.held = spin > 1 || pet && held ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z)) : null;
     c.born ??= now; c.last = '';
   }
   const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -155,18 +156,29 @@ function paint(c) {
   const wink = !calm && !UNBLINKING.includes(spec.who.eyes) && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
   const fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
   const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
-  const key = `${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
+  const [hop, puff] = c.pet && !calm ? petMove(pet, now - c.born) : [0, 0];
+  const key = `${hop}|${puff}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
   const g = pen(c, z); g.clearRect(0, 0, c.width, c.height);
   if (aura) strip(g, aura, beat % count, v, z);
   if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
   shadow(g, spec, z);
   const small = Math.min(z, 1), k = z / small, split = Math.round((WAIST - v[1]) * small), dip = Math.max(1, Math.round(2 * z));
-  for (const s of [wink ? c.shut : c.body, c.held?.[beat % c.held.length]]) if (s) {
-    if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
+  for (const s of [wink ? c.shut : c.body, c.pet, c.held?.[beat % c.held.length]]) if (s) {
+    if (s === c.pet) { const cut = Math.round((PET_WAIST - v[1]) * small), up = hop * dip; // sits lower as it breathes out, and lifts off as one piece
+      if (puff && cut > 0 && cut < s.height) { g.drawImage(s, 0, cut, s.width, s.height - cut, 0, cut * k - up, s.width * k, (s.height - cut) * k); g.drawImage(s, 0, 0, s.width, cut, 0, dip - up, s.width * k, cut * k); }
+      else g.drawImage(s, 0, 0, s.width, s.height, 0, -up, s.width * k, s.height * k);
+    } else if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
     else g.drawImage(s, 0, 0, s.width, s.height, 0, breath ? dip : 0, s.width * k, s.height * k);
   }
   if (fx < FX_FRAMES) strip(g, FX[1], fx, v, z);
   c.dataset.ready = '';
+}
+// How a pet passes the time: [steps off the ground, breathing out]. Fliers bob. The rest breathe at their own pace and hop for joy now and then.
+const PET_WAIST = 520, FLOATS = ['friend-whale', 'journey-sprite'], LAZY = ['pet-loaf', 'pet-mimic'], BOB = [0, 1, 2, 3, 3, 2, 1, 0], HOP = [0, 3, 5, 6, 5, 3, 0, 0, 2, 3, 2, 0];
+function petMove(id, age) {
+  if (FLOATS.includes(id)) return [BOB[Math.floor(age / 260) % BOB.length], 0];
+  const at = Math.floor((age % 11000 - 7000) / 70); if (!LAZY.includes(id) && at >= 0 && at < HOP.length) return [HOP[at], 0];
+  return [0, Math.floor(age / 1150) % 2];
 }
 const WAIST = 372, SHADOW = Array.from({ length: 10 }, (_, i) => [582 + i * 2, Math.round(116 * Math.sqrt(1 - ((i - 4.5) / 5.6) ** 2))]); // a soft oval under the feet
 function shadow(g, { view: v, solo }, z) { if (v[3] > 500 && !solo) for (const [y, r] of SHADOW) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); } }

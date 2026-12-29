@@ -150,7 +150,7 @@ test('existing items keep their id, slot, name, price, rarity and unlock', () =>
 const everyDay = Object.fromEntries(JOURNEYS.map(j => [j.id, j.items.map((_, i) => ({ day: `2026-01-${String(i + 1).padStart(2, '0')}`, t: 1 + i }))]));
 const rich = o => ({ ...newSave(), journeys: structuredClone(everyDay), coins: 5000, xp: 1e5, catXp: Object.fromEntries(Object.keys(newSave().catXp).map(k => [k, 1e5])), ...o });
 test('equipping changes exactly one slot in the save, for every item', () => {
-  const s = rich({ purchased: COSMETICS.filter(c => c.price).map(c => c.id) }); s.achievements = Object.fromEntries(COSMETICS.filter(c => c.reward?.achievement).map(c => [c.reward.achievement, 1])); s.referral.claimed = [1, 3, 5, 10, 25]; Object.assign(s.equipped, FULL);
+  const s = rich({ purchased: COSMETICS.filter(c => c.price).map(c => c.id) }); s.achievements = Object.fromEntries(COSMETICS.filter(c => c.reward?.achievement).map(c => [c.reward.achievement, 1])); s.referral.claimed = [1, 3, 5, 10, 25]; s.fellowship = { wins: 8 }; Object.assign(s.equipped, FULL);
   for (const c of COSMETICS.filter(c => !c.pieces)) { const was = { ...s.equipped }; assert.ok(equip(s, c.slot, c.id).ok, c.id); assert.deepEqual(s.equipped, { ...was, [c.slot]: c.id }); s.equipped = was; }
 });
 test('the tuxedo is a set of two separate pieces', () => {

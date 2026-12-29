@@ -47,6 +47,19 @@ const EFFECT = {
   aurora(g, t, { area: [x, y, w, h], color }) {
     for (let i = 0; i < w; i += 6) { const a = Math.max(0, Math.sin(i * .021 + t * .5) * Math.sin(i * .05 - t * .3)); g.fillStyle = `rgba(${color},${(a * .16).toFixed(3)})`; g.fillRect(x + i, y + 20 + Math.round(Math.sin(i * .02 + t * .2) * 12), 6, h * .7); }
   },
+  // Weather that comes and goes: `lasts` seconds out of every `every`, fading in and out. The rest of the time it costs nothing.
+  weather(g, t, { kind, n, colors, every, lasts, at = 0, floor = 170 }) {
+    const now = wrap(t - at, every); if (now > lasts) return; const k = Math.min(1, now / 4, (lasts - now) / 4);
+    for (let i = 0; i < n * k; i++) {
+      const c = colors[i % colors.length], near = dice(i + 7);
+      if (kind === 'rain') {
+        const fall = floor + dice(i + 31) * (H - floor), y = wrap(dice(i + 51) * fall + t * (230 + near * 90), fall + 24), x = wrap(dice(i + 1) * W - y * .12, W);
+        if (y < fall) { g.globalAlpha = (.28 + near * .3) * k; dot(g, x, y, c, 1, near > .5 ? 9 : 6); } else { g.globalAlpha = .5 * k * (1 - (y - fall) / 24); dot(g, x - 2, fall, c, 5, 1); }
+      } else { // a gust: the same small things, all hurrying one way
+        const x = wrap(dice(i + 1) * W + t * (70 + near * 70), W + 20) - 10, y = wrap(dice(i + 51) * H + t * 12, H) + Math.sin(t * 2.2 + i) * 7; g.globalAlpha = (.5 + near * .5) * k; dot(g, x, y, c, kind === 'snow' ? 2 : 3, 2);
+      }
+    }
+  },
   comet(g, t, { every }) {
     const n = Math.floor(t / every), p = (t % every) / 1.1; if (p > 1) return; const x = 60 + dice(n) * 280 + p * 130, y = 10 + dice(n + 4) * 60 + p * 46;
     for (let i = 0; i < 16; i++) { g.globalAlpha = (1 - i / 16) * (1 - p); dot(g, x - i * 3, y - i, '#ffffff', i < 3 ? 2 : 1); }

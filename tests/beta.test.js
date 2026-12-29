@@ -20,6 +20,7 @@ import { CATEGORIES, STARTER_ACTIVITIES } from '../js/data/activities.js';
 import { CATALOG, CATALOG_BY_ID } from '../js/data/catalog.js';
 import { MATERIALS, PARTS } from '../js/data/dyes.js';
 import { SWATCHES } from '../js/data/swatches.js';
+import { TOGETHER } from '../js/data/challenges.js';
 import { REFERRALS } from '../js/data/referrals.js';
 import { TITLES } from '../js/data/progression.js';
 import { DYE_SLOTS, BOOST, REFERRAL } from '../js/data/config.js';
@@ -142,14 +143,14 @@ test('weekly pins show progress, leave when finished, come back on undo and end 
 
 // ---- collections and friend rewards
 test('collection numbers come from the catalog and count each item once', () => {
-  const s = fresh(), c = collection(s), pieces = COSMETICS.filter(x => !x.pieces && x.rarity !== 'starter'); assert.equal(c.have, 0); assert.equal(c.groups.reduce((n, g) => n + g.all, 0), pieces.length); assert.equal(c.all, pieces.length - REFERRALS.length); assert.equal(c.rarities.reduce((n, r) => n + r.all, 0), c.all);
+  const s = fresh(), c = collection(s), pieces = COSMETICS.filter(x => !x.pieces && x.rarity !== 'starter' && !x.retired); assert.equal(c.have, 0); assert.equal(c.groups.reduce((n, g) => n + g.all, 0), pieces.length); assert.equal(c.all, pieces.length - REFERRALS.length - TOGETHER.length); assert.equal(c.rarities.reduce((n, r) => n + r.all, 0), c.all);
   assert.deepEqual(c.groups.filter(g => !g.extra).map(g => g.id), AISLES.filter(a => a.id !== 'costume').map(a => a.id)); const ids = c.groups.flatMap(g => g.items.map(x => x.c.id)); assert.equal(new Set(ids).size, ids.length);
   const hat = pieces.find(x => x.slot === 'hat' && x.price); s.purchased.push(hat.id); s.colors[hat.id] = ['#1b1a22']; assert.equal(collection(s).have, 1);
   const suit = COSMETICS.find(x => x.pieces); s.purchased.push(suit.id); assert.equal(collection(s).have, new Set([hat.id, ...suit.pieces]).size, 'a set counts as its pieces');
 });
 test('retired and limited items are kept apart and never hold back the percentage', () => {
   const s = fresh(), items = [...COSMETICS, { id: 'old-hat', slot: 'hat', name: 'Old hat', rarity: 'rare', price: 10, level: 1, retired: true }, { id: 'snow-hat', slot: 'hat', name: 'Snow hat', rarity: 'rare', price: 10, level: 1, limited: true }], c = collection(s, items), past = c.groups.find(g => g.id === 'past');
-  assert.deepEqual(past.items.map(x => x.c.id), ['old-hat', 'snow-hat']); assert.equal(c.all, collection(s).all);
+  assert.deepEqual(past.items.map(x => x.c.id), ['snow-hat'], 'a retired item nobody can get any more is not dangled in front of anyone');  assert.equal(c.all, collection(s).all);
 });
 test('collection titles arrive at 25, 50, 75 and 100 percent', () => {
   const s = fresh(), main = collection(s).groups.filter(g => !g.extra).flatMap(g => g.items.map(x => x.c.id)), buy = main.filter(id => BY_ID[id].price); assert.deepEqual(TITLES.filter(t => t.collect).map(t => t.collect), [25, 50, 75, 100]);

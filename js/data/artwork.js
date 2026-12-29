@@ -30,7 +30,7 @@ export const NO_HORNS = ['hat-horned',
 export const OVER_SHOES = ['pants-skirt',
   'pants-bell', 'pants-hakama', 'pants-gown', 'pants-harem', 'pants-widecut'];         // hems that fall over tall boots
 // Legwear with spikes at the shin loses them inside a tall boot: nothing is drawn below the line.
-export const TUCKS = { 'pants-frost': 500, 'pants-demon': 500, 'pants-wrapped': 500 }, TALL = ['shoes-tall', 'shoes-cowboy', 'shoes-frost', 'shoes-knight', 'shoes-pirate', 'shoes-rain', 'journey-boots', 'journey-cavalier'];
+export const TUCKS = { 'pants-frost': 500, 'pants-demon': 500, 'pants-wrapped': 500, 'journey-moonweave': 500 }, TALL = ['shoes-tall', 'shoes-cowboy', 'shoes-frost', 'shoes-knight', 'shoes-pirate', 'shoes-rain', 'journey-boots', 'journey-cavalier'];
 export const OVER_SLEEVES = ['gloves-gauntlet',
   'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
 export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',

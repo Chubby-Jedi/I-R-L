@@ -1,5 +1,5 @@
 // The January playtest, replayed in a real browser: missed clicks, celebrations in the way, blank heroes and leftovers.
-//   node tests/playtest.mjs clicks | loading | resets | screens      (no argument: all)      ONLY=phone, android or desktop
+//   node tests/playtest.mjs clicks | loading | resets | features | living      (no argument: all)      ONLY=phone, android or desktop
 // APP=folder runs it against another copy of the app, for example the release before, to see the bugs themselves. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -97,6 +97,53 @@ async function resets(name, size) {
   });
   assert.deepEqual(p.errors, []); await p.context().close();
 }
-const parts = { clicks, loading, resets };
+// Wishlist, chosen interests, the weekly recap and challenges, as a player meets them.
+async function features(name, size) {
+  const p = await open(size, { coins: 100 }), test = step(name, p), tap = l => size[1].hasTouch ? l.tap() : l.click(), one = s => p.locator(s).first();
+  await test('a wish: heart on a card, featured on Home, coins still missing, granted when bought, gone from the shop', async () => {
+    await go(p, 'shop'); const id = await p.locator('#main .item [data-act=wish]').first().getAttribute('data-id');
+    await tap(p.locator(`#main .item [data-act=wish][data-id="${id}"]`)); await tap(p.locator('#main .item [data-act=wish]').nth(3)); let s = await save(p); assert.equal(s.wishes.ids.length, 2); assert.equal(s.wishes.main, id);
+    await go(p, 'home'); const card = p.locator('#main .wishcard').first(); assert.match(await card.innerText(), /100/); assert.ok(await card.locator('canvas').count()); await p.reload(); await p.waitForTimeout(500); assert.equal((await save(p)).wishes.main, id, 'kept after a reload');
+    await patch(p, { coins: 9000 }); await go(p, 'shop'); await tap(p.locator(`#main .item .pic[data-id="${id}"], #main .item [data-id="${id}"].pic`).first()); await tap(p.locator('#sheet [data-act=buy]').first()); await p.waitForTimeout(200); const sure = p.locator('#sheet [data-act=buy-yes], #sheet [data-act=buy]'); if (!(await save(p)).purchased.includes(id) && await sure.count()) await tap(sure.first()); await p.waitForTimeout(500);
+    s = await save(p); assert.ok(s.purchased.includes(id)); assert.ok(!s.wishes.ids.includes(id)); await go(p, 'shop'); assert.equal(await p.locator(`#main .item [data-id="${id}"]`).count(), 0, 'owned items leave the shop');
+  });
+  await test('Leisure alone gives Leisure only, new suggestions keep finished work, and pins stay', async () => {
+    await patch(p, { interests: ['fun'], favorites: ['dishes'] }); await go(p, 'home');
+    const cats = () => p.evaluate(async () => { const { questBoard } = await import('./js/core/quests.js'), s = JSON.parse(localStorage.getItem('irl.save3')), b = questBoard(s, Date.now()); return ['daily', 'weekly', 'monthly'].flatMap(k => b[k]).map(x => x.a).filter(a => a.id !== 'dishes').map(a => a.cat); });
+    await tap(one('#main [data-act=redraw]')); await p.waitForTimeout(500); const got = await cats(); assert.ok(got.length && got.every(c => c === 'fun'), got.join()); assert.ok((await save(p)).activities.find(a => a.id === 'dishes')?.pinned || (await save(p)).favorites.includes('dishes'));
+    const first = one('#main .list [data-act=complete]'); await tap(first); await p.waitForTimeout(300); const { coins, history } = await save(p); for (let i = 0; i < 4; i++) { await tap(one('#main [data-act=redraw]')); await p.waitForTimeout(250); } const s = await save(p); assert.equal(s.coins, coins, 'drawing again pays nothing'); assert.equal(s.history.length, history.length);
+    assert.equal(await p.locator('#main details[data-fold=done]').evaluate(d => d.open), false); await tap(p.locator('#main details[data-fold=done] summary')); assert.ok(await p.locator('#main details[data-fold=done] [data-act=undo]').count());
+  });
+  await test('the weekly recap adds up, compares, and goes back to earlier weeks', async () => {
+    const s = await p.evaluate(async () => { const { newSave } = await import('./js/core/save.js'), { complete } = await import('./js/core/game.js'); const now = Date.now(), s = newSave(now - 20 * 864e5); s.onboarded = true; for (let d = 16; d >= 0; d--) for (const id of ['read', 'dishes', 'draw']) complete(s, id, now - d * 864e5 - 6e4); return s; }); await patch(p, s); await go(p, 'progress');
+    const box = p.locator('#main .recap'), text = () => box.innerText(), now = await text(); assert.match(now, /coins/i); assert.ok(!/missed|failed|lost|behind|streak/i.test(now), now); await tap(box.locator('[data-act=week]').first()); await p.waitForTimeout(400); const before = await text(); assert.notEqual(before, now); assert.match(before, /21/);
+  });
+  await test('a guest can try a challenge with fictional friends, clearly marked, and gets no real reward from it', async () => {
+    await go(p, 'fellowship'); await tap(p.locator('[data-act=feltab][data-id=together]')); await p.waitForTimeout(400); await tap(one('#main [data-act=chask][data-id=gather]')); assert.match(await p.locator('#sheet').innerText(), /Demo\.[^]*fictional/); assert.ok(await p.locator('#sheet [data-act=chstart]').isDisabled());
+    await tap(p.locator('#sheet [data-act=chpick]').first()); await tap(p.locator('#sheet [data-act=chstart]')); await p.waitForTimeout(500); const box = p.locator('#main .challenge'); assert.equal(await box.locator('.tag').innerText(), 'Demo'); assert.equal(await box.locator('.crew li').count(), 2); assert.ok(!/Read|dishes|Draw/.test(await box.innerText())); assert.equal((await save(p)).fellowship?.wins ?? 0, 0);
+    await tap(box.locator('[data-act=chleave]')); await tap(p.locator('#sheet [data-act="chleave-yes"]')); await p.waitForTimeout(400); assert.equal(await p.locator('#main .challenge').count(), 0);
+  });
+  await test('no screen is wider than the display', async () => { for (const r of ['home', 'activities', 'avatar', 'shop', 'progress', 'fellowship']) { await go(p, r); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), r); } });
+  assert.deepEqual(p.errors, []); await p.context().close();
+}
+// The hero, the pet and the scene are alive, stay sharp, keep still on request and cost little.
+async function living(name, size) {
+  const eq = { hat: 'hat-wizard', shirt: 'shirt-linen', pants: 'pants-brown', shoes: 'shoes-worn', back: 'back-cape', pet: 'pet-cat', background: 'bg-frost' }, p = await open(size, { purchased: ['hat-wizard', 'back-cape', 'pet-cat', 'bg-frost', 'hat-wool'], equipped: eq }), test = step(name, p);
+  const film = (ms, sel) => p.evaluate(async ([ms, sel]) => { const c = document.querySelector(sel), seen = new Map(), t = performance.now(); while (performance.now() - t < ms) { await new Promise(requestAnimationFrame); const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let h = 7; for (let i = 0; i < d.length; i += 4 * 61) h = (h * 31 + d[i] + d[i + 3] * 7) | 0; seen.set(h, 1); } return seen.size; }, [ms, sel]);
+  await go(p, 'avatar'); await p.waitForSelector('.stage canvas[data-hero][data-ready]');
+  await test('hero, pet and scene move', async () => { const hero = await film(5200, '.stage canvas[data-hero]'), air = await film(1500, '.stage canvas[data-air]'); assert.ok(hero >= 3, `hero ${hero}`); assert.ok(air >= 5, `scene ${air}`); });
+  await test('the pet hops by itself while the hero stands', async () => {
+    const n = await p.evaluate(async () => { const c = document.querySelector('.stage canvas[data-hero]'), rows = new Set(), t = performance.now(); while (performance.now() - t < 11500) { await new Promise(r => setTimeout(r, 30)); const d = c.getContext('2d').getImageData(Math.floor(c.width * .7), 0, Math.floor(c.width * .3), c.height), w = d.width; let low = 0; for (let y = d.height - 1; y > 0 && !low; y--) for (let x = 0; x < w; x++) if (d.data[(y * w + x) * 4 + 3] > 200) { low = y; break; } rows.add(low); } return rows.size; }); assert.ok(n >= 4, `feet seen at ${n} heights`);
+  });
+  await test('every item stays in view: hero whole, from hat to shoes, at every height and build', async () => {
+    for (const height of ['short', 'standard', 'tall']) for (const build of ['slender', 'stocky', 'stout']) { await p.evaluate(([height, build]) => { const s = JSON.parse(localStorage.getItem('irl.save3')); s.look = { ...s.look, height, build }; localStorage.setItem('irl.save3', JSON.stringify(s)); }, [height, build]); await p.reload(); await p.waitForSelector('.stage canvas[data-hero][data-ready]');
+      const ok = await p.evaluate(() => { const c = document.querySelector('.stage canvas[data-hero]'), s = c.closest('.stage').getBoundingClientRect(), b = c.getBoundingClientRect(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let edge = 0; for (let x = 0; x < c.width; x++) if (d[x * 4 + 3] > 200) edge++; return [edge === 0, b.left >= s.left - 1 && b.right <= s.right + 1 && b.top >= s.top - 1 && b.bottom <= s.bottom + 1, b.height / s.height > .6]; }); assert.deepEqual(ok, [true, true, true], `${height} ${build}`); }
+  });
+  await test('the hero stays in view while the wardrobe scrolls', async () => { await p.locator('.doll [data-act=slot][data-id=hat]').click(); await p.waitForTimeout(300); await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(300); const [top, bottom, h] = await p.evaluate(() => { const b = document.querySelector('.two.wide .stage').getBoundingClientRect(); return [b.top, b.bottom, innerHeight]; }); assert.ok(top > 20 && bottom < h, `${top} ${bottom}`); });
+  await test('drawing it all takes a small part of each second', async () => { await p.evaluate(() => scrollTo(0, 0)); const ms = await p.evaluate(async () => { const { paintAir } = await import('./js/ui/ambience.js'); const c = document.createElement('canvas'); c.width = 480; c.height = 300; let worst = 0; const { AMBIENCE } = await import('./js/data/ambience.js'); for (const id of Object.keys(AMBIENCE)) { c.dataset.air = id; const t = performance.now(); for (let i = 0; i < 100; i++) paintAir(c, i); worst = Math.max(worst, (performance.now() - t) / 100); } return worst; }); assert.ok(ms < 8, `${ms.toFixed(2)} ms a frame`); console.log(`     slowest scene: ${ms.toFixed(2)} ms a frame, 12 frames a second`); });
+  await test('reduced motion keeps all of it still', async () => { await p.emulateMedia({ reducedMotion: 'reduce' }); await p.reload(); await p.waitForSelector('.stage canvas[data-hero][data-ready]'); await p.waitForTimeout(500); assert.equal(await film(3500, '.stage canvas[data-hero]'), 1); assert.equal(await film(1000, '.stage canvas[data-air]'), 1); });
+  assert.deepEqual(p.errors, []); await p.context().close();
+}
+const parts = { clicks, loading, resets, features, living };
 for (const [n, f] of Object.entries(parts)) if (part === 'all' || part === n) await Promise.all(sizes.map(([name, size]) => f(name, size).catch(e => { failed.push(`${name}: ${n}`); console.log(`FAIL ${name}: ${n}\n     ${e.message.split('\n').slice(0, 4).join('\n     ')}`); })));
 await browser.close(); server.close(); console.log(`${passed} passed, ${failed.length} failed`); process.exit(failed.length ? 1 : 0);

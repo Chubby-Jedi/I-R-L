@@ -103,9 +103,9 @@
 .levelup.grand .big{color:color-mix(in srgb,var(--k) 75%,#fff)}.levelup.grand .rays{background:repeating-conic-gradient(color-mix(in srgb,var(--k) 40%,transparent) 0 9deg,transparent 9deg 22deg)}.levelup .hist .rtag{margin-right:4px}
 
 @media(min-width:900px){
- .two.wide{grid-template-columns:minmax(430px,1fr) minmax(0,1.15fr)}
- .doll{grid-template-columns:78px minmax(0,1fr) 78px;grid-template-rows:repeat(7,minmax(0,1fr));gap:8px 10px}.doll .stage{grid-column:2;grid-row:1/-1}.doll .slot{grid-column:var(--side);grid-row:var(--n);min-height:0;align-content:center;grid-template-rows:minmax(0,1fr) auto}.doll .slotpic{width:auto;height:100%;max-width:100%;min-height:0}.doll .slotpic .hero{position:absolute;inset:0}
- .two.wide .stage{height:min(620px,calc(100vh - 190px))!important}.makerstage:has(.collection){position:static}
+ .two.wide{grid-template-columns:minmax(430px,1.25fr) minmax(0,1fr)}
+ .doll{grid-template-columns:68px minmax(0,1fr) 68px;grid-template-rows:repeat(7,minmax(0,1fr));gap:8px 10px}.doll .stage{grid-column:2;grid-row:1/-1}.doll .slot{grid-column:var(--side);grid-row:var(--n);min-height:0;align-content:center;grid-template-rows:minmax(0,1fr) auto}.doll .slotpic{width:auto;height:100%;max-width:100%;min-height:0}.doll .slotpic .hero{position:absolute;inset:0}
+ .two.wide .stage{height:min(760px,calc(100vh - 226px))!important}
  .roadtop{grid-template-columns:minmax(260px,340px) minmax(0,1fr)}.roadtop .preview{height:320px}.stops{grid-template-columns:1fr 1fr;grid-template-rows:repeat(var(--rows),auto);grid-auto-flow:column;column-gap:34px}.road{padding:6px 24px 24px}
  .medals{grid-template-columns:repeat(auto-fill,minmax(172px,1fr))}
 }
@@ -128,7 +128,7 @@
 @keyframes waiting{from{background-position:100% 0}to{background-position:-60% 0}}
 
 /* ---- character creator. The preview, its buttons and the tabs stay put while the choices scroll. */
-.making{--mk:clamp(210px,34svh,340px)}
+.making{--mk:clamp(210px,41svh,420px)}
 .making .makerstage{grid-template-columns:minmax(0,1fr) 118px;gap:8px;padding-bottom:8px;margin-bottom:-12px}
 .making .stage{height:var(--mk)}.making .makerstage .acts{flex-direction:column;flex-wrap:nowrap;justify-content:space-between}.making .makerstage .acts .btn{flex:1 1 0;min-height:44px;width:100%;font-size:16px;justify-content:center;white-space:nowrap}
 .makertabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;background:var(--panel);padding:8px 0;border-bottom:1px solid var(--hair)}
