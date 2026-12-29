@@ -8,7 +8,7 @@ import { heart, wishButton } from './wishes.js';
 import { bar, more, need, pressed, preview } from './parts.js';
 
 export const howTo = c => c.retired ? 'No longer available' : `${c.limited ? 'Limited time. ' : ''}${c.reward ? need(c.reward) : `Shop, ${c.price.toLocaleString()} ${coin}<span class="sr"> coins</span>${c.level > 1 ? `, from level ${c.level}` : ''}`}`;
-const NOTES = { friends: 'Beside the main collection. Nobody has to invite anyone to reach 100%.', past: 'Not counted in the main collection, because they cannot be earned any more or only at certain times.' };
+const NOTES = { friends: 'Beside the main collection. Earned with friends, and never needed for 100%.', past: 'Not counted in the main collection, because they cannot be earned any more or only at certain times.' };
 const pct = (n, of) => of ? Math.floor(n / of * 100) : 0;
 function piece(s, { c, own }) {
   return `<li class="item k-${c.rarity} ${own ? 'have' : 'miss'}"><button class="pic" data-act="view" data-id="${c.id}" aria-label="${esc(c.name)}, ${RARITIES[c.rarity].name}, ${own ? 'owned' : 'not owned'}">${preview(s, c)}${own ? icon('check') : ''}</button>${own ? '' : heart(s, c)}<div><b>${esc(c.name)}</b><div class="rar">${RARITIES[c.rarity].name}</div><p class="need">${own ? 'Owned' : howTo(c)}</p></div></li>`;

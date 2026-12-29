@@ -9,6 +9,7 @@ import { JOURNEYS } from '../js/data/journeys.js';
 import { STARTER_ACTIVITIES, CATEGORIES } from '../js/data/activities.js';
 import { CATALOG, RETIRED, MERGED } from '../js/data/catalog.js';
 import { REFERRALS } from '../js/data/referrals.js';
+import { CHALLENGES, TOGETHER } from '../js/data/challenges.js';
 import { TITLES } from '../js/data/progression.js';
 import { boostableActivity, BOOST_OPEN, BOOST_WORDS } from '../js/core/boost.js';
 import { FILLER, LIGHT_STEMS, IRREGULAR, PHRASES, meaning } from '../js/core/match.js';
@@ -26,6 +27,8 @@ writeFileSync(new URL('../supabase/2-catalog.sql', import.meta.url), `-- Made by
   fill('boost_rules', ['id', 'bonus', 'per_day', 'cats', 'words'], [[1, BOOST.bonus, BOOST.perDay, BOOST_OPEN, BOOST_WORDS.replaceAll('\\b', '\\y')]]),
   fill('referral_rules', ['id', 'deeds', 'days', 'welcome', 'fresh_days'], [[1, REFERRAL.deeds, REFERRAL.days, REFERRAL.welcome, REFERRAL.freshDays]]),
   'delete from public.referral_rewards;\n' + fill('referral_rewards', ['n', 'item', 'title'], REFERRALS.map(r => [r.n, r.id, TITLES.find(t => t.referral === r.n)?.id ?? null])),
+  fill('challenge_rules', ['id', 'per_day', 'most', 'each', 'target', 'everyone'], CHALLENGES.map(c => [c.id, c.perDay, c.most, c.each, c.target, !!c.all])),
+  'delete from public.challenge_rewards;\n' + fill('challenge_rewards', ['n', 'item'], TOGETHER.map(r => [r.n, r.id])),
   'delete from public.tier_prizes;\n' + fill('tier_prizes', ['id', 'path', 'tier', 'cat', 'prize'], PATHS.flatMap(p => p.tiers.map(t => [t.key, p.id, t.n, p.cat, t.prize]))),
   'delete from public.plain_words;\n' + fill('plain_words', ['word', 'kind', 'root'], [...FILLER.map(w => [w, 'filler', '']), ...LIGHT_STEMS.map(w => [w, 'light', '']), ...Object.entries(IRREGULAR).map(([w, r]) => [w, 'root', r])]),
   'delete from public.activity_phrases;\n' + fill('activity_phrases', ['phrase', 'id', 'words', 'alias'], unique([...ALL.map(a => [meaning(a.name), a.id, false]), ...PHRASES.map(p => [p.words, p.id, true])]).map(([w, id, alias]) => [w.join(' '), id, w, alias])),

@@ -30,6 +30,7 @@ import { afterPress, hold, isPressed, pressDone, settled, stray, tookMoves } fro
 import { party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
+import { askSheet } from './challenges.js';
 import { boostSheet } from './boost.js';
 import { colorControls, colorName, colorSheet, colorStage, newDye } from './colors.js';
 import { KINDS, deviceType, feedbackSheet, feedbackText, reviewSheet, shrink } from './feedback.js';
@@ -42,7 +43,7 @@ try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storag
 // A guest's save lives on this device. A signed-in player's store is the account's copy, kept in step by cloud/account.js.
 let guest = createStore(storage), store = guest, account = null;
 const demo = createDemoSocial(storage), live = createLiveSocial(call); let social = demo;
-const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, doneOpen: false, week: '', fel: 'feed', query: '', results: [] });
+const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, challenges: null, crew: [], shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, doneOpen: false, week: '', fel: 'feed', query: '', results: [] });
 const ui = freshUi();
 let fellows = null; // latest social snapshot
 const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
@@ -189,8 +190,15 @@ function saveOutfitForm(form) {
   closeSheet(); render(); toast('Outfit saved', name.trim(), null, 3000); warnIfUnsaved();
 }
 // Social calls are async so a live service can take the demo's place.
+async function loadChallenges() { try { ui.challenges = await social.challenges(store.state); } catch { ui.challenges = null; } }
+// Every change to a challenge answers with how things stand now.
+async function challenge(work, done = '') {
+  if (ui.busy) return; ui.busy = true;
+  try { const r = await work; if (r.error) toast(r.error); else if (done) toast(done, '', null, 2500); await loadChallenges(); } catch (e) { toast('That did not work', e?.message?.startsWith('A group') ? e.message : 'Check your connection and try again.'); } finally { ui.busy = false; }
+  if (tab() === 'fellowship') render();
+}
 async function sync(work) {
-  try { await work; fellows = await social.snapshot(); if (ui.query) ui.results = await social.search(ui.query); }
+  try { await work; fellows = await social.snapshot(); if (ui.fel === 'together' || account) await loadChallenges(); if (ui.query) ui.results = await social.search(ui.query); }
   catch { toast('Fellowship is out of reach', 'Your own progress is safe.'); return; }
   render();
 }
@@ -287,6 +295,16 @@ const actions = {
   fblist: d => readFeedback(d.id), fbolder: d => readFeedback(ui.review.status, Number(d.id)),
   fbshots: async d => { try { ui.review.open[d.id] = await call('feedback_images', { p_id: Number(d.id) }); drawReview(); } catch (e) { toast('Could not load it', e.message); } },
   fbmark: async d => { try { await call('mark_feedback', { p_id: Number(d.id), p_status: d.key }); await readFeedback(ui.review.status); } catch (e) { toast('Not saved', e.message); } },
+  chask: d => { ui.crew = []; openSheet(askSheet(d.id, fellows, ui.challenges, ui.crew)); }, chfriends: () => { closeSheet(); ui.fel = 'friends'; render(); },
+  chpick: d => { ui.crew = ui.crew.includes(d.id) ? ui.crew.filter(x => x !== d.id) : [...ui.crew, d.id]; const y = scroller().scrollTop; openSheet(askSheet(d.key, fellows, ui.challenges, ui.crew)); scroller().scrollTop = y; $(`#sheet [data-act=chpick][data-id="${CSS.escape(d.id)}"]`)?.focus({ preventScroll: true }); },
+  chstart: d => { const ids = ui.crew; closeSheet(); challenge(social.start(d.id, ids), fellows.demo ? 'Demo challenge started' : 'Invitations sent'); },
+  chjoin: d => challenge(social.answer(d.id, true), 'You are in'), chno: d => challenge(social.answer(d.id, false)), 
+  chleave: d => openSheet(view.confirmSheet('Leave this challenge?', 'What you did stays yours. Your part leaves the group\'s total, and the others carry on.', 'Leave challenge', 'chleave-yes', `data-id="${esc(d.id)}"`)), 'chleave-yes': d => { closeSheet(); challenge(social.leave(d.id)); },
+  chclaim: async d => {
+    if (!account) return openSheet(view.confirmSheet('Well done!', 'This was a demo: nobody else really took part, so there is no reward to keep. Sign in with Google and add real friends to earn these for good.', 'Sign in with Google', 'signin'));
+    if (ui.busy) return; ui.busy = true; const r = await account.claimChallenge(d.id); ui.busy = false; if (!r.ok) { toast(r.error); await loadChallenges(); return render(); }
+    act(s => { if (r.item) game.wear(s, r.item); }); await loadChallenges(); render(); toast(r.item ? `${BY_ID[r.item].name} is yours` : 'Challenge finished', r.item ? 'Your hero is wearing it now.' : `That makes ${r.wins} together.`, null, 6000, '', 'win');
+  },
   invitereload: () => loadInvite(),
   inviteshare: async () => { if (!navigator.share) return actions.invitecopy(); try { await navigator.share({ title: 'I-R-L', text: 'Come level up your real life with me in I-R-L.', url: inviteLink(ui.invite.code) }); } catch (e) { if (e.name !== 'AbortError') actions.invitecopy(); } },
   invitecopy: async () => { try { await navigator.clipboard.writeText(inviteText(ui.invite.code)); toast('Invite copied', 'Send it to anyone you like.', null, 3000); } catch { toast('Copying was blocked', `Your code is ${ui.invite.code}.`); } },
@@ -300,7 +318,7 @@ const actions = {
   tocat: d => { ui.cat = d.id; ui.actQ = ''; ui.actMax = 20; closeSheet(); if (tab() === 'activities') render(); location.hash = 'activities'; },
   title: d => { act(s => { if (s.titles.includes(d.id)) s.title = d.id; }); const y = scroller().scrollTop; openSheet($('#sheet .levelup') ? view.celebrate(store.state, ui.party) : view.titlesSheet(store.state)); scroller().scrollTop = y; },
   wear: d => { act(s => game.wear(s, d.id)); openSheet(view.celebrate(store.state, ui.party)); },
-  feltab: d => { ui.fel = d.id; render(); if (d.id === 'invite') loadInvite(); },
+  feltab: d => { ui.fel = d.id; render(); if (d.id === 'together') loadChallenges().then(() => { if (tab() === 'fellowship') render(); }); if (d.id === 'invite') loadInvite(); },
   profile: d => { const p = someone(d.id); if (p) openSheet(fel.profileSheet(fellows, p, Date.now())); },
   react: d => sync(social.react(d.id, d.key)),
   request: async d => { if (sheetOpen()) closeSheet(); await sync(social.request(d.id)); toast('Friend request sent', '', null, 2500); setTimeout(() => sync(), 5500); },

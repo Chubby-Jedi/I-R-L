@@ -7,6 +7,9 @@ import { createComposer } from '../js/core/avatar.js';
 import { PRESETS } from '../js/data/character.js';
 import { CANVAS, frameWidth } from '../js/data/artwork.js';
 import { COSMETICS, DEFAULT_EQUIP } from '../js/data/cosmetics.js';
+import { partOf, sumUp } from '../js/core/challenges.js';
+import { TOGETHER } from '../js/data/challenges.js';
+import { cleanChallenges } from '../js/social/live.js';
 import { recap, weeksOf } from '../js/core/recap.js';
 import { settleWishes, toggleWish, wishState } from '../js/core/wishes.js';
 import { ITEM_BOX } from '../js/data/frames.js';
@@ -147,3 +150,14 @@ test('the weekly recap adds up, finds what was new, and keeps earlier weeks', ()
   assert.ok(one.feats.includes('first') && !two.feats.includes('first')); assert.equal(recap(newSave(t0), '2027-01-04').deeds, 0);
   for (const r of [one, two]) for (const x of r.stats) assert.ok(x.to > x.from);
 });
+
+test('challenges: nobody carries a group alone, limits hold, and a demo challenge is counted but never rewarded', async () => {
+  const now = new Date(2027, 0, 6, 12).getTime(), wk = '2027-01-04', e = (d, cat, coins = 5) => ({ week: wk, day: `2027-01-0${4 + d}`, cat, coins, xp: coins });
+  assert.equal(partOf('gather', Array.from({ length: 30 }, () => e(0, 'home')), wk).value, 3); assert.equal(partOf('gather', Array.from({ length: 60 }, (_, i) => e(i % 6, 'home')), wk).value, 14); assert.equal(partOf('gather', [e(0, 'home', 0)], wk).value, 0, 'unpaid repeats do not count');
+  assert.deepEqual(partOf('five', ['home', 'fun', 'work', 'self'].map(c => e(0, c)), wk).cats, ['home', 'fun', 'work']); assert.equal(sumUp('gather', [{ value: 14, cats: [] }]).done, false); assert.equal(sumUp('gather', [{ value: 14, cats: [] }, { value: 6, cats: [] }]).done, true); assert.equal(sumUp('promise', [{ value: 4 }, { value: 3 }]).done, false);
+  const box = {}, storage = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } }, demo = createDemoSocial(storage, () => now), s = newSave(now); s.onboarded = true; assert.equal((await demo.challenges(s)).current, null);
+  await demo.start('five', ['demo-jordan', 'demo-imani', 'nobody']); let v = await demo.challenges(s); assert.equal(v.current.members.length, 3); assert.ok(v.current.members.every(m => !('cats' in m))); complete(s, 'read', now); const w = await demo.challenges(s); assert.equal(w.current.members[0].value, 1); assert.equal(w.wins, 0);
+  await demo.leave(); assert.equal((await demo.challenges(s)).current, null); await demo.start('gather', ['demo-imani']); await demo.reset(); assert.equal((await demo.challenges(s)).current, null, 'a new game starts without one');
+  for (const r of TOGETHER) { assert.equal(owns({ ...s, fellowship: { wins: r.n - 1 } }, r.id), false); assert.equal(owns({ ...s, fellowship: { wins: r.n } }, r.id), true); }
+});
+test('what arrives about a challenge is checked before it is shown', () => { const v = cleanChallenges({ wins: 'x', current: { id: 1, kind: 'constructor', members: [] }, last: { id: 'a', kind: 'five', total: -3, target: 5, members: [{ name: 5, value: '9', cats: ['self'] }] }, invites: [{ kind: 'nope' }, { id: 1, kind: 'gather', from: 'x'.repeat(90) }] }); assert.equal(v.current, null); assert.deepEqual(v.last.members, [{ id: null, name: null, you: false, joined: false, value: 0 }]); assert.equal(v.invites.length, 1); assert.equal(v.invites[0].from.length, 20); });

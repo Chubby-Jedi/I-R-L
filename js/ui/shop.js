@@ -10,7 +10,7 @@ import { ACH, card, figure, more, need, pressed, rarityTag } from './parts.js';
 const aisleOf = c => AISLES.find(a => a.test(c));
 const RANK = Object.keys(RARITIES), TEXT = new Map();
 const textOf = c => { if (!TEXT.has(c.id)) TEXT.set(c.id, ` ${c.name} ${RARITIES[c.rarity].name} ${slotName(c)} ${aisleOf(c).name} ${c.desc ?? ''}`.toLowerCase()); return TEXT.get(c.id); };
-const forSale = s => COSMETICS.filter(c => c.rarity !== 'starter' && !c.reward?.journey && !c.reward?.referral && !owns(s, c.id));
+const forSale = s => COSMETICS.filter(c => c.rarity !== 'starter' && !c.reward?.journey && !c.reward?.referral && !c.reward?.together && !owns(s, c.id));
 const canBuy = (s, c, level) => !c.reward && level >= c.level && s.coins >= priceOf(s, c);
 
 export function shopList(s, ui) {

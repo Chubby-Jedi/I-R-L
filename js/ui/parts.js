@@ -29,7 +29,7 @@ export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p
 export const rarityTag = r => `<span class="rtag k-${r}">${RARITIES[r].name}</span>`;
 
 // One sentence for every way something can be unlocked.
-export const need = r => r.referral ? `Invite ${plural(r.referral, 'friend')} who start${r.referral === 1 ? 's' : ''} playing` : r.collect ? `Collect ${r.collect}% of all items` : r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
+export const need = r => r.referral ? `Invite ${plural(r.referral, 'friend')} who start${r.referral === 1 ? 's' : ''} playing` : r.together ? `Finish ${plural(r.together, 'Fellowship challenge')}` : r.collect ? `Collect ${r.collect}% of all items` : r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
 export const more = (act, left) => left > 0 ? `<button class="btn" data-act="${act}">Show more (${left})</button>` : '';
 
 // Where a deed's coins came from: "5 for the deed, 10 for The First Step".

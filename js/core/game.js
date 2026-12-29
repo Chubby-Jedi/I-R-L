@@ -118,7 +118,7 @@ export function monthlyGoals(s, now, sum = summarize(s)) {
 
 export const statLevel = (s, cat) => statOf(s.catXp[cat]).level;
 // One rule for every unlock, used by titles and by cosmetic rewards.
-export const unlocked = (s, need) => need.referral ? s.referral.claimed.includes(need.referral) : need.collect ? collectedPct(s) >= need.collect : need.journey ? (s.journeys[need.journey]?.length ?? 0) >= need.day && !(need.before && s.journeys[need.journey][need.day - 1].t >= need.before) : need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
+export const unlocked = (s, need) => need.referral ? s.referral.claimed.includes(need.referral) : need.together ? s.fellowship.wins >= need.together : need.collect ? collectedPct(s) >= need.collect : need.journey ? (s.journeys[need.journey]?.length ?? 0) >= need.day && !(need.before && s.journeys[need.journey][need.day - 1].t >= need.before) : need.achievement ? !!s.achievements[need.achievement] : need.stat ? statLevel(s, need.stat) >= need.level : levelOf(s.xp).level >= need.level;
 export function grantTitles(s) {
   const got = TITLES.filter(t => !t.retired && !s.titles.includes(t.id) && unlocked(s, t));
   s.titles.push(...got.map(t => t.id));

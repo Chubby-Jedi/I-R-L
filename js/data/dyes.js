@@ -269,6 +269,7 @@ export const PARTS = {
   'journey-cloak': ['denim','steel','linen'],
   'journey-satchel': ['leather','linen','red'],
   'journey-wings': ['gold','orange','linen'],
+  'together-quilt': ['teal','red','straw'],
   'horns-antennae': ['skin','gold'],
   'horns-antlers': ['linen'],
   'horns-bolt': ['gold','steel'],

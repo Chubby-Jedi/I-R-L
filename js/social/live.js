@@ -6,6 +6,7 @@ import { TIER } from '../data/paths.js';
 import { BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
 import { cleanLook } from '../data/character.js';
 import { REACTIONS } from './demo.js';
+import { CHALLENGE } from '../data/challenges.js';
 import { cleanColors } from '../core/colors.js';
 
 const FEATS = new Set(ACHIEVEMENTS.map(a => a.id)), num = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0, has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -24,13 +25,22 @@ export function cleanPerson(p) {
     events: (Array.isArray(p.events) ? p.events : []).map(e => cleanEvent(p.id, e)).filter(Boolean),
   };
 }
+const cleanGroup = g => !g || !has(CHALLENGE, g.kind) ? null : {
+  id: String(g.id), kind: g.kind, mine: g.mine === true, done: g.done === true, won: g.won === true, total: num(g.total), target: Math.max(1, num(g.target)),
+  members: (Array.isArray(g.members) ? g.members : []).slice(0, 5).map(m => ({ id: m.id ? String(m.id) : null, name: typeof m.name === 'string' ? m.name.slice(0, 20) : null, you: m.you === true, joined: m.joined === true, value: num(m.value) })),
+};
+export const cleanChallenges = r => ({ wins: num(r?.wins), current: cleanGroup(r?.current), last: cleanGroup(r?.last), invites: (Array.isArray(r?.invites) ? r.invites : []).filter(i => has(CHALLENGE, i?.kind)).map(i => ({ id: String(i.id), kind: i.kind, from: String(i.from ?? 'A friend').slice(0, 20) })) });
 export function createLiveSocial(call) {
+  const group = async (fn, args = {}) => { const r = await call(fn, args); return { ...cleanChallenges(r), error: typeof r?.error === 'string' ? r.error : '' }; };
   const people = l => (Array.isArray(l) ? l : []).map(cleanPerson);
   return {
     async snapshot() { const f = await call('fellowship'), friends = people(f.friends); return { demo: false, friends, incoming: people(f.incoming), sent: people(f.sent), blocked: people(f.blocked), feed: friends.flatMap(p => p.events).sort((a, b) => b.t - a.t).slice(0, 40) }; },
     search: async text => text.trim().replace(/^@/, '').length < 3 ? [] : people(await call('find_player', { p_username: text })),
     request: id => call('friend_request', { p_user: id }), cancel: id => call('friend_remove', { p_user: id }), respond: (id, yes) => call('friend_respond', { p_user: id, p_accept: yes }),
     remove: id => call('friend_remove', { p_user: id }), block: id => call('player_block', { p_user: id }), unblock: id => call('player_unblock', { p_user: id }),
+    // Challenges. The server counts every hero's part from the saves it holds, so nothing about it is sent from here.
+    challenges: () => group('my_challenges'), start: async (kind, ids) => { const r = await call('start_challenge', { p_kind: kind, p_friends: ids }); return r.error ? { error: r.error } : { ...cleanChallenges(r), error: '' }; },
+    answer: (id, yes) => group('answer_challenge', { p_id: id, p_join: yes }), leave: id => group('leave_challenge', { p_id: id }),
     react: (event, kind) => { const i = event.indexOf(':'); return call('react', { p_owner: event.slice(0, i), p_event: event.slice(i + 1), p_kind: kind }); },
   };
 }

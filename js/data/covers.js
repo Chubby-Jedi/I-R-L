@@ -81,9 +81,10 @@ const ROWS = {
   'gloves-wool': { 3: 'shirt-henley shirt-track shirt-layered shirt-wrap shirt-vest shirt-hooded shirt-rune shirt-flannel shirt-hoodie shirt-sweater shirt-turtleneck shirt-baseball shirt-braces shirt-bones shirt-sun jacket-denim jacket-zip jacket-cardigan jacket-rain jacket-leather jacket-suit jacket-puffer jacket-lab jacket-padded jacket-admiral jacket-ivory pants-tutu journey-tunic', 4: 'jacket-ranger jacket-royal jacket-star jacket-maker acc-satchel jacket-tux shirt-nebula jacket-varsity jacket-ninja jacket-plate jacket-poncho jacket-druid jacket-samurai jacket-frost journey-velvet journey-book', 5: 'acc-tome acc-shield jacket-sage acc-tankard jacket-titan jacket-demon jacket-mech journey-celestial', 6: 'jacket-necro jacket-battlemage jacket-hoard', 7: 'jacket-oracle', 8: 'jacket-king journey-robe' },
   'gloves-silk': { 3: 'shirt-henley shirt-track shirt-layered shirt-wrap shirt-vest shirt-hooded shirt-rune shirt-flannel shirt-hoodie shirt-sweater shirt-turtleneck shirt-baseball shirt-braces shirt-pirate shirt-bones shirt-sun jacket-cardigan jacket-rain jacket-suit jacket-puffer jacket-lab jacket-padded jacket-admiral jacket-ivory pants-tutu journey-tunic', 4: 'jacket-ranger jacket-royal jacket-star jacket-maker acc-satchel jacket-tux jacket-denim jacket-zip jacket-leather jacket-varsity jacket-ninja jacket-plate jacket-poncho jacket-druid jacket-samurai jacket-frost journey-velvet journey-book', 5: 'acc-tome acc-shield jacket-sage acc-tankard jacket-titan shirt-nebula jacket-demon jacket-mech journey-celestial', 6: 'jacket-necro jacket-battlemage jacket-hoard', 7: 'jacket-oracle', 8: 'jacket-king journey-robe' },
   'gloves-gauntlet': { 3: 'acc-satchel', 4: 'acc-tome acc-shield acc-tankard journey-book' },
-  'hat-headband': { 3: 'acc-brush relic-self acc-frost', 4: 'relic-explore relic-community acc-world', 5: 'relic-health' },
+  'hat-headband': { 3: 'acc-brush relic-self acc-frost together-lantern', 4: 'relic-explore relic-community acc-world', 5: 'relic-health' },
   'hat-pirate': { 3: 'acc-world' },
   'hat-headphones': { 3: 'acc-brush relic-home relic-health relic-finance relic-explore relic-community acc-frost' },
+  'hat-fox': { 3: 'together-lantern' },
   'hat-storm': { 3: 'relic-health' },
   'face-square': { 3: 'hat-resolve relic-health hat-bucket hat-mushroom hat-witch acc-axe journey-cap journey-eternal', 4: 'hat-plume' },
   'face-reading': { 4: 'acc-axe' },
@@ -231,5 +232,6 @@ const ROWS = {
   'journey-trousers': { 3: 'jacket-druid shoes-horizon journey-cavalier', 4: 'jacket-maker', 5: 'jacket-ranger jacket-padded', 6: 'jacket-royal jacket-admiral', 7: 'jacket-star jacket-rain jacket-lab', 9: 'shirt-rune jacket-sage shirt-toga shirt-sun shirt-gown shirt-mermaid shirt-nebula jacket-necro jacket-battlemage jacket-king jacket-hoard', 10: 'jacket-oracle journey-robe' },
   'friend-cape': { 5: 'pants-gown' },
   'friend-wings': { 3: 'relic-social' },
+  'together-quilt': { 5: 'pants-gown' },
 };
 export const COVERED = Object.fromEntries(Object.entries(ROWS).map(([id, by]) => [id, Object.fromEntries(Object.entries(by).flatMap(([n, ids]) => ids.split(' ').map(x => [x, Number(n)])))]));

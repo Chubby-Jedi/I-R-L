@@ -4,8 +4,8 @@ import { owns } from './game.js';
 
 // Free starting clothes are everybody's, and a full set is only a bundle of pieces that are counted on their own.
 const counted = c => !c.pieces && c.rarity !== 'starter';
-const kind = c => c.reward?.referral ? 'friends' : c.retired || c.limited ? 'past' : AISLES.find(a => a.id !== 'costume' && a.test(c)).id;
-export const GROUPS = [...AISLES.filter(a => a.id !== 'costume').map(({ id, name }) => ({ id, name })), { id: 'friends', name: 'Friend rewards', extra: true }, { id: 'past', name: 'Retired and limited', extra: true }];
+const kind = c => c.reward?.referral || c.reward?.together ? 'friends' : c.retired || c.limited ? 'past' : AISLES.find(a => a.id !== 'costume' && a.test(c)).id;
+export const GROUPS = [...AISLES.filter(a => a.id !== 'costume').map(({ id, name }) => ({ id, name })), { id: 'friends', name: 'Fellowship rewards', extra: true }, { id: 'past', name: 'Retired and limited', extra: true }];
 export function collection(s, items = COSMETICS) {
   const groups = GROUPS.map(g => ({ ...g, items: [] })), at = Object.fromEntries(groups.map(g => [g.id, g]));
   for (const c of items) if (counted(c) && (!c.retired || owns(s, c.id))) at[kind(c)].items.push({ c, own: owns(s, c.id) });

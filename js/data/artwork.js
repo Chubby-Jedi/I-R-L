@@ -15,7 +15,7 @@ const WIDE_SLOTS = ['back', 'held', 'face', 'neck', 'pet', 'aura'];
 export const frameWidth = path => WIDE_SLOTS.some(s => path.startsWith(`items/${s}/`)) ? WIDE : NARROW;
 
 // Items with a second file in front of the clothes.
-export const FRONTS = ['friend-cape', 'back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll',
+export const FRONTS = ['friend-cape', 'together-quilt', 'back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll',
   'back-school', 'back-towel', 'back-quiver', 'back-guitar', 'back-swords', 'back-shell', 'back-leaf', 'back-mech', 'back-dawn', 'journey-satchel', 'journey-cloak', 'journey-cape'];
 // Hats that close over the head: hair above the line tucks inside. Open crowns leave hair alone.
 const BRIM = 124;

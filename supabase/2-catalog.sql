@@ -377,7 +377,10 @@ insert into public.items (id, slot, price, level, earned, pieces, rarity) values
   ('friend-cape', 'back', 0, 1, true, '{}', 'epic'),
   ('friend-wings', 'back', 0, 1, true, '{}', 'legendary'),
   ('friend-whale', 'pet', 0, 1, true, '{}', 'legendary'),
-  ('friend-aura', 'aura', 0, 1, true, '{}', 'mythic')
+  ('friend-aura', 'aura', 0, 1, true, '{}', 'mythic'),
+  ('together-ring', 'neck', 0, 1, true, '{}', 'rare'),
+  ('together-quilt', 'back', 0, 1, true, '{}', 'epic'),
+  ('together-lantern', 'held', 0, 1, true, '{}', 'legendary')
 on conflict (id) do update set slot = excluded.slot, price = excluded.price, level = excluded.level, earned = excluded.earned, pieces = excluded.pieces, rarity = excluded.rarity;
 
 insert into public.category_caps (cat, coins) values
@@ -1183,6 +1186,19 @@ insert into public.referral_rewards (n, item, title) values
   (10, 'friend-whale', null),
   (25, 'friend-aura', 'referral-25')
 on conflict (n) do update set item = excluded.item, title = excluded.title;
+
+insert into public.challenge_rules (id, per_day, most, each, target, everyone) values
+  ('gather', 3, 14, 10, 0, false),
+  ('promise', 1, 4, 4, 0, true),
+  ('five', 5, 3, 0, 5, false)
+on conflict (id) do update set per_day = excluded.per_day, most = excluded.most, each = excluded.each, target = excluded.target, everyone = excluded.everyone;
+
+delete from public.challenge_rewards;
+insert into public.challenge_rewards (n, item) values
+  (1, 'together-ring'),
+  (4, 'together-quilt'),
+  (8, 'together-lantern')
+on conflict (n) do update set item = excluded.item;
 
 delete from public.tier_prizes;
 insert into public.tier_prizes (id, path, tier, cat, prize) values

@@ -94,6 +94,18 @@ create index if not exists referrals_inviter on public.referrals (inviter);
 create table if not exists public.referral_deeds (friend uuid not null references public.referrals (friend) on delete cascade, deed text not null, day date not null, primary key (friend, deed));
 create table if not exists public.referral_claims (user_id uuid not null references public.profiles (user_id) on delete cascade, n integer not null, claimed_at timestamptz not null default now(), primary key (user_id, n));
 
+-- Fellowship challenges: one group of friends, one week. Only numbers ever leave these tables: see irl.challenge_view().
+create table if not exists public.challenge_rules (id text primary key, per_day integer not null, most integer not null, each integer not null, target integer not null, everyone boolean not null);
+create table if not exists public.challenge_rewards (n integer primary key, item text not null);
+create table if not exists public.challenges (id uuid primary key default gen_random_uuid(), kind text not null, week date not null, host uuid not null references public.profiles (user_id) on delete cascade, created_at timestamptz not null default now());
+create table if not exists public.challenge_members (
+  challenge uuid not null references public.challenges (id) on delete cascade, user_id uuid not null references public.profiles (user_id) on delete cascade,
+  week date not null, joined boolean not null default false, at timestamptz not null default now(), primary key (challenge, user_id)
+);
+create unique index if not exists one_challenge_a_week on public.challenge_members (user_id, week) where joined;
+create index if not exists challenge_members_user on public.challenge_members (user_id, week);
+create table if not exists public.challenge_wins (user_id uuid not null references public.profiles (user_id) on delete cascade, week date not null, kind text not null, won_at timestamptz not null default now(), primary key (user_id, week));
+
 -- Beta feedback. Players can send it and never read it back. Only the accounts listed in admins can, through review_feedback().
 create table if not exists public.admins (user_id uuid primary key references public.profiles (user_id) on delete cascade);
 create table if not exists public.feedback (
@@ -107,7 +119,7 @@ create table if not exists public.feedback_shots (feedback_id bigint not null re
 
 -- ---- Row-level security
 do $$ declare t text; begin
-  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','tier_prizes','activity_phrases','plain_words','category_caps','boost_rules','referral_rules','referral_rewards','referral_codes','referrals','referral_deeds','referral_claims','admins','feedback','feedback_shots'] loop
+  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','tier_prizes','activity_phrases','plain_words','category_caps','boost_rules','referral_rules','referral_rewards','referral_codes','referrals','referral_deeds','referral_claims','challenge_rules','challenge_rewards','challenges','challenge_members','challenge_wins','admins','feedback','feedback_shots'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
@@ -160,11 +172,13 @@ create or replace function irl.earned(p_state jsonb, out coins bigint, out xp bi
 
 -- The parts of a save that only the server may decide, put back over whatever the browser sent.
 create or replace function irl.settle(p_user uuid, p_state jsonb, p_extra_coins integer, p_extra_xp integer, p_old_spent bigint) returns jsonb language plpgsql stable set search_path = '' as $$
-declare spent bigint; bought jsonb; claims jsonb; e record; had bigint; won jsonb; no text[]; bare text[]; s jsonb := p_state;
+declare spent bigint; bought jsonb; claims jsonb; e record; had bigint; won jsonb; no text[]; bare text[]; wins integer; s jsonb := p_state;
 begin
   -- Rewards for inviting friends are worn only by players who claimed them here.
   select coalesce(jsonb_agg(n order by n), '[]') into won from public.referral_claims where user_id = p_user;
   select coalesce(array_agg(item) filter (where item is not null), '{}'), coalesce(array_agg(title) filter (where title is not null), '{}') into no, bare from public.referral_rewards where not won @> to_jsonb(n);
+  select count(*) into wins from public.challenge_wins where user_id = p_user;
+  select no || coalesce(array_agg(item), '{}') into no from public.challenge_rewards where n > wins;
   if jsonb_typeof(s -> 'equipped') = 'object' then s := jsonb_set(s, '{equipped}', (select coalesce(jsonb_object_agg(key, case when value #>> '{}' = any (no) then 'null'::jsonb else value end), '{}') from jsonb_each(s -> 'equipped'))); end if;
   if irl.list(s -> 'titles') ?| bare then s := jsonb_set(s, '{titles}', (s -> 'titles') - bare); end if;
   if s ->> 'title' = any (bare) then s := jsonb_set(s, '{title}', 'null'); end if;
@@ -173,7 +187,7 @@ begin
     select journey, jsonb_agg(jsonb_build_object('day', to_char(day, 'YYYY-MM-DD'), 't', floor(extract(epoch from claimed_at) * 1000)::bigint) order by n) as days from public.journey_claims where user_id = p_user group by journey) j;
   select * into e from irl.earned(p_state);
   had := irl.whole(p_state -> 'coins') + irl.whole(p_state -> 'spent');
-  return s || jsonb_build_object('referral', jsonb_build_object('claimed', won, 'welcome', exists (select 1 from public.referrals where friend = p_user and qualified_at is not null)),'purchased', bought, 'spent', spent, 'journeys', claims,
+  return s || jsonb_build_object('fellowship', jsonb_build_object('wins', wins), 'referral', jsonb_build_object('claimed', won, 'welcome', exists (select 1 from public.referrals where friend = p_user and qualified_at is not null)),'purchased', bought, 'spent', spent, 'journeys', claims,
     'coins', greatest(0, least(had, e.coins + p_extra_coins) - spent), 'xp', least(irl.whole(p_state -> 'xp'), e.xp + p_extra_xp));
 end $$;
 
@@ -506,6 +520,109 @@ begin
   return irl.answer(me) || jsonb_build_object('item', reward.item);
 end $$;
 
+-- ---- Fellowship challenges
+create or replace function irl.week_of(p_user uuid) returns date language sql stable set search_path = '' as $$
+  select date_trunc('week', now() at time zone timezone)::date from public.profiles where user_id = p_user $$;
+create or replace function irl.befriended(p_a uuid, p_b uuid) returns boolean language sql stable set search_path = '' as $$
+  select exists (select 1 from public.friendships where accepted and (requester, addressee) in ((p_a, p_b), (p_b, p_a))) $$;
+
+-- What one hero's own history brings to a challenge. The same count as partOf() in js/core/challenges.js.
+create or replace function irl.part(p_user uuid, p_kind text, p_week date, out value integer, out cats text[]) language sql stable set search_path = '' as $$
+  with r as (select * from public.challenge_rules where id = p_kind),
+  paid as (select e ->> 'day' as day, e ->> 'cat' as cat, o from public.saves s, jsonb_array_elements(irl.list(s.state -> 'history')) with ordinality q(e, o)
+    where s.user_id = p_user and e ->> 'week' = to_char(p_week, 'YYYY-MM-DD') and irl.whole(e -> 'coins', 50) + irl.whole(e -> 'xp', 50) > 0),
+  kinds as (select cat from paid group by cat order by min(o) limit (select most from r))
+  select least((select most from r), case when p_kind = 'five' then (select count(*) from kinds) else (select coalesce(sum(least(n, (select per_day from r))), 0) from (select count(*) as n from paid group by day) d) end)::integer,
+    case when p_kind = 'five' then coalesce((select array_agg(cat) from kinds), '{}') else '{}' end $$;
+
+-- Everything a member may know. Friends are named. Someone who is only a friend of a friend is a number without a name. No activity, category or note is ever in here.
+create or replace function irl.challenge_view(p_id uuid, p_viewer uuid) returns jsonb language sql stable set search_path = '' as $$
+  with c as (select * from public.challenges where id = p_id), r as (select x.* from public.challenge_rules x, c where x.id = c.kind),
+  m as (select cm.user_id, cm.joined, cm.at, p.value, p.cats, cm.user_id = p_viewer or irl.befriended(cm.user_id, p_viewer) as known from public.challenge_members cm, c, lateral irl.part(cm.user_id, c.kind, c.week) p where cm.challenge = c.id),
+  g as (select count(*)::integer as n, coalesce(sum(value), 0)::integer as total, bool_and(value > 0) as all_in, bool_and(value >= r.each) as all_done, (select count(distinct x) from m, unnest(m.cats) x where m.joined)::integer as kinds from m, r where joined),
+  s as (select case when c.kind = 'five' then r.target else r.each * g.n end as target, case when c.kind = 'five' then g.kinds else g.total end as total,
+    g.n > 1 and g.all_in and case when c.kind = 'five' then g.kinds >= r.target when r.everyone then g.all_done else g.total >= r.each * g.n end as done from c, r, g)
+  select jsonb_build_object('id', c.id, 'kind', c.kind, 'week', to_char(c.week, 'YYYY-MM-DD'), 'mine', c.host = p_viewer, 'total', least(s.total, s.target), 'target', s.target, 'done', s.done,
+    'won', exists (select 1 from public.challenge_wins w where w.user_id = p_viewer and w.week = c.week),
+    'members', (select jsonb_agg(jsonb_build_object('id', case when m.known then m.user_id end, 'you', m.user_id = p_viewer, 'joined', m.joined, 'value', case when m.joined then m.value else 0 end,
+      'name', case when m.known then (select left(coalesce(sv.state ->> 'name', 'Hero'), 20) from public.saves sv where sv.user_id = m.user_id) end) order by m.user_id = p_viewer desc, m.at) from m where m.joined or m.known))
+  from c, r, s $$;
+
+create or replace function public.my_challenges() returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := irl.me(); wk date := irl.week_of(me);
+begin
+  return jsonb_build_object('week', to_char(wk, 'YYYY-MM-DD'), 'wins', (select count(*) from public.challenge_wins where user_id = me),
+    'current', (select irl.challenge_view(challenge, me) from public.challenge_members where user_id = me and week = wk and joined),
+    -- Last week's stays until its reward is taken.
+    'last', (select v from (select irl.challenge_view(challenge, me) as v from public.challenge_members where user_id = me and week = wk - 7 and joined) x where v -> 'done' = 'true' and v -> 'won' = 'false'),
+    'invites', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'kind', c.kind, 'from', (select left(coalesce(sv.state ->> 'name', 'Hero'), 20) from public.saves sv where sv.user_id = c.host)) order by c.created_at)
+      from public.challenge_members m join public.challenges c on c.id = m.challenge where m.user_id = me and m.week = wk and not m.joined and irl.befriended(me, c.host)), '[]'));
+end $$;
+
+-- Starts a challenge with accepted friends, or asks more of them to one that was already started.
+create or replace function public.start_challenge(p_kind text, p_friends jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); wk date := irl.week_of(me); c public.challenges; ask uuid[]; n integer;
+begin
+  perform 1 from public.profiles where user_id = me for update; -- one tap at a time
+  if not exists (select 1 from public.challenge_rules where id = p_kind) then return jsonb_build_object('error', 'There is no such challenge.'); end if;
+  if not exists (select 1 from public.saves where user_id = me) then return jsonb_build_object('error', 'Save your progress to your account first.'); end if;
+  if jsonb_array_length(irl.list(p_friends)) > 20 then return jsonb_build_object('error', 'A group holds five heroes at most.'); end if;
+  select coalesce(array_agg(distinct f), '{}') into ask from (select x::uuid as f from jsonb_array_elements_text(irl.list(p_friends)) x where x ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') q where irl.befriended(me, f) and f <> me;
+  select x.* into c from public.challenges x join public.challenge_members m on m.challenge = x.id where m.user_id = me and m.week = wk and m.joined;
+  if found and c.host <> me then return jsonb_build_object('error', 'You are in a challenge already this week.'); end if;
+  if c.id is not null and c.kind <> p_kind then return jsonb_build_object('error', 'You are in a challenge already this week.'); end if;
+  if cardinality(ask) = 0 then return jsonb_build_object('error', 'Pick at least one friend.'); end if;
+  if c.id is null then
+    insert into public.challenges (kind, week, host) values (p_kind, wk, me) returning * into c;
+    insert into public.challenge_members (challenge, user_id, week, joined) values (c.id, me, wk, true);
+  end if;
+  select count(*) into n from (select user_id from public.challenge_members where challenge = c.id union select unnest(ask)) x;
+  if n > 5 then raise exception 'A group holds five heroes at most.' using errcode = '22023'; end if;
+  insert into public.challenge_members (challenge, user_id, week) select c.id, f, wk from unnest(ask) f on conflict do nothing;
+  return public.my_challenges();
+end $$;
+
+create or replace function public.answer_challenge(p_id uuid, p_join boolean) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); wk date := irl.week_of(me);
+begin
+  perform 1 from public.profiles where user_id = me for update;
+  if not p_join then delete from public.challenge_members where challenge = p_id and user_id = me and not joined; return public.my_challenges(); end if;
+  if exists (select 1 from public.challenge_members where user_id = me and week = wk and joined) then return public.my_challenges() || jsonb_build_object('error', 'You are in a challenge already this week.'); end if;
+  update public.challenge_members m set joined = true, at = now() from public.challenges c where c.id = p_id and m.challenge = c.id and m.user_id = me and m.week = wk and irl.befriended(me, c.host);
+  if not found then return public.my_challenges() || jsonb_build_object('error', 'That invitation is gone.'); end if;
+  return public.my_challenges();
+end $$;
+
+-- Leaving is always fine. If the one who started it leaves, the oldest member carries on.
+create or replace function public.leave_challenge(p_id uuid) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); heir uuid;
+begin
+  perform 1 from public.challenges where id = p_id for update;
+  delete from public.challenge_members where challenge = p_id and user_id = me;
+  if found then
+    select user_id into heir from public.challenge_members where challenge = p_id and joined order by at limit 1;
+    if heir is null then delete from public.challenges where id = p_id; else update public.challenges set host = heir where id = p_id and host = me; end if;
+  end if;
+  return public.my_challenges();
+end $$;
+
+-- The reward for a finished challenge, once a week per player. The server counts everything again before it says yes.
+create or replace function public.claim_challenge(p_id uuid) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := irl.me(); wk date := irl.week_of(me); s public.saves; c public.challenges; wins integer; prize text;
+begin
+  select * into s from public.saves where user_id = me for update;
+  if not found then raise exception 'This account has no save yet.' using errcode = 'P0002'; end if;
+  select x.* into c from public.challenges x join public.challenge_members m on m.challenge = x.id where x.id = p_id and m.user_id = me and m.joined;
+  if not found or c.week not in (wk, wk - 7) then return irl.answer(me) || jsonb_build_object('error', 'That challenge is over.'); end if;
+  if irl.challenge_view(p_id, me) -> 'done' <> 'true' then return irl.answer(me) || jsonb_build_object('error', 'The challenge is not finished yet.'); end if;
+  insert into public.challenge_wins (user_id, week, kind) values (me, c.week, c.kind) on conflict do nothing;
+  if not found then return irl.answer(me) || jsonb_build_object('error', 'You have this reward already.'); end if;
+  select count(*) into wins from public.challenge_wins where user_id = me;
+  select item into prize from public.challenge_rewards where n = wins;
+  update public.saves set state = irl.settle(me, s.state, s.extra_coins, s.extra_xp, s.old_spent), revision = revision + 1, updated_at = now() where user_id = me;
+  return irl.answer(me) || jsonb_build_object('item', prize, 'wins', wins);
+end $$;
+
 -- ---- Beta feedback
 create or replace function public.send_feedback(p_kind text, p_body text, p_version text, p_device text, p_screen text, p_shots jsonb default '[]') returns jsonb language plpgsql security definer set search_path = '' as $$
 declare me uuid := irl.me(); made bigint; words text := trim(coalesce(p_body, '')); shots jsonb := irl.list(p_shots);
@@ -617,7 +734,7 @@ end $$;
 -- ---- Only signed-in players may call these
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
-    and p.proname in ('my_account','create_save','push_save','purchase_item','claim_journey','set_username','fellowship','find_player','friend_request','friend_respond','friend_remove','player_block','player_unblock','react','my_referrals','use_referral','claim_referral','send_feedback','review_feedback','feedback_images','mark_feedback') loop
+    and p.proname in ('my_account','create_save','push_save','purchase_item','claim_journey','set_username','fellowship','find_player','friend_request','friend_respond','friend_remove','player_block','player_unblock','react','my_referrals','use_referral','claim_referral','my_challenges','start_challenge','answer_challenge','leave_challenge','claim_challenge','send_feedback','review_feedback','feedback_images','mark_feedback') loop
     execute format('revoke all on function %s from public, anon', f.sig); execute format('grant execute on function %s to authenticated', f.sig);
   end loop;
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'irl' loop execute format('revoke all on function %s from public', f.sig); end loop;

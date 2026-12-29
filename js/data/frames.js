@@ -340,4 +340,7 @@ export const ITEM_BOX = {
   'friend-cape': [159,222,258,363],
   'friend-wings': [38,61,501,425],
   'friend-whale': [386,399,151,193],
+  'together-ring': [246,240,84,104],
+  'together-quilt': [159,222,258,352],
+  'together-lantern': [311,15,128,583],
 };

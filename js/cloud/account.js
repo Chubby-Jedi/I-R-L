@@ -79,7 +79,7 @@ export function openAccount(storage, uid, onChange) {
     loaded: () => !!base(),
     // The player has chosen this account on this device, so it opens without asking again.
     known: () => !!base() && storageHas(storage, 'irl.joined.' + uid), choose() { try { storage.setItem('irl.joined.' + uid, '1'); } catch { /* asked again next time */ } },
-    claim: () => decide('claim_journey', {}), buy: id => decide('purchase_item', { p_item: id }), claimReferral: n => decide('claim_referral', { p_n: n }),
+    claim: () => decide('claim_journey', {}), buy: id => decide('purchase_item', { p_item: id }), claimReferral: n => decide('claim_referral', { p_n: n }), claimChallenge: id => decide('claim_challenge', { p_id: id }),
     rename: async u => { const r = await call('set_username', { p_username: u }); if (r.username) info.username = r.username; return r; },
     close() { closed = true; clearTimeout(timer); clearInterval(ear); removeEventListener('online', online); document.removeEventListener('visibilitychange', seen); },
     async signOut() { this.close(); try { storage.removeItem(LAST); } catch { /* nothing to forget */ } 
