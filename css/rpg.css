@@ -122,9 +122,9 @@
 .free .soft .i{display:inline-block;width:17px;height:17px;vertical-align:-3px;margin-right:6px;color:var(--gold)}
 
 /* artwork still on its way: a quiet shimmer in the tile, and a line of text in the large preview */
-:is(.presets,.picks,.preview,.stage) canvas.hero:not([data-ready]){border-radius:10px;background:linear-gradient(100deg,#ffffff08 35%,#ffffff24 50%,#ffffff08 65%) 0 0/250% 100%;animation:waiting 1.4s linear infinite}
-:is(.preview,.stage):has(canvas.hero:not([data-ready])){background:#18214f}
-:is(.preview,.stage):has(canvas.hero:not([data-ready]))::after{content:"Your hero is getting dressed\2026";position:absolute;z-index:4;left:0;right:0;top:50%;text-align:center;font:700 20px/1.2 var(--serif);color:var(--cream);text-shadow:0 2px 4px #0b0e20;animation:appear .2s .25s backwards}
+:is(.presets,.picks,.preview,.stage) canvas.hero:not([data-ready]):not([data-stale]){border-radius:10px;background:linear-gradient(100deg,#ffffff08 35%,#ffffff24 50%,#ffffff08 65%) 0 0/250% 100%;animation:waiting 1.4s linear infinite}
+:is(.preview,.stage):has(canvas.hero:not([data-ready]):not([data-stale])){background:#18214f}
+:is(.preview,.stage):has(canvas.hero:not([data-ready]):not([data-stale]))::after{content:"Your hero is getting dressed\2026";position:absolute;z-index:4;left:0;right:0;top:50%;text-align:center;font:700 20px/1.2 var(--serif);color:var(--cream);text-shadow:0 2px 4px #0b0e20;animation:appear .2s .25s backwards}
 @keyframes waiting{from{background-position:100% 0}to{background-position:-60% 0}}
 
 /* ---- character creator. The preview, its buttons and the tabs stay put while the choices scroll. */

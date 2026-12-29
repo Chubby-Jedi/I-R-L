@@ -1,6 +1,6 @@
 // Small page helpers: escaping, dialogs, toasts and reward effects.
 import { coin, icon } from '../core/icons.js';
-import { opened } from './steady.js';
+import { opened, sameSpot, isPressed } from './steady.js';
 export const $ = (q, el = document) => el.querySelector(q);
 const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = v => String(v).replace(/[&<>"']/g, c => MAP[c]);
@@ -39,14 +39,14 @@ export function toast(title, detail = '', actions, ms = 6000, meter = '', kind =
     const b = document.createElement('button');
     b.innerHTML = `${icon(action.icon)}${esc(action.label)}`;
     const born = performance.now(); // the second tap of a double-tap is not an answer to a toast that just appeared under it
-    b.onclick = e => { if (e.detail && performance.now() - born < 600) return; el.remove(); action.run(); };
+    b.onclick = e => { if (e.detail && performance.now() - born < 600 && sameSpot(e)) return; el.remove(); action.run(); };
     el.append(b);
   }
   const box = toasts;
   if (box.children.length > 1) box.firstElementChild.remove();
   box.append(el);
   // It waits while someone is reading or reaching for it.
-  const leave = () => el.matches(':hover, :focus-within') ? setTimeout(leave, 1500) : el.remove();
+  const leave = () => isPressed() || el.matches(':hover, :focus-within') ? setTimeout(leave, 1500) : el.remove();
   setTimeout(leave, ms);
 }
 

@@ -20,12 +20,13 @@ import * as fel from './fellowship.js';
 import { createDemoSocial } from '../social/demo.js';
 import { shares } from '../social/privacy.js';
 import { praise } from '../data/praise.js';
-import { startHeroes } from './heroes.js';
+import { startHeroes, warm } from './heroes.js';
 import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core/custom.js';
 import { PLAN } from './weekly.js';
 import { startAmbience } from './ambience.js';
 import { coinSources, won } from './parts.js';
-import { hold, settled, stray, tookMoves } from './steady.js';
+import { afterPress, hold, isPressed, pressDone, settled, stray, tookMoves } from './steady.js';
+import { party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
 import { boostSheet } from './boost.js';
@@ -50,7 +51,10 @@ let draft = null, pending = null, shown = { coins: store.state.coins }, today = 
 
 const landing = () => !account && !store.state.onboarded && !ui.local && !lastAccount(storage);
 let navShown = '';
+// Everything that redraws on its own, such as the clock, the cloud or another tab, waits until no button is being pressed.
+function catchUp() { if (tab() === 'fellowship' || !typing()) render(); if (sheetOpen()) refreshLog(); }
 function render() {
+  if (isPressed()) return afterPress(catchUp);
   const s = store.state, now = Date.now(), t = tab(), f = document.activeElement, main = $('#main');
   const inMain = main.contains(f), key = inMain && f.dataset.act ? `[data-act="${f.dataset.act}"][data-id="${CSS.escape(f.dataset.id ?? '')}"]${f.dataset.key ? `[data-key="${f.dataset.key}"]` : ''}` : inMain && f.id ? `#${f.id}` : null;
   document.body.dataset.tab = landing() ? 'landing' : t;
@@ -104,9 +108,8 @@ function finish(what, from, again = false, on = []) {
   const milestone = view.isMilestone(r), fresh = r.levelUp ? view.shopNews(store.state, r.levelUp) : [];
   if (r.levelUp && !milestone) toast(`Level ${r.levelUp}!`, [fresh.length ? `New in the shop: ${fresh.slice(0, 2).map(x => x.name).join(', ')}${fresh.length > 2 ? ' and more' : ''}` : 'Stronger than this morning.', ...extra].join('. '), null, 7000, '', 'win', entry.id);
   else if (extra.length) toast(extra[0], extra.slice(1).join('. '), null, 7000, '', r.ach.length ? 'win' : '', entry.id);
-  if (milestone) setTimeout(() => {
-    if (store.state.history.some(e => e.id === entry.id)) { dropToasts(d => d.kind !== 'deed'); openSheet(view.celebrate(store.state, ui.party = r)); }
-  }, r.tiers.length ? 2500 : 1500);
+  party(r, entry); // light and sound for the eyes only: it lies over the page and never takes a tap
+  if (milestone) { ui.party = r; dropToasts(d => d.kind !== 'deed'); toast(...partyLine(r, store.state), [{ label: 'Celebrate', icon: 'star', run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }], 14000, '', 'win', entry.id); }
   return true;
 }
 function undo(id) {
@@ -120,17 +123,17 @@ function undo(id) {
   if (r.ok) { const { name } = r.entry, coins = game.coinsOf(r.entry), xp = r.entry.xp + (r.entry.boost?.xp ?? 0) + r.entry.tiers.reduce((n, k) => n + TIER[k].prize, 0); toast('Undone', `${name} is back on your list.${xp || coins ? ` Its ${coins} coins and ${xp} XP were returned.` : ''}`, null, 5000); }
 }
 // Lists keep their order while someone is tapping, then settle once the taps stop and the pointer has left the rows.
-let settling = 0, pressing = false;
+let settling = 0;
 function settleSoon() { hold(true); clearTimeout(settling); settling = setTimeout(letGo, 2500); }
 function letGo() {
-  if (pressing || (matchMedia('(hover: hover)').matches && $('.row:hover'))) { settling = setTimeout(letGo, 700); return; }
+  if (isPressed() || (matchMedia('(hover: hover)').matches && $('.row:hover'))) { settling = setTimeout(letGo, 700); return; }
+  const at = () => new Map([...document.querySelectorAll('[data-row]')].map(r => [r.dataset.row, Math.round(r.getBoundingClientRect().top)])), was = at();
   hold(false); tookMoves(); if (tab() !== 'fellowship' && !typing()) render(); if (sheetOpen()) refreshLog();
-  if (tookMoves()) settled();
+  if (tookMoves()) settled([...at()].filter(([id, y]) => was.has(id) && Math.abs(was.get(id) - y) > 8).map(([id]) => id));
 }
 const typing = () => $('#main').contains(document.activeElement) && document.activeElement.matches('input,textarea');
-for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(type, () => { pressing = down; }, true);
 function refreshLog() {
-  if (!$('#log-list')) return;
+  if (!$('#log-list')) return; if (isPressed()) return afterPress(catchUp);
   const q = $('#log-q').value, now = Date.now();
   if (!ui.free.picked) ui.free.cat = (CATEGORIES[ui.logCat] && ui.logCat) || game.guessCategory(store.state, q) || 'home';
   $('#log-list').innerHTML = view.logList(store.state, q, ui.logCat, now, ui.logMax);
@@ -379,13 +382,14 @@ const actions = {
   reset: () => account || openSheet(view.confirmSheet('Start over?', `This clears ${view.saveSummary(store.state)}. You can bring it back once from Settings.`, 'Start over', 'reset-yes')),
   'reset-yes': () => adopt(newSave(), 'A new story begins'),
 };
-document.addEventListener('click', e => {
+document.addEventListener('click', e => { const owed = pressDone(); try { press(e); } finally { if (owed) setTimeout(owed); } }, false);
+function press(e) {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const { act: name, id = '', key = '' } = el.dataset;
-  if (stray(e, `${name}|${id}|${key}`, ['complete', 'free', 'step', 'again', 'boost-yes'].includes(name), ['buy', 'equip', 'unequip', 'wearoutfit'].includes(name) && !!e.target.closest('dialog'))) return;
+  if (stray(e, `${name}|${id}|${key}`, ['complete', 'free', 'step', 'again', 'boost-yes'].includes(name), ['buy', 'equip', 'unequip', 'wearoutfit'].includes(name) && !!e.target.closest('dialog'), el.closest('[data-row]')?.dataset.row)) return;
   actions[name]?.({ ...el.dataset, rect: el.getBoundingClientRect() });
-});
+}
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'feedback-form') sendFeedback(); if (e.target.id === 'edit-form') saveDraft(); if (e.target.id === 'outfit-form') saveOutfitForm(e.target); });
 document.addEventListener('input', e => { if (e.target.id === 'fb-text') ui.feedback.text = e.target.value;
   // The controls stay as they are while the phone's own color picker is open. Only the hero changes.
@@ -412,7 +416,8 @@ document.addEventListener('change', async e => {
   if (t.id === 'import-file' && t.files[0]) { if (t.files[0].size > 2e7) $('#import-err').textContent = 'That file is too large to be a save.'; else review(await t.files[0].text()); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'new-name') actions['rename-yes'](); if (e.key === 'Enter' && e.target.id === 'log-q') { e.preventDefault(); $('#log-free [data-act=free]')?.focus(); $('#log-free')?.scrollIntoView({ block: 'nearest' }); } });
-addEventListener('hashchange', () => { hold(false); ui.shopMax = 48; if (tab() === 'fellowship') { sync(); if (ui.fel === 'invite') loadInvite(); } render(); scrollTo(0, 0); });
+const warmUp = () => warm(COSMETICS.filter(c => !c.pieces && !['background', 'aura'].includes(c.slot) && game.owns(store.state, c.id)));
+addEventListener('hashchange', () => { if (tab() === 'avatar') warmUp(); hold(false); ui.shopMax = 48; if (tab() === 'fellowship') { sync(); if (ui.fel === 'invite') loadInvite(); } render(); scrollTo(0, 0); });
 // Another tab changed the save.
 addEventListener('storage', e => { if (e.key === (account?.key ?? SAVE_KEY) || e.key === null) { store.load(); shown.coins = store.state.coins; render(); } });
 // Keep cooldowns and the midnight reset current.
@@ -471,6 +476,7 @@ async function boot() {
   if (uid && uid !== account?.uid) { if (account) { account.close(); leave(); } await enter(uid); } else if (uid) account.sync(); else if (account) { account.close(); try { storage.removeItem('irl.account'); } catch { /* blocked */ } leave(); toast('You were signed out', 'Sign in again to continue with your account.'); }
 }
 
+addEventListener('pointerdown', () => { const el = $('#fx .tierup'); if (el) el.classList.add('leaving'); }, true); // the medal gets out of the way of the next tap
 startHeroes();
 startAmbience();
 render();

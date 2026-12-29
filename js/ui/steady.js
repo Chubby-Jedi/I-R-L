@@ -24,15 +24,29 @@ export function steady(surface, sig, groups, max = Infinity) {
 
 // The second half of a double-click belongs to the button that was aimed at, whatever lies there now.
 const QUICK = 500, NEAR = 32, SETTLED = 400;
-const LOOK = 600; // long enough to see what a page offers before a tap may spend coins or change clothes
-let last = null, settledAt = -Infinity, openedAt = -Infinity;
+const LOOK = 600; // long enough to see what a page offers before a repeated tap may spend coins or change clothes
+let last = null, settledAt = -Infinity, openedAt = -Infinity, went = new Set();
 export const opened = () => { openedAt = performance.now(); };
-export const settled = () => { settledAt = performance.now(); };
-export function stray(e, key, pays, commits) {
+// ids: the rows that are somewhere else now. A tap on a row that stayed put is always meant for it.
+export const settled = ids => { settledAt = performance.now(); went = new Set(ids); };
+// True for a tap in the same place as the one just before it.
+export const sameSpot = e => !!last && performance.now() - last.t < LOOK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
+// A finger or mouse button is down. The page must not redraw until it is up and its click has arrived, or the click is lost:
+// the button that was pressed would no longer be the button that is let go. Nothing holds the page for longer than a few seconds.
+let downAt = -Infinity, waiting = null; const HELD = 4000;
+export const isPressed = () => performance.now() - downAt < HELD;
+export const afterPress = fn => { waiting = fn; };
+function lift() { downAt = -Infinity; const fn = waiting; waiting = null; fn?.(); }
+addEventListener('pointerdown', e => { if (e.isPrimary !== false) downAt = performance.now(); }, true);
+addEventListener('pointerup', () => { const mine = downAt; setTimeout(() => { if (downAt === mine) lift(); }, 60); }, true); // a phone sends the click a moment later
+addEventListener('pointercancel', lift, true); addEventListener('blur', lift);
+setInterval(() => { if (waiting && !isPressed()) lift(); }, 1000);
+export const pressDone = () => { downAt = -Infinity; const fn = waiting; waiting = null; return fn; }; // called as the click arrives. Returns what was put off, if anything
+export function stray(e, key, pays, commits, row) {
   if (!e.detail) return false; // the keyboard, which follows focus and not a place on the screen
   const t = performance.now(), again = last && t - last.t < QUICK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
-  if (again) { last.t = t; if (key !== last.key) return true; }
+  const near = sameSpot(e); if (again) { last.t = t; if (key !== last.key) return true; }
   else last = { t, key, x: e.clientX, y: e.clientY };
-  if (commits && t - openedAt < LOOK) return true; // the finger was already on its way when this page appeared under it
-  return pays && t - settledAt < SETTLED; // the rows moved an instant before this tap
+  if (commits && near && t - openedAt < LOOK) return true; // the finger was already on its way when this page appeared under it
+  return pays && t - settledAt < SETTLED && went.has(row); // this row moved under the finger an instant before the tap
 }

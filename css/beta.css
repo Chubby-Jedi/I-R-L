@@ -35,3 +35,11 @@ a.collection{color:inherit;text-decoration:none;display:grid;gap:5px}a.collectio
 .row .about{margin-top:3px;color:var(--cream);opacity:.85}
 @media(max-width:480px){.hometabs button{font-size:17px;gap:6px}.hometabs .count{padding:3px 6px}.row.tooled{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto}.row.tooled>.txt:nth-last-child(3){grid-column:2/4}.row.tooled>.tools{grid-column:2/-1;grid-row:2;display:flex;gap:10px;margin:-4px 0 0 -11px}}
 .tools{display:flex;align-items:center;gap:4px;flex:none}#ed-note{min-height:76px}
+
+/* Celebrations. Light only: see js/ui/party.js. */
+#fx .party{position:absolute;inset:0;pointer-events:none;overflow:hidden}.party *{pointer-events:none}.spark{position:absolute;left:0;top:0;width:var(--s);height:var(--s);margin:calc(var(--s)/-2);background:currentColor;opacity:0}
+.spark.gem{rotate:45deg;box-shadow:inset 2px 2px 0 #fff9}.spark.slip{height:calc(var(--s)*.5)}.spark.star{clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);width:calc(var(--s)*1.7);height:calc(var(--s)*1.7)}
+.party .halo{position:absolute;left:50%;width:300px;height:300px;margin:-150px;border-radius:50%;background:repeating-conic-gradient(color-mix(in srgb,var(--c) 60%,#0000) 0 8deg,#0000 8deg 26deg);-webkit-mask:radial-gradient(#000 8%,#0000 68%);mask:radial-gradient(#000 8%,#0000 68%);animation:halo 2.6s ease-out both}.party.size3 .halo{width:560px;height:560px;margin:-280px}
+.party .word{position:absolute;left:0;right:0;padding:0 16px;text-align:center;font:800 34px/1.1 var(--serif);color:#fff3cf;text-shadow:0 2px 0 #0b0e20,0 0 8px #0b0e20,0 0 18px #0b0e20,0 0 26px var(--c);animation:word 2.6s cubic-bezier(.2,1.3,.4,1) both}.party.size3 .word{font-size:44px}
+@keyframes halo{0%{transform:scale(.2);opacity:0}18%{opacity:.8}70%{opacity:.6}100%{transform:scale(1.05) rotate(50deg);opacity:0}}@keyframes word{0%{transform:translateY(20px) scale(.6);opacity:0}16%,74%{transform:translateY(-50%) scale(1);opacity:1}100%{transform:translateY(-90%) scale(1);opacity:0}}
+#fx .tierup.leaving{transition:opacity .15s;animation:none!important;opacity:0}.hero[data-stale]{filter:saturate(.75) brightness(.9)}

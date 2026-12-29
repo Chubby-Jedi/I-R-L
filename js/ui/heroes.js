@@ -117,19 +117,28 @@ function shutEyes(c, spec, still) {
   return true;
 }
 
+// The last finished picture of the player's own hero for each kind of frame. While new artwork is on its way, the new canvas shows
+// that one, so the hero never vanishes between two outfits. It steps aside only when the new picture is complete.
+const finished = new Map(), frameOf = (c, spec) => spec.rich && !spec.solo && !c.closest('.hero-card, #cast') ? (spec.view[3] > 500 ? 'whole' : spec.view.join()) : null;
+function borrow(c, spec, z) {
+  const old = c.stale === undefined && finished.get(frameOf(c, spec)); if (!old) return; c.stale = false;
+  const pick = l => l.slot !== 'aura', paths = filesOf(layersOf(old.who, old.eq).filter(pick)); if (!paths.every(loaded)) return;
+  const v = spec.view, small = Math.min(z, 1), image = pixels(old.who, old.eq, { pick }, v, small); c.width = image.width; c.height = image.height; c.getContext('2d').putImageData(image, 0, 0); c.stale = true; c.dataset.stale = '';
+}
 function paint(c) {
   const spec = c.spec ??= JSON.parse(c.dataset.hero), v = spec.view, box = c.getBoundingClientRect();
   const z = zoomFor((Math.min(box.width / v[2], box.height / v[3]) || .5) * devicePixelRatio), held = spec.eq.held && `items/held/${spec.eq.held}.png`, aura = spec.eq.aura && `items/aura/${spec.eq.aura}.png`;
   const alone = l => !spec.solo || (l.slot === spec.solo && !l.tint), fresh = !c.body || c.zoom !== z;
   // A dressed hero is already painted, so only a new or resized one needs its files. The whole hero appears at once, never half dressed.
-  if (fresh) { const paths = filesOf(layersOf(spec.who, spec.eq).filter(alone)); for (const p of paths) read(p, c); if (!paths.every(loaded)) return; }
+  if (fresh) { const paths = filesOf(layersOf(spec.who, spec.eq).filter(alone)); for (const p of paths) read(p, c); if (!paths.every(loaded)) { if (!c.body) borrow(c, spec, z); return; } }
   if (aura && !loaded(aura)) read(aura, c); if (spec.fx) for (const p of FX) read(p, c);
   const now = performance.now(), arm = held && files.get(held); if (arm) c.spin = Math.max(1, Math.floor(arm.w / WIDE)); const spin = held ? c.spin ?? 1 : 1;
   const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1);
   if (fresh) {
     release(c); c.toggleAttribute('data-missing', filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null));
     if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
-    c.zoom = z; c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z);
+    c.zoom = z; c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); delete c.dataset.stale;
+    const frame = frameOf(c, spec); if (frame && !c.closest('[data-item]')) finished.set(frame, spec); // trying something on is not what the hero looks like
     const weapon = l => alone(l) && l.slot === 'held';
     if (!spec.rich) { // small pictures never move, and a full shop holds hundreds, so they keep nothing but their own pixels
       const g = pen(c, z); g.putImageData(pixels(spec.who, spec.eq, { pick: still }, v, z, spin > 1 && { frame: 0, pick: weapon }), 0, 0);
@@ -188,6 +197,11 @@ function adopt(changes = []) {
     if (rich) live.add(c); if (rich) resized.observe(c);
     if (rich || (b.bottom > 0 && b.top < innerHeight && b.height)) attempt(c); else near.observe(c);
   }
+}
+// Fetches the artwork of things the player is likely to put on next, a piece at a time while nothing else is going on.
+export function warm(items) {
+  const rest = items.flatMap(c => filesOf(layersOf({}, { [c.slot]: c.id }).filter(l => l.slot === c.slot))).filter(p => !loaded(p) && !waiting.has(p)).slice(0, 60);
+  const idle = globalThis.requestIdleCallback ?? (f => setTimeout(f, 200)), step = () => { const p = rest.shift(); if (!p) return; if (todo.size || waiting.size > 3) return setTimeout(step, 400); read(p); idle(step); }; idle(step);
 }
 export function startHeroes() {
   new MutationObserver(list => adopt(list)).observe(document.body, { childList: true, subtree: true }); adopt();
