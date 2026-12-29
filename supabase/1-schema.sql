@@ -73,6 +73,8 @@ alter table public.activity_rules add column if not exists same text;
 -- What each tier of a path pays, once. Its id is "<path>.<tier>".
 create table if not exists public.tier_prizes (id text primary key, path text not null, tier integer not null, cat text not null, prize integer not null);
 create table if not exists public.activity_phrases (phrase text primary key, id text not null, words text[] not null, alias boolean not null);
+-- Base coins each category pays in a day. Filled by 2-catalog.sql from js/data/activities.js.
+create table if not exists public.category_caps (cat text primary key, coins integer not null);
 create table if not exists public.plain_words (word text primary key, kind text not null, root text not null default '');
 -- Exceptional Effort: which activities may take the bonus, and one row with its rules. Filled by 2-catalog.sql from js/core/boost.js.
 alter table public.activity_rules add column if not exists boost boolean not null default false;
@@ -105,7 +107,7 @@ create table if not exists public.feedback_shots (feedback_id bigint not null re
 
 -- ---- Row-level security
 do $$ declare t text; begin
-  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','tier_prizes','activity_phrases','plain_words','boost_rules','referral_rules','referral_rewards','referral_codes','referrals','referral_deeds','referral_claims','admins','feedback','feedback_shots'] loop
+  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','tier_prizes','activity_phrases','plain_words','category_caps','boost_rules','referral_rules','referral_rewards','referral_codes','referrals','referral_deeds','referral_claims','admins','feedback','feedback_shots'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
@@ -235,8 +237,11 @@ create or replace function irl.rule_then(p_old jsonb, p_state jsonb, p_id text, 
 -- Looks only at deeds that are new in this save. One that should not have paid stays in the history, without its reward.
 -- Deeds stored before keep whatever they earned.
 create or replace function irl.judge(p_old jsonb, p_state jsonb) returns jsonb language plpgsql stable set search_path = '' as $$
-declare s jsonb := p_state; ledger jsonb; d record; r record; k text; twins jsonb; mark jsonb; bad boolean; refused text[] := '{}'; c bigint; x bigint; cx bigint;
+declare s jsonb := p_state; ledger jsonb; d record; r record; k text; twins jsonb; mark jsonb; bad boolean; refused text[] := '{}'; c bigint; x bigint; cx bigint; pot jsonb; spot text; left_over bigint; cut jsonb := '{}';
 begin
+  -- What each category paid on each day, in deeds stored before. Whatever those earned stays theirs.
+  select coalesce(jsonb_object_agg(k2, v2), '{}') into pot from (select (e ->> 'day') || '|' || (e ->> 'cat') as k2, sum(irl.whole(e -> 'coins', 1000)) as v2
+    from jsonb_array_elements(irl.list(s -> 'history')) e where e ->> 'day' is not null and e ->> 'cat' is not null and exists (select 1 from jsonb_array_elements(irl.list(p_old -> 'history')) o where o ->> 'id' = e ->> 'id') group by 1) q;
   with old as (select distinct e ->> 'id' as id from jsonb_array_elements(irl.list(p_old -> 'history')) e),
   paid as (select e ->> 'aid' as aid, coalesce(e ->> 'name', '') as name, jsonb_build_object('id', e ->> 'id', 't', irl.whole(e -> 't', 9000000000000), 'day', e ->> 'day', 'week', e ->> 'week') as v
     from jsonb_array_elements(irl.list(s -> 'history')) e where irl.whole(e -> 'coins') + irl.whole(e -> 'xp') > 0 and e ->> 'id' in (select id from old)),
@@ -276,8 +281,16 @@ begin
         else (select count(*) from jsonb_array_elements(twins) w where w ->> 'day' = d.e ->> 'day') >= r.most
           or exists (select 1 from jsonb_array_elements(twins) w where abs((w ->> 't')::bigint - d.t) < r.cooldown * 60000 - 1000) end;
     end loop;
+    -- The category's limit for that day. The deed that reaches it pays the coins that are left, as in complete() in js/core/game.js.
+    c := irl.whole(d.e -> 'coins', 1000); spot := (d.e ->> 'day') || '|' || (d.e ->> 'cat');
+    if not bad and c > 0 and spot is not null then
+      left_over := greatest(0, coalesce((select coins from public.category_caps where cat = d.e ->> 'cat'), 1000000) - irl.whole(pot -> spot));
+      if left_over = 0 then bad := true;
+      elsif left_over < c then cut := cut || jsonb_build_object(d.e ->> 'id', left_over); s := s || jsonb_build_object('coins', greatest(0, irl.whole(s -> 'coins') - (c - left_over))); c := left_over; end if;
+      if not bad then pot := pot || jsonb_build_object(spot, irl.whole(pot -> spot) + c); end if;
+    end if;
     if bad then
-      refused := refused || (d.e ->> 'id'); c := irl.whole(d.e -> 'coins', 1000); x := irl.whole(d.e -> 'xp', 1000); cx := irl.whole(s #> array['catXp', d.e ->> 'cat']);
+      refused := refused || (d.e ->> 'id'); x := irl.whole(d.e -> 'xp', 1000); cx := irl.whole(s #> array['catXp', d.e ->> 'cat']);
       s := s || jsonb_build_object('coins', greatest(0, irl.whole(s -> 'coins') - c), 'xp', greatest(0, irl.whole(s -> 'xp') - x));
       if d.e ->> 'cat' is not null and jsonb_typeof(s -> 'catXp') = 'object' then s := jsonb_set(s, array['catXp', d.e ->> 'cat'], to_jsonb(greatest(0, cx - x))); end if;
     else
@@ -285,8 +298,8 @@ begin
       ledger := ledger || jsonb_build_object(k, coalesce(ledger -> k, '[]') || mark); if d.e ->> 'aid' is distinct from k then ledger := ledger || jsonb_build_object(d.e ->> 'aid', coalesce(ledger -> (d.e ->> 'aid'), '[]') || mark); end if;
     end if;
   end loop;
-  if cardinality(refused) > 0 then
-    s := jsonb_set(s, '{history}', (select jsonb_agg(case when e ->> 'id' = any (refused) then e || '{"coins": 0, "xp": 0}' else e end order by o) from jsonb_array_elements(s -> 'history') with ordinality q(e, o)));
+  if cardinality(refused) > 0 or cut <> '{}' then
+    s := jsonb_set(s, '{history}', (select jsonb_agg(case when e ->> 'id' = any (refused) then e || '{"coins": 0, "xp": 0}' when cut ? (e ->> 'id') then e || jsonb_build_object('coins', cut -> (e ->> 'id')) else e end order by o) from jsonb_array_elements(s -> 'history') with ordinality q(e, o)));
   end if;
   return s;
 end $$;

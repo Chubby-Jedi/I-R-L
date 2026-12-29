@@ -10,7 +10,7 @@ import { spent } from './rhythm.js';
 import { limitsAt, sameRule } from './custom.js';
 import { stepsFor, climbTiers, dropTiers } from './tiers.js';
 import { PATHS, TIER } from '../data/paths.js';
-import { HIDDEN_BY } from '../data/artwork.js';
+import { COVERED } from '../data/covers.js';
 import { collectedPct } from './collection.js';
 
 const climb = ({ base, step, most = Infinity, max = Infinity }) => xp => {
@@ -47,6 +47,7 @@ export function deedsOf(idx, a) {
   return own.length ? [...new Set([...under, ...own])].sort((x, y) => x.t - y.t) : under;
 }
 // ready | unpaid (records only) | cooldown | done.   by: set when a limit from before an edit is what decides
+// coins, on ready: what the deed pays right now. `short` says that is less than usual, because its category is nearly full for today.
 const HOLDS = ['repeat', 'daily', 'few', 'weekly', 'monthly', 'seasonal', 'yearly', 'once'];
 export function status(s, a, now, idx = indexToday(s, now)) {
   const id = deedKey(a.id, a.name), twin = id !== a.id && findActivity(s, id);
@@ -56,8 +57,11 @@ export function status(s, a, now, idx = indexToday(s, now)) {
     const by = { ...a, ...r }, was = standing(by, mine, now, idx), long = was.state === 'ready' ? -1 : r.schedule === 'few' && was.week < r.max ? 1 : HOLDS.indexOf(r.schedule);
     if (!st || long > rank) { st = sameRule(r, a) ? was : { ...was, by }; rank = long; }
   }
+  if (st.state === 'ready') { const full = EFFORTS[a.effort].coins; st.room = roomFor(idx, a.cat); st.coins = Math.min(full, st.room); st.short = st.coins < full; }
   return st;
 }
+// Base coins a category can still pay today. Achievements, goals, tiers and Exceptional Effort are not part of this limit.
+export const roomFor = (idx, cat) => Math.max(0, CATEGORIES[cat].dailyCoins - (idx.coins[cat] ?? 0));
 function standing(a, mine, now, idx) {
   const day = dayKey(now), last = mine.at(-1);
   const today = mine.filter(e => e.day === day).length, week = a.schedule === 'few' ? mine.filter(e => e.week === weekKey(now) && e.coins + e.xp > 0).length : 0;
@@ -71,7 +75,7 @@ function standing(a, mine, now, idx) {
     if (wait > 0 && now >= last.t) return { state: 'cooldown', wait, last, today };
     if (today >= a.max) return { state: 'unpaid', why: 'limit', last, today };
   }
-  if ((idx.coins[a.cat] ?? 0) >= CATEGORIES[a.cat].dailyCoins) return { state: 'unpaid', why: 'cap', last, today };
+  if (!roomFor(idx, a.cat)) return { state: 'unpaid', why: 'cap', last, today };
   return { state: 'ready', last, today, week };
 }
 
@@ -166,8 +170,9 @@ export const justLogged = (st, now) => !!st.last && now - st.last.t >= 0 && now 
 
 // `what` is an activity id, or an activity from freeActivity().
 // again: record it even though it has already paid, without a reward.
+// used: base coins this category is known to have paid today outside this history. Only a merge of two devices needs it.
 // on: paths whose own card was pressed, so this deed is a step on them. It still pays its base reward only when it is due.
-export function complete(s, what, now, { shared = false, again = false, on = [] } = {}) {
+export function complete(s, what, now, { shared = false, again = false, on = [], used = 0 } = {}) {
   const a = typeof what === 'string' ? findActivity(s, what) : what;
   if (!a) return fail('That activity no longer exists.');
   const st = status(s, a, now), day = dayKey(now), week = weekKey(now), steps = stepsFor(s, a, { day, week }, on), pressed = steps.some(t => on.includes(TIER[t.key].path.id));
@@ -176,7 +181,8 @@ export function complete(s, what, now, { shared = false, again = false, on = [] 
   if (again && !pressed && justLogged(st, now)) return fail('You logged that a moment ago.');
   if (!again && !pressed && st.state === 'done') return fail('Already completed.');
   if (!again && !pressed && st.state === 'cooldown') return fail(`Rewards for this return in ${duration(st.wait)}.`);
-  const paid = st.state === 'ready', { coins, xp } = paid ? EFFORTS[a.effort] : { coins: 0, xp: 0 };
+  // The last deed before a category is full pays only the coins that are left. Its XP stays whole: the limit is about coins.
+  const coins = st.state !== 'ready' ? 0 : used ? Math.max(0, Math.min(st.coins, st.room - used)) : st.coins, paid = coins > 0, xp = paid ? EFFORTS[a.effort].xp : 0;
   const before = levelOf(s.xp).level, statBefore = statOf(s.catXp[a.cat]).level;
   const entry = { id: newId(), aid: a.id, name: a.name, cat: a.cat, effort: a.effort, t: now, day, week, coins, xp, bonus: 0, ach: [], goals: [], titles: [], steps: [], tiers: [], shared };
   const locked = EARNED.filter(c => !owns(s, c.id));
@@ -192,7 +198,7 @@ export function complete(s, what, now, { shared = false, again = false, on = [] 
   entry.goals = goals.map(g => g.id); entry.ach = ach.map(x => x.id);
   entry.bonus = [...goals, ...ach].reduce((n, x) => n + x.coins, 0) + tiers.reduce((n, t) => n + t.prize, 0);
   const level = levelOf(s.xp).level, stat = statOf(s.catXp[a.cat]).level;
-  return { ok: true, entry, paid, goals, ach, titles, items, tiers, steps, levelUp: level > before ? level : 0, statUp: stat > statBefore ? stat : 0 };
+  return { ok: true, entry, paid, goals, ach, titles, items, tiers, steps, levelUp: level > before ? level : 0, statUp: stat > statBefore ? stat : 0, short: paid && st.short };
 }
 
 // Everything an entry brought except its coins, which undo() and a merge handle in their own way.
@@ -254,15 +260,20 @@ export function wear(s, id) {
 // What a hero would look like with this on.
 export const tryOn = (eq, c) => ({ ...eq, ...(c.pieces ? Object.fromEntries(c.pieces.map(id => [BY_ID[id].slot, id])) : { [c.slot]: c.id }) });
 
-// What to show when the point is to see this one item: worn, with whatever would cover it put aside. Only the picture changes.
+// How much of an item the rest of an outfit covers, piece by piece, the biggest cover first. Measured on the artwork: see data/covers.js.
+const coversOf = (eq, id) => Object.entries(eq).filter(([slot, x]) => x && x !== DEFAULT_EQUIP[slot] && COVERED[id]?.[x]).map(([slot, x]) => ({ slot, id: x, tenths: COVERED[id][x] })).sort((a, b) => b.tenths - a.tenths);
+// What to show when the point is to see this one item: worn, with whatever would cover much of it put aside. Only the picture changes.
+const MUCH = 4; // tenths
 export function showOff(eq, c) {
-  const worn = tryOn(eq, c), mine = new Set((c.pieces ?? [c.id]).map(id => BY_ID[id].slot)), off = [];
-  for (const slot of mine) for (const [over, ids] of Object.entries(HIDDEN_BY[slot] ?? {}))
-    if (!mine.has(over) && worn[over] && worn[over] !== DEFAULT_EQUIP[over] && (ids === true || ids.includes(worn[over]))) { off.push(worn[over]); worn[over] = DEFAULT_EQUIP[over]; }
+  const worn = tryOn(eq, c), ids = c.pieces ?? [c.id], mine = new Set(ids.map(id => BY_ID[id].slot)), off = [];
+  for (const id of ids) for (const over = coversOf(worn, id).filter(x => !mine.has(x.slot)); over.reduce((n, x) => n + x.tenths, 0) >= MUCH;) { const x = over.shift(); off.push(x.id); worn[x.slot] = DEFAULT_EQUIP[x.slot]; }
   return { equipped: worn, off };
 }
-// What covers an item that is being worn right now, if anything does.
-export const coveredBy = (s, c) => showOff(s.equipped, c).off;
+// What really covers an item that is being worn right now. `all`: nothing of it is left to see. Anything less than most of it is not worth a word.
+export function coveredBy(s, c) {
+  const over = c.pieces ? [] : coversOf(s.equipped, c.id).filter(x => x.tenths >= 7);
+  return { by: over.map(x => x.id), all: over.some(x => x.tenths >= 9) };
+}
 
 export function saveOutfit(s, name, id = null) {
   const n = name.trim().slice(0, LIMITS.outfitNameLength), old = s.outfits.find(o => o.id === id);

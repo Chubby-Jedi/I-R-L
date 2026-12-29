@@ -42,7 +42,7 @@ test('at least 45 catalog activities per category, all complete and none a repea
   for (const k in CATEGORIES) assert.ok(Object.keys(tally(CATALOG.filter(a => a.cat === k), a => a.effort)).length >= 5, k + ' mixes small and large');
 });
 test('every catalog activity can be logged at once and pays exactly its effort', () => {
-  for (const a of CATALOG) { const s = newSave(), r = complete(s, a.id, at(1)); assert.ok(r.ok, a.id); const e = EFFORTS[a.effort]; const up = r.tiers.reduce((n, t) => n + t.prize, 0); assert.deepEqual([r.entry.coins, r.entry.xp, s.xp, s.catXp[a.cat], s.coins], [e.coins, e.xp, e.xp + up, e.xp + up, e.coins + r.entry.bonus], a.id); assert.equal(findActivity(parseSave(JSON.stringify(s)), a.id).name, a.name); }
+  for (const a of CATALOG) { const s = newSave(), r = complete(s, a.id, at(1)); assert.ok(r.ok, a.id); const e = { xp: EFFORTS[a.effort].xp, coins: Math.min(EFFORTS[a.effort].coins, CATEGORIES[a.cat].dailyCoins) }; const up = r.tiers.reduce((n, t) => n + t.prize, 0); assert.deepEqual([r.entry.coins, r.entry.xp, s.xp, s.catXp[a.cat], s.coins], [e.coins, e.xp, e.xp + up, e.xp + up, e.coins + r.entry.bonus], a.id); assert.equal(findActivity(parseSave(JSON.stringify(s)), a.id).name, a.name); }
 });
 test('catalog cooldowns hold, and typing the same deed does not pay twice', () => {
   const s = newSave(), id = 'health-bike'; complete(s, id, at(1)); const coins = s.coins; assert.equal(complete(s, id, at(1, 10)).ok, false); assert.equal(status(s, CATALOG_BY_ID[id], at(1, 10)).state, 'done');
@@ -64,7 +64,7 @@ test('quests stay put through the day, change with the calendar, and lean toward
   assert.equal(ids('daily', at(1)).length, 3); assert.deepEqual(ids('daily', at(1)), ids('daily', at(1, 23))); assert.notDeepEqual(ids('daily', at(1)), ids('daily', at(2)));
   assert.deepEqual(ids('weekly', at(1)), ids('weekly', at(7))); assert.notDeepEqual(ids('weekly', at(1)), ids('weekly', at(8)));
   let liked = 0, all = 0; const seen = new Set(); for (let d = 1; d <= 60; d++) for (const { a } of suggested(s, 'daily', at(d))) { all++; liked += s.interests.includes(a.cat); seen.add(a.id); assert.ok(!a.private && !a.some && !a.pinned && a.effort !== 'grand', a.id); }
-  assert.ok(liked / all > .6, `${liked} of ${all}`); assert.ok(seen.size > 45, `${seen.size} different quests in 60 days`);
+  assert.equal(liked, all, 'only chosen interests'); assert.ok(seen.size > 35, `${seen.size} different quests in 60 days`);
 });
 test('quests can be swapped, hidden, pinned and turned off', () => {
   const s = newSave(at(1)), ids = (k = 'daily', t = at(1)) => suggested(s, k, t).map(x => x.a.id); const first = ids()[0];

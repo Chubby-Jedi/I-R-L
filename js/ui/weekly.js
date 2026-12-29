@@ -32,7 +32,7 @@ export function pinSheet(a, plan, now) {
   ${plan ? `<button class="btn wide" data-act="setpin" data-id="${esc(a.id)}" data-key="">${icon('x')}Unpin</button>` : ''}</div>
   <p class="soft">${once ? 'This is a one-time task. It leaves the list once it is done and does not come back.' : 'It comes back each time until you unpin it. Missing one costs nothing.'} A pin never changes the reward: ${e.coins} coins and ${e.xp} XP. ${SCHEDULES[a.schedule].hint}.</p>`;
 }
-const prize = q => `<span class="inpay">+${q.coins} ${coin}<span class="sr"> coins</span>${q.xp ? ` +${q.xp} XP` : ''}${q.a?.schedule === 'few' ? ' each time' : ''}</span>`;
+const prize = q => `<span class="inpay">+${q.st?.short ? q.st.coins : q.coins} ${coin}<span class="sr"> coins</span>${q.xp ? ` +${q.xp} XP` : ''}${q.a?.schedule === 'few' ? ' each time' : ''}</span>${q.st?.short ? ` <span class="less">All that is left of today's ${CATEGORIES[q.a.cat].stat} coins, instead of ${q.coins}</span>` : ''}`;
 // One weekly quest or goal: what it pays, how far along it is, how long is left, and its pin.
 export function weekCard(s, q, now, { pinned = false, swap = false, tight = false, plan = 'weekly' } = {}) {
   const color = q.a ? CATEGORIES[q.a.cat].color : 'var(--gold)', ready = q.a && !q.done && q.st.state === 'ready', done = q.done || (q.a && ['done', 'cooldown'].includes(q.st.state));

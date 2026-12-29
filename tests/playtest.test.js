@@ -1,0 +1,80 @@
+// One test for every bug found in the January playtest, and for the rules added with it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { readPng } from './png.mjs';
+import { createComposer } from '../js/core/avatar.js';
+import { PRESETS } from '../js/data/character.js';
+import { CANVAS, frameWidth } from '../js/data/artwork.js';
+import { COSMETICS, DEFAULT_EQUIP } from '../js/data/cosmetics.js';
+import { complete, undo, status, coinsOf, summarize, findActivity, coveredBy } from '../js/core/game.js';
+import { newSave, validate, cleanActivity } from '../js/core/save.js';
+import { EFFORTS } from '../js/data/config.js';
+import { CATEGORIES } from '../js/data/activities.js';
+import { questBoard, planOf, redraw, setInterests, setPlan } from '../js/core/quests.js';
+import { merge } from '../js/cloud/merge.js';
+
+const at = (d, h = 9, m = 0) => new Date(2026, 5, d, h, m).getTime(); // 1 June 2026 is a Monday
+const add = (s, o) => { const a = cleanActivity({ id: 'x' + s.activities.length, cat: 'home', name: 'Test ' + s.activities.length, effort: 'heroic', schedule: 'once', ...o }); s.activities.push(a); return a.id; };
+const dayCoins = (s, cat) => s.history.filter(e => e.cat === cat).reduce((n, e) => n + e.coins, 0);
+
+test('no category ever pays more base coins than its daily limit', () => {
+  for (const cat in CATEGORIES) for (const effort of ['quick', 'easy', 'moderate', 'demanding', 'heroic']) {
+    const s = newSave(); for (let i = 0; i < 45; i++) complete(s, add(s, { cat, effort }), at(1, 9, i));
+    assert.equal(dayCoins(s, cat), CATEGORIES[cat].dailyCoins, `${cat}, ${effort}`);
+  }
+});
+test('suggestions come only from the chosen interest when there is one', () => {
+  for (const cat in CATEGORIES) for (let d = 1; d < 15; d++) {
+    const s = newSave(at(1) - d * 7e6); s.interests = [cat]; const b = questBoard(s, at(d));
+    for (const k of ['daily', 'weekly', 'monthly']) for (const x of b[k]) assert.equal(x.a.cat, cat, `${cat} ${k}: ${x.a.name}`);
+  }
+});
+test('the deed that fills a category pays only what is left, and says so beforehand', () => {
+  const s = newSave(), pay = effort => complete(s, add(s, { cat: 'fun', effort }), at(1)); for (const e of ['heroic', 'moderate', 'easy', 'quick']) pay(e); assert.equal(dayCoins(s, 'fun'), 37);
+  const id = add(s, { cat: 'fun', effort: 'moderate' }), st = status(s, findActivity(s, id), at(1)); assert.deepEqual([st.state, st.coins, st.short], ['ready', 3, true]);
+  const had = s.coins, r = complete(s, id, at(1)); assert.deepEqual([r.entry.coins, r.entry.xp, r.short, s.coins - had], [3, 10, true, 3 + r.entry.bonus]); assert.equal(dayCoins(s, 'fun'), 40);
+  assert.equal(s.coins, s.history.reduce((n, e) => n + coinsOf(e), 0)); assert.equal(summarize(s).days.get(r.entry.day).coins, s.coins);
+  const after = pay('moderate'); assert.deepEqual([after.ok, after.entry.coins, after.entry.xp], [true, 0, 0], 'still recorded'); assert.equal(complete(s, add(s, { cat: 'home' }), at(1)).entry.coins, 20);
+  const last = s.history.at(-1); assert.ok(undo(s, last.id, at(1)).ok); undo(s, after.entry.id, at(1)); undo(s, r.entry.id, at(1)); assert.equal(s.coins, had);
+});
+test('coins from achievements, goals and tiers are paid on top of a full category', () => {
+  const s = newSave(); for (let i = 0; i < 9; i++) complete(s, add(s, { effort: 'heroic' }), at(1)); assert.equal(dayCoins(s, 'home'), 60);
+  const r = complete(s, add(s, {}), at(1)); assert.equal(r.entry.coins, 0); assert.ok(r.entry.bonus > 0, 'ten deeds is an achievement'); assert.ok(s.coins > 60);
+});
+test('an old day that paid past its limit keeps every coin', () => {
+  const s = newSave(); complete(s, add(s, { cat: 'fun' }), at(1)); const e = s.history[0]; s.history.push({ ...e, id: 'b', aid: 'x-b' }, { ...e, id: 'c', aid: 'x-c', coins: 7, xp: 7 }); s.coins = 47; const v = validate(structuredClone(s)); assert.equal(v.coins, 47); assert.equal(dayCoins(v, 'fun'), 47);
+});
+test('two devices together cannot pass the limit either', () => {
+  const base = newSave(at(1, 0)); base.activities = []; const ids = ['a', 'b', 'c', 'd'].map(n => add(base, { cat: 'fun', name: 'Task ' + n })), A = structuredClone(base), B = structuredClone(base);
+  complete(A, ids[0], at(1, 9)); complete(B, ids[1], at(1, 10)); complete(A, ids[2], at(1, 11)); complete(B, ids[3], at(1, 12));
+  const m = merge(base, A, B); assert.equal(dayCoins(m, 'fun'), 40); assert.equal(m.history.length, 4); assert.equal(m.coins, m.history.reduce((n, e) => n + coinsOf(e), 0));
+});
+test('a new draw keeps finished suggestions and pins, and brings different ones', () => {
+  for (const cat in CATEGORIES) { const s = newSave(at(1) - 9e8), now = at(3); s.interests = [cat]; s.quests.daily = 4;
+    setPlan(s, 'water', 'daily'); const first = questBoard(s, now).daily.map(x => x.a.id); if (first.length < 2) continue;
+    complete(s, first[0], now); const paid = s.coins; assert.ok(redraw(s, 'daily', now).ok); const next = questBoard(s, now).daily.map(x => x.a.id);
+    assert.ok(next.includes(first[0]), cat); assert.ok(!next.some(id => first.slice(1).includes(id)), `${cat}: ${first} -> ${next}`); assert.equal(s.coins, paid); assert.equal(planOf(s, findActivity(s, 'water'), now), 'daily');
+    assert.equal(complete(s, first[0], now).ok, false, 'done stays done'); setInterests(s, [cat === 'home' ? 'work' : 'home'], now); assert.ok(questBoard(s, now).daily.some(x => x.a.id === first[0])); assert.deepEqual(validate(structuredClone(s)).quests, s.quests);
+    assert.ok(!questBoard(s, at(4)).daily.some(x => x.a.id === first[0]), 'tomorrow is a new day'); }
+});
+
+// ---- what is hidden, checked against the finished picture
+const PIX = new URL('../assets/pixel/', import.meta.url), files = new Map(), read = p => { if (!files.has(p)) files.set(p, existsSync(new URL(p, PIX)) ? readPng(readFileSync(new URL(p, PIX))) : null); return files.get(p); };
+const compose = createComposer(400), look = PRESETS.human.look;
+// The share of an item's own pixels that change when it is taken off: 1 is as good as worn alone.
+function visible(c, eq) {
+  const path = `items/${c.slot}/${c.id}.png`, f = read(path), w = frameWidth(path), left = CANVAS.center - w / 2, seen = e => { const on = compose(look, e, read), off = compose(look, { ...e, [c.slot]: null }, read); let n = 0; for (let y = 0; y < f.h; y++) for (let x = 0; x < w; x++) if (f.px[y * f.w + x] && x + left >= 0 && x + left < CANVAS.w && on[y * CANVAS.w + x + left] !== off[y * CANVAS.w + x + left]) n++; return n; };
+  return seen(eq) / Math.max(1, seen({ ...DEFAULT_EQUIP, [c.slot]: c.id }));
+}
+test('no pair of glasses or mask is called hidden by the Adventurer\'s Cap while it is in plain sight', () => {
+  const faces = COSMETICS.filter(c => c.slot === 'face'); assert.ok(faces.length > 15);
+  for (const c of faces) for (const hat of ['journey-cap', 'hat-cap']) { const eq = { ...DEFAULT_EQUIP, hat, face: c.id }, part = visible(c, eq), said = coveredBy({ equipped: eq }, c); if (part > .35) assert.deepEqual(said.by, [], `${c.id} under ${hat} shows ${part.toFixed(2)}`); if (said.all) assert.ok(part < .15, `${c.id} ${part}`); }
+});
+test('for 400 mixed outfits, the page says hidden when it is and stays quiet when it is not', () => {
+  let seed = 7; const r = n => (seed = seed * 16807 % 2147483647) % n, by = {}; for (const c of COSMETICS) if (!c.pieces && !['background', 'aura', 'pet'].includes(c.slot)) (by[c.slot] ??= []).push(c); const slots = Object.keys(by), bad = []; let told = 0;
+  for (let i = 0; i < 400; i++) { const eq = { ...DEFAULT_EQUIP }; for (const s of slots) if (r(3)) eq[s] = by[s][r(by[s].length)].id; const slot = slots[r(slots.length)]; const c = by[slot].find(c => c.id === eq[slot]) ?? by[slot][r(by[slot].length)]; eq[slot] = c.id;
+    const part = visible(c, eq), said = coveredBy({ equipped: eq }, c); told += said.by.length > 0;
+    if (said.all ? part > .2 : said.by.length ? part > .45 : part < .08) bad.push(`${c.id} shows ${part.toFixed(2)}, said ${JSON.stringify(said)} in ${JSON.stringify(eq)}`); }
+  assert.deepEqual(bad, []); assert.ok(told > 10);
+});

@@ -83,11 +83,11 @@ for (const [who, p] of Object.entries(PEOPLE)) test(`${DAYS} simulated days: ${w
     const t = new Date(2026, 6, 1 + d, 8).getTime(), b = questBoard(s, t), day = dayKey(t), ids = k => b[k].map(x => x.a.id);
     assert.equal(b.daily.length, 3, day); assert.equal(b.weekly.length, 3, day); assert.equal(b.monthly.length, 2, day); assert.equal(b.paths.length, 3, day);
     // nothing appears twice, in any words, on one day's screen
-    const all = ['daily', 'weekly', 'monthly'].flatMap(ids); assert.equal(new Set(all).size, all.length, day); const kin = ['daily', 'weekly', 'monthly'].flatMap(k => b[k].flatMap(x => [...new Set(kinOf(x.a))])); assert.equal(new Set(kin).size, kin.length, `${day}: ${all}`);
+    const all = ['daily', 'weekly', 'monthly'].flatMap(ids); assert.equal(new Set(all).size, all.length, day); const kin = ['daily', 'weekly', 'monthly'].flatMap(k => b[k].flatMap(x => [...new Set(kinOf(x.a))])); assert.ok(kin.length - new Set(kin).size <= (p.interests.length && p.interests.length < 5 ? 4 : 0), `${day}: ${all}`); // a few interests may repeat a theme across lists, never an activity
     for (const x of b.daily) assert.ok(!kinOf(x.a).includes('p' + b.paths[0].p.id), day);
     for (const k of ['daily', 'weekly', 'monthly']) for (const { a } of b[k]) {
       const n = NOTES[a.id]; assert.ok(!n.private && !n.needed && !MERGED[a.id] && a.effort !== 'grand' && a.schedule !== 'once', a.id); if (n.some) assert.ok(s.history.some(e => e.aid === a.id), a.id + ' needs something not everyone has');
-      if (k === 'daily') assert.ok(['daily', 'repeat', 'few'].includes(a.schedule), `${a.id} is ${a.schedule}`); if (k === 'weekly') assert.ok(['weekly', 'few'].includes(a.schedule), a.id); if (k === 'monthly') assert.ok(['monthly', 'seasonal'].includes(a.schedule) || n.month, a.id);
+      if (k === 'daily') assert.ok(['daily', 'repeat', 'few', ...(p.interests.length && p.interests.length < 5 ? ['weekly'] : [])].includes(a.schedule), `${a.id} is ${a.schedule}`); if (k === 'weekly') assert.ok(['weekly', 'few'].includes(a.schedule), a.id); if (k === 'monthly') assert.ok(['monthly', 'seasonal'].includes(a.schedule) || n.month, a.id);
       const last = s.history.filter(e => e.aid === a.id && e.day < (k === 'daily' ? day : k === 'weekly' ? weekKey(t) : monthOf(day) + '-01')).at(-1);
       if (last) { const gap = daysBetween(last.day, day); if (a.schedule === 'monthly') assert.ok(gap >= 25, `${a.id} after ${gap} days`); if (a.schedule === 'seasonal') assert.ok(gap >= 80, `${a.id} after ${gap} days`); }
       const m = seen[k]; if (!m.has(a.id)) m.set(a.id, new Set()); m.get(a.id).add(k === 'daily' ? day : k === 'weekly' ? weekKey(t) : monthOf(day));
@@ -99,10 +99,10 @@ for (const [who, p] of Object.entries(PEOPLE)) test(`${DAYS} simulated days: ${w
     let n = 0; for (const x of b.daily) if (r() < p.does) complete(s, x.a, t + ++n * 6e5); for (const x of [...b.weekly, ...b.monthly]) if (r() < p.does / 6) complete(s, x.a, t + ++n * 6e5); for (const x of b.paths) if (x.tier && currentTier(s, x.p) && r() < p.does * .8) step(s, x.p.id, t + ++n * 6e5);
     const later = questBoard(s, t + 10 * 36e5); for (const k of ['daily', 'weekly', 'monthly']) assert.deepEqual(later[k].map(x => x.a.id), ids(k), `${day}: the ${k} list holds still`);
   }
-  assert.equal(same, 0, 'no two days alike'); assert.ok(dailyIds.size >= 45, `${dailyIds.size} different daily quests`);
+  assert.equal(same, 0, 'no two days alike'); assert.ok(dailyIds.size >= (p.interests.length === 1 ? 35 : 45), `${dailyIds.size} different daily quests`);
   for (const [id, days] of seen.daily) { const l = [...days].sort(); assert.ok(l.length <= DAYS / 3 + 2, `${id} came up ${l.length} days`); for (let i = 1; i < l.length; i++) assert.ok(daysBetween(l[i - 1], l[i]) >= 2, `${id} two days running`); }
   for (const [id, w] of seen.weekly) assert.ok(w.size <= 10, `${id} in ${w.size} of 26 weeks`);
-  if (p.interests.length && p.interests.length < 5) assert.ok(liked / shown > .5, `${liked} of ${shown} from their interests`);
+  if (p.interests.length && p.interests.length < 5) assert.equal(liked, shown, `${liked} of ${shown} from their interests`);
   // rewards stay inside every limit
   const by = {}; for (const e of s.history) { (by[e.day + e.cat] ??= 0); by[e.day + e.cat] += e.coins; } for (const [k, v] of Object.entries(by)) assert.ok(v <= LIMITS.dailyCoins || v <= CATEGORIES[k.replace(/^[\d-]+/, '')].dailyCoins + 20, k);
   const twice = new Set(); for (const e of s.history) for (const k of e.steps) { const id = e.day + k.split('.')[0]; assert.ok(!twice.has(id), id); twice.add(id); }

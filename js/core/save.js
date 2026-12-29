@@ -34,7 +34,7 @@ export const newSave = (now = Date.now()) => ({
   titles: ['newcomer'], title: null,
   look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [], colors: {},
   settings: { calm: false, private: false },
-  interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {}, pins: { week: '', ids: [] }, plan: {} }, journeys: {},
+  interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {}, keep: {}, pins: { week: '', ids: [] }, plan: {} }, journeys: {},
   oldRules: {}, // limits that activities had before they were edited. See core/custom.js
   referral: { claimed: [], welcome: false }, // written by the server only
   tiers: {}, paths: { goals: {}, follow: [], hidden: [] }, // finished tiers with the time they were reached, and the player's own choices about paths
@@ -146,7 +146,7 @@ export function validate(raw) {
     for (const k in QUEST_DEFAULTS) s.quests[k] = int(raw.quests[k], 0, LIMITS.quests, QUEST_DEFAULTS[k]);
     if (Array.isArray(raw.quests.hidden)) s.quests.hidden = uniq(raw.quests.hidden.map(moved)).filter(okId).slice(0, 700);
     if (isObj(raw.quests.pins) && okDay(raw.quests.pins.week) && Array.isArray(raw.quests.pins.ids)) s.quests.pins = { week: raw.quests.pins.week, ids: uniq(raw.quests.pins.ids).filter(okId).slice(0, PINNED_QUESTS) };
-    if (isObj(raw.quests.skip)) for (const [k, ids] of Object.entries(raw.quests.skip).slice(-6)) if (okDay(k.slice(1)) && Array.isArray(ids)) s.quests.skip[k] = uniq(ids).filter(okId).slice(0, 100);
+    for (const f of ['skip', 'keep']) if (isObj(raw.quests[f])) for (const [k, ids] of Object.entries(raw.quests[f]).slice(-6)) if (okDay(k.slice(1)) && Array.isArray(ids)) s.quests[f][k] = uniq(ids).filter(okId).slice(0, 200);
   }
   if (isObj(raw.quests?.plan)) for (const [id, kind] of Object.entries(raw.quests.plan).slice(0, LIMITS.plan)) if (okId(id) && ['weekly', 'monthly'].includes(kind)) s.quests.plan[moved(id)] = kind;
   if (isObj(raw.oldRules)) for (const [id, list] of Object.entries(raw.oldRules).slice(-500)) {

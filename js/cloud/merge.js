@@ -41,7 +41,7 @@ export function merge(base, mine, theirs) {
     const spent = repeat && (twins.some(x => x.t - e.t < rule.cooldown * 60000) || [...s.history.filter(x => deedKey(x.aid, x.name) === key && x.coins + x.xp > 0), ...twins].filter(x => x.day === e.day).length >= rule.max);
     // A repeat of what another device already did is dropped, unless it was logged as an extra or was a step on a path.
     const extra = !paid(e) || e.steps.length > 0, on = [...new Set(e.steps.map(k => k.slice(0, k.lastIndexOf('.'))))].filter(id => !later.some(x => x.day === e.day && x.steps.some(k => k.startsWith(id + '.'))));
-    const r = clash && !extra ? { ok: false } : play(s, { ...a, effort: e.effort }, e, on, repeat || extra);
+    const r = clash && !extra ? { ok: false } : play(s, { ...a, effort: e.effort }, e, on, repeat || extra, later.reduce((n, x) => n + (x.cat === a.cat && x.day === e.day ? x.coins : 0), 0));
     if (r.ok) Object.assign(r.entry, { id: e.id, name: e.name, day: e.day, week: e.week, ...(paid(e) && !spent && !clash ? {} : strip(s, r.entry)) });
     s.history.push(...later);
   }
@@ -51,6 +51,6 @@ export function merge(base, mine, theirs) {
   return validate(s);
 }
 // The step on a path may already have been taken elsewhere that day. The deed still counts.
-function play(s, a, e, on, again) { const o = { shared: e.shared, again }; const r = on.length ? complete(s, a, e.t, { ...o, on }) : { ok: false }; return r.ok ? r : complete(s, a, e.t, o); }
+function play(s, a, e, on, again, used) { const o = { shared: e.shared, again, used }; const r = on.length ? complete(s, a, e.t, { ...o, on }) : { ok: false }; return r.ok ? r : complete(s, a, e.t, o); }
 // Recorded without a reward: this device never paid it, or another device already did.
 function strip(s, e) { s.coins -= e.coins; s.xp -= e.xp; s.catXp[e.cat] -= e.xp; return { coins: 0, xp: 0 }; }

@@ -98,7 +98,7 @@ function finish(what, from, again = false, on = []) {
   dropToasts(d => d.kind === 'deed'); // only the latest deed can be undone, so older Undo buttons go
   const paid = gained ? [`${gained} hero XP`, `${trained} ${c.stat} XP`] : [], from2 = entry.bonus ? ` (${coinSources(entry)})` : '';
   toast(gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', total || paid.length ? `+${[...(total ? [`${total} coins${from2}`] : []), ...paid].join(', +')}` : c.praise, [...(!['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready' ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], 7000, meter, 'deed', entry.id);
-  const extra = [...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`)];
+  const extra = [...(r.short ? [`${CATEGORIES[entry.cat].name} is full for today: ${CATEGORIES[entry.cat].dailyCoins} of ${CATEGORIES[entry.cat].dailyCoins} coins. You can still log more`] : []), ...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`)];
   extra.unshift(...r.steps.filter(t => !r.tiers.some(x => x.key === t.key)).map(t => { const x = tiers.pathState(store.state, PATH[t.key.split('.')[0]], entry); return `${x.p.name}: ${x.value} of ${t.need} toward tier ${t.n}`; }));
   if (r.tiers.length) view.tierUp(store.state, r.tiers);
   const milestone = view.isMilestone(r), fresh = r.levelUp ? view.shopNews(store.state, r.levelUp) : [];
@@ -440,7 +440,7 @@ async function loadInvite() {
   if (tab() === 'fellowship' && ui.fel === 'invite' && document.activeElement?.id !== 'invite-enter') render();
 }
 // What a piece that was just put on is hidden under, in words.
-function worn(id) { const c = BY_ID[id], over = game.wearing(store.state, c) ? game.coveredBy(store.state, c) : []; return over.length ? `It is hidden under your ${over.map(x => BY_ID[x].name).join(' and ')}. Take that off to show it.` : ''; }
+function worn(id) { const c = BY_ID[id], over = game.coveredBy(store.state, c); return over.by.length && game.wearing(store.state, c) ? `${over.all ? 'It is hidden' : 'Most of it is'} under your ${over.by.map(x => BY_ID[x].name).join(' and ')}. Take that off to show it.` : ''; }
 // ---- feedback
 async function sendFeedback() {
   const f = ui.feedback, say = m => { const box = $('#fb-err'); if (box) box.textContent = m; }; if (!account || ui.sending) return; f.text = $('#fb-text').value;

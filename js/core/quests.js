@@ -10,7 +10,6 @@ import { deedKey } from './match.js';
 import { dayKey, weekKey, monthOf, daysBetween } from './time.js';
 
 const chance = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return ((h >>> 0) + 1) / 4294967297; };
-const LIKED = .75; // this much of every list comes from the player's interests, and the rest from anywhere else
 // Every period has a number, one higher than the period before.
 const dayNumber = day => Math.round(Date.parse(day + 'T12:00Z') / 864e5);
 const PERIODS = {
@@ -29,7 +28,7 @@ const fits = {
   monthly: a => a.schedule === 'monthly' || a.schedule === 'seasonal' || !!NOTES[a.id]?.month,
 };
 // Each activity takes turns: it may come up in one period out of so many, so two lists in a row are never alike.
-const TURNS = { daily: a => a.schedule === 'few' ? Math.max(3, Math.ceil(7 / a.max) + 1) : 3, weekly: a => a.schedule === 'few' ? 3 : 4, monthly: a => a.schedule === 'seasonal' ? 4 : 3 };
+const TURNS = { daily: a => a.schedule === 'weekly' ? 8 : a.schedule === 'few' ? Math.max(3, Math.ceil(7 / a.max) + 1) : 3, weekly: a => a.schedule === 'few' ? 3 : 4, monthly: a => a.schedule === 'seasonal' ? 4 : 3 };
 const RENEWS = { weekly: 5, monthly: 25, seasonal: 80, yearly: 330 }; // days before something is worth suggesting again
 
 // Deeds so alike that one list should hold only one of them. Activities on one path count as alike too: see data/paths.js.
@@ -75,7 +74,8 @@ export function homePaths(s, now, steps = indexSteps(s)) {
   // Judged by the steps from before today, so the cards hold still while someone is playing.
   const lately = p => steps.get(p.id)?.filter(x => x.e.day < at.day).at(-1)?.e.t ?? 0, luck = p => chance(`${s.createdAt}|${month}|${p.id}`) + (s.interests.includes(p.cat) ? 1 : 0);
   add(open.filter(lately).sort((a, b) => lately(b) - lately(a)), true);
-  const fresh = open.filter(p => !lately(p)).sort((a, b) => luck(b) - luck(a)); add(fresh, true); add(fresh, false);
+  const fresh = open.filter(p => !lately(p)).sort((a, b) => luck(b) - luck(a)), liked = fresh.filter(p => s.interests.includes(p.cat));
+  add(liked, true); add(liked, false); add(fresh, true); add(fresh, false);
   return out.map(p => pathState(s, p, at, steps));
 }
 
@@ -95,23 +95,25 @@ function pick(s, kind, now, idx, taken) {
     return daysBetween(done, start) >= (RENEWS[a.schedule] ?? 1);
   };
   const turnOf = a => { const t = TURNS[kind](a); return (Math.floor(chance(`${s.createdAt}|turn|${a.id}`) * t) + turn) % t === 0; };
+  // Suggestions the player finished stay on the list, whatever they change about their quests afterwards.
+  const kept = (s.quests.keep[key] ?? []).map(id => findActivity(s, id)).filter(a => a && !a.archived && didIt(s, a, kind, now, idx)).slice(0, n);
   const planned = new Set(plannedIds(s, now)), able = everyActivity(s).filter(a => {
     const note = NOTES[a.id] ?? a;
-    return fits[kind](a) && !planned.has(a.id) && !a.private && !note.private && !note.needed && (!note.some || last.has(deedKey(a.id, a.name))) && a.effort !== 'grand' && a.schedule !== 'once' && !Object.hasOwn(MERGED, a.id) && !skip.has(a.id) && due(a);
+    return (fits[kind](a) || (kind === 'daily' && s.interests.length && s.interests.length < 5 && a.schedule === 'weekly')) && !planned.has(a.id) && !a.private && !note.private && !note.needed && (!note.some || last.has(deedKey(a.id, a.name))) && a.effort !== 'grand' && a.schedule !== 'once' && !Object.hasOwn(MERGED, a.id) && !skip.has(a.id) && due(a);
   }).map(a => ({ a, luck: roll(a.id) })).sort((x, y) => y.luck - x.luck).map(x => x.a);
-  // Spread them out: with several interests, or none, no category takes the whole list.
-  const most = s.interests.length === 1 ? Math.max(1, n - 1) : Math.max(1, Math.ceil(n / Math.max(2, Math.min(s.interests.length || 3, 3)))), used = {}, out = [], kin = new Set(taken);
+  // With interests chosen, everything comes from them. Spread them out: with several, or none, no category takes the whole list.
+  const most = s.interests.length === 1 ? n : Math.max(1, Math.ceil(n / Math.max(2, Math.min(s.interests.length || 3, 3)))), used = {}, out = [...kept], kin = new Set(); for (const a of kept) { used[a.cat] = (used[a.cat] ?? 0) + 1; for (const k of kinOf(a)) kin.add(k); }
   let hard = 0; const heavy = a => a.effort === 'heroic' || a.effort === 'demanding', hardMost = kind === 'daily' ? 1 : Math.ceil(n / 2);
-  const take = (list, upTo) => { for (const a of list) {
-    if (out.length >= upTo) break;
-    const mine = kinOf(a); if (out.includes(a) || (used[a.cat] ?? 0) >= most || (heavy(a) && hard >= hardMost) || mine.some(k => kin.has(k))) continue;
+  const take = (list, near = false) => { for (const a of list) {
+    if (out.length >= n) break;
+    const mine = kinOf(a); if (out.includes(a) || (used[a.cat] ?? 0) >= most || (heavy(a) && hard >= hardMost) || mine.some(k => kin.has(k)) || (near ? taken.has(mine[0]) : mine.some(k => taken.has(k)))) continue;
     used[a.cat] = (used[a.cat] ?? 0) + 1; if (heavy(a)) hard++; for (const k of mine) kin.add(k); out.push(a);
   } };
-  // Whose turn it is comes first. Interests get their places before the rest, so a run of bad luck cannot crowd them out.
-  // A part place, such as the quarter in 2.25, is a full place on that share of days. Then whatever still fits.
-  const pool = able.filter(turnOf);
-  if (s.interests.length) { take(pool.filter(likes), Math.floor(n * LIKED + roll('places'))); take(pool.filter(a => !likes(a)), n); }
-  take(pool, n); take(able, n);
+  // Whose turn it is comes first, then whatever else fits. A few interests hold fewer everyday deeds than eleven do, so a day may
+  // also borrow something the player does once a week. A list the interests cannot fill stays short and honest.
+  const mine = s.interests.length ? able.filter(likes) : able;
+  // One narrow interest can run dry next to its own paths. Then a neighbor of something on another list is better than yesterday's list again.
+  const turn1 = mine.filter(turnOf); take(turn1); if (s.interests.length) take(turn1, true); take(mine); if (s.interests.length) take(mine, true);
   for (const a of out) for (const k of kinOf(a)) taken.add(k);
   return out.map(a => ({ a, st: status(s, a, now, idx), quest: kind }));
 }
@@ -130,6 +132,24 @@ export function skipQuest(s, kind, id, now) {
   s.quests.pins.ids = s.quests.pins.ids.filter(x => x !== id);
   s.quests.skip = Object.fromEntries(keep.map(k => [k, old[k] ?? []]).filter(([k, v]) => k === key || v.length));
   if (!s.quests.skip[key].includes(id)) s.quests.skip[key].push(id);
+  return { ok: true };
+}
+// Did the player do this suggestion in its own day, week or month?
+const didIt = (s, a, kind, now, idx) => deedsOf(idx, a).some(within(kind, now));
+// Remembers the finished suggestions on screen, so a change of interests or a fresh draw leaves them where they are.
+export function keepDone(s, now) {
+  const idx = indexToday(s, now), board = questBoard(s, now, idx);
+  s.quests.keep = Object.fromEntries(Object.keys(PERIODS).map(kind => { const key = periodKey(kind, now); return [key, [...new Set([...(s.quests.keep[key] ?? []), ...board[kind].map(x => x.a.id)])].filter(id => { const a = findActivity(s, id); return a && didIt(s, a, kind, now, idx); })]; }).filter(([, v]) => v.length));
+}
+export function setInterests(s, list, now) { keepDone(s, now); s.interests = [...new Set(list)].filter(c => Object.hasOwn(CATEGORIES, c)); return { ok: true }; }
+// Draws new suggestions in place of the ones not done yet. Finished ones and pins stay, and every activity keeps its own limits, so there is nothing to farm.
+export function redraw(s, kind, now) {
+  keepDone(s, now); const key = periodKey(kind, now), idx = indexToday(s, now), shown = questBoard(s, now, idx)[kind].filter(x => !didIt(s, x.a, kind, now, idx)).map(x => x.a.id);
+  if (!shown.length) return { ok: false, error: 'There is nothing left to swap here.' };
+  const old = s.quests.skip[key] ?? [], put = ids => { const keep = Object.keys(PERIODS).map(k => periodKey(k, now)); s.quests.skip = Object.fromEntries(keep.map(k => [k, k === key ? ids : s.quests.skip[k] ?? []]).filter(([, v]) => v.length)); };
+  put([...new Set([...old, ...shown])]);
+  // Everything that fits has had its turn: start again, without the ones just sent away.
+  if (questBoard(s, now, idx)[kind].filter(x => !shown.includes(x.a.id) && !didIt(s, x.a, kind, now, idx)).length < shown.length) put(shown);
   return { ok: true };
 }
 export const hideQuest = (s, id, hide = true) => { s.quests.hidden = s.quests.hidden.filter(x => x !== id); if (hide) s.quests.hidden.push(id); return { ok: true }; };

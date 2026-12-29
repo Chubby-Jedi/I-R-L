@@ -1,6 +1,6 @@
 // The shop and the item page. Owned items never appear in the shop. They live in the Avatar screen.
 import { COSMETICS, RARITIES, AISLES, BY_ID, slotName } from '../data/cosmetics.js';
-import { levelOf, owns, priceOf, wearing, showOff } from '../core/game.js';
+import { levelOf, owns, priceOf, wearing, showOff, coveredBy } from '../core/game.js';
 import { partsOf } from '../core/colors.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead } from './dom.js';
@@ -46,6 +46,7 @@ export function itemSheet(s, id) {
   const facts = `<dl class="itemfacts">${fact('Rarity', rarityTag(c.rarity))}${fact('Worn as', slotName(c))}${fact('Price', own ? 'Owned' : c.reward ? 'Earned, never sold' : `${price.toLocaleString()} ${coin}`, own || c.reward ? '' : short > 0 ? 'unmet' : 'met')}
   ${fact('Requirement', c.reward ? `${need(c.reward)}${c.reward.achievement ? `: ${ACH[c.reward.achievement].text.toLowerCase()}` : ''}` : tall ? `Hero level ${c.level}${own || lv >= c.level ? '' : `. You are level ${lv}`}` : 'None', own ? 'met' : c.reward ? 'unmet' : tall ? (lv >= c.level ? 'met' : 'unmet') : '')}</dl>`;
   // What would cover the piece is put aside on the picture only, and the page says so.
-  const show = showOff(s.equipped, c), aside = show.off.map(x => esc(BY_ID[x].name)).join(' and '), dye = own && partsOf(id) ? `<button class="btn wide" data-act="dye" data-id="${id}">${icon('palette')}Change colors</button>` : '';
-  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}${own ? '' : '<span class="trying">Just trying it on</span>'}</div>${aside ? `<p class="soft aside">${icon('eye')}${on ? `Right now this is hidden under your ${aside}.` : `Shown without your ${aside}, which would cover it.`}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${dye}`;
+  const show = showOff(s.equipped, c), names = ids => ids.map(x => esc(BY_ID[x].name)).join(' and '), over = on ? coveredBy(s, c) : { by: [] }, aside = names(show.off),
+    note = over.by.length ? `Right now ${over.all ? 'this is' : 'most of this is'} hidden under your ${names(over.by)}.` : aside && !on ? `Shown without your ${aside}, so you can see all of it.` : '', dye = own && partsOf(id) ? `<button class="btn wide" data-act="dye" data-id="${id}">${icon('palette')}Change colors</button>` : '';
+  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}${own ? '' : '<span class="trying">Just trying it on</span>'}</div>${note ? `<p class="soft aside">${icon('eye')}${note}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${dye}`;
 }

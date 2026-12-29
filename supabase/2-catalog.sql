@@ -379,6 +379,20 @@ insert into public.items (id, slot, price, level, earned, pieces, rarity) values
   ('friend-aura', 'aura', 0, 1, true, '{}', 'mythic')
 on conflict (id) do update set slot = excluded.slot, price = excluded.price, level = excluded.level, earned = excluded.earned, pieces = excluded.pieces, rarity = excluded.rarity;
 
+insert into public.category_caps (cat, coins) values
+  ('home', 60),
+  ('health', 60),
+  ('growth', 60),
+  ('work', 60),
+  ('self', 40),
+  ('social', 50),
+  ('creative', 60),
+  ('finance', 40),
+  ('explore', 50),
+  ('community', 60),
+  ('fun', 40)
+on conflict (cat) do update set coins = excluded.coins;
+
 insert into public.achievements (id, coins) values
   ('first', 10),
   ('ten', 0),
