@@ -1,5 +1,6 @@
 // Builds a hero from separate pixel layers. Pure: it takes pixel arrays and returns one, so it runs in tests too.
 // Every piece is its own file. Changing one slot changes that slot's layers and nothing else.
+import { GEAR, PETS } from '../data/pets.js';
 import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, BIG_HORNS, OVER_SHOES, OVER_SLEEVES, TUCKS, TALL, GRIPPED, HAIR_BEHIND, TOP_EARS, SNOUTS, HORNS_TINTED, UPWARD, TALL_HORNS, MARKS_ON_SKIN, DETAILS_ON_TOP, FACE_TONES, MARKS_TINTED, HEIGHTS, CHEST, LEGS, frameWidth } from '../data/artwork.js';
 import { DEFAULT_LOOK, FLAME } from '../data/character.js';
 import { MATERIALS, PARTS } from '../data/dyes.js';
@@ -45,6 +46,7 @@ function rowsOf(look) {
   })(HEIGHTS[look.height]);
 }
 
+const GEAR_AT = [412, 420]; // the point every pet accessory is drawn around
 // The layers for one hero, back to front. This list is the only place that decides order.
 export function layersOf(who, eq) {
   const look = { ...DEFAULT_LOOK, ...who }, out = [], hat = eq.hat, cover = COVERS[hat] ?? 0;
@@ -91,7 +93,9 @@ export function layersOf(who, eq) {
   if (top && !cover) ears();
   if (horns && look.horns !== 'antennae') trait('horns', 'horns-' + look.horns, HORNS_TINTED.includes(look.horns) ? 'horn' : null, paint('horns-' + look.horns));
   item('face'); item('hat');
-  item('pet', 'beside'); item('held', 'hand');
+  item('pet', 'beside');
+  if (eq.pet && look.petGear && GEAR[look.petGear] && PETS[eq.pet]) { const [x, y] = PETS[eq.pet][GEAR[look.petGear].at]; out.push({ slot: 'pet', path: `items/petgear/${look.petGear}.png`, fit: 'beside', up: null, dx: x - GEAR_AT[0], dy: y - GEAR_AT[1] }); }
+  item('held', 'hand');
   if (GRIPPED.includes(eq.held)) {
     trait('held', 'body', 'skin', { fit: 'body', up: 'rows', only: 'hand', tones: bodily });
     if (eq.gloves) item('gloves', 'body', { slot: 'held', up: 'rows', only: 'hand' });
@@ -247,7 +251,7 @@ export function createComposer(limit = 120) {
     const look = { ...DEFAULT_LOOK, ...who }, out = into ? into.fill(0, top * W, end * W) : new Uint32Array(W * (H + room));
     for (const layer of layersOf(look, eq)) {
       const file = pick(layer) && read(layer.path); if (!file) continue;
-      const at = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0, (layer.tones ?? []).map(read).filter(Boolean), layer.within && read(layer.within)), { x, w, h, idx, pal } = at, y = at.y + room, a = Math.max(0, -x), b = Math.min(w, W - x);
+      const at = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0, (layer.tones ?? []).map(read).filter(Boolean), layer.within && read(layer.within)), { w, h, idx, pal } = at, x = at.x + (layer.dx ?? 0), y = at.y + room + (layer.dy ?? 0), a = Math.max(0, -x), b = Math.min(w, W - x);
       for (let r = Math.max(0, top - y), last = Math.min(h, end - y); r < last; r++) { const to = (y + r) * W + x, from = r * w; for (let c = a; c < b; c++) { const v = idx[from + c]; if (v) out[to + c] = pal[v]; } }
     }
     return out;

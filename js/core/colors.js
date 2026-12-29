@@ -30,7 +30,7 @@ export function setColors(s, id, list) {
 // The colors of what is being worn, and nothing else: this is all a friend's screen needs.
 export const wornColors = p => { const ids = [...Object.values(p.equipped), hornsOf(p.look)]; return Object.fromEntries(Object.entries(p.colors ?? {}).filter(([id]) => ids.includes(id))); };
 // The look to hand to hero(), with the player's colors along.
-export const lookOf = p => p.colors && Object.keys(p.colors).length ? { ...p.look, dye: p.colors } : p.look;
+export const lookOf = p => { const dye = p.colors && Object.keys(p.colors).length, gear = p.pets && Object.keys(p.pets.wear).length; return dye || gear ? { ...p.look, ...(dye ? { dye: p.colors } : {}), ...(gear ? { petWear: p.pets.wear } : {}) } : p.look; };
 // ---- the horn color of a character draft: { look, colors }.
 // Most horns follow look.hornColor. The rest (ram, halo, lightning...) were painted in their own colors and keep them until one is picked,
 // which is stored like any item color. A color given to one pair of horns in the wardrobe always wins, so it is what the creator shows too.

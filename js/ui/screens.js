@@ -27,11 +27,13 @@ import { pathsOnHome } from './climb.js';
 import { recapPanel } from './recap.js';
 import { wishOnHome } from './wishes.js';
 import { journeyNotice } from './journey.js';
+import { petButton } from './pets.js';
 import { focusOnHome } from './journal.js';
 import { focusIds } from '../core/journal.js';
 import { wardrobe } from './wardrobe.js';
 export * from './journey.js';
 export * from './shop.js';
+export { dressing, sets } from './dressing.js';
 export { journal, dateParts } from './journal.js';
 export { stronghold } from './stronghold.js';
 export { pinSheet } from './weekly.js';
@@ -132,7 +134,7 @@ export function home(s, now, live, ui = {}) {
   const accomplished = `<details class="panel fold" data-fold="done" ${ui.doneOpen ? 'open' : ''}><summary>${icon('check')}<span class="grow"><b>${name}</b><small>${span.length ? `${plural(span.length, 'deed')}, ${span.reduce((n, e) => n + coinsOf(e), 0).toLocaleString()} coins` : today_ ? 'Nothing yet. A glass of water is a fine first deed.' : 'Nothing yet, and no hurry.'}</small></span>${icon('chevron')}</summary><div class="list">${G.done.length ? `<h3>Quests that are done</h3>${list(G.done)}` : ''}${span.length ? `<h3>What you did</h3>${deeds(s, span.slice(0, most), now)}` : ''}${span.length > most ? '<a class="btn" href="#progress">See everything in Progress</a>' : ''}${span.length && !live ? '<p class="soft">You are playing as a guest. A deed with an open eye appears in Fellowship, under My profile, on this device only.</p>' : ''}</div></details>`;
   const again = kind => `<button class="chip small" data-act="redraw" data-id="${kind}">${icon('dice')}New suggestions</button>`, thin = kind => s.interests.length && s.quests[kind] && !fresh.length ? `<p class="soft">Nothing in ${s.interests.map(c => CATEGORIES[c].name).join(' or ')} fits a ${kind === 'daily' ? 'day' : kind.slice(0, -2)} right now. Add another interest under Choose my quests to see more here.</p>` : '';
   const tune = `<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button>`;
-  return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}</section>
+  return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}${petButton(s)}</section>
   <div class="page">${hub()}${journeyNotice(s, now)}${wishOnHome(s, sum)}${homeTabs(tab, { daily: [...board, ...daily].filter(open).length, weekly: [...goalPins, ...mine.weekly].filter(q => !q.done).length + weekly.filter(open).length, monthly: mine.monthly.filter(q => !q.done).length + monthly.filter(open).length })}
   ${today_ ? focusOnHome(s, now) : ''}${today_ ? `<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done · ` : ''}${dayLeft(now)}</span></div><div class="opts">${privateToggle(s, live)}${tune}</div>
   ${G.board.length ? `<h2 class="sub">${icon('pin')}Pinned</h2>${list(G.board)}` : board.length ? (board.some(x => open(x)) ? '' : '<p class="soft">Everything you pinned is done for now.</p>') : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>

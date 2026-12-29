@@ -5,6 +5,7 @@ import { canWish, wished, wishState } from '../core/wishes.js';
 import { summarize } from '../core/game.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead } from './dom.js';
+import { plansList } from './dressing.js';
 import { bar, need, preview, pressed, rarityTag } from './parts.js';
 
 export const heart = (s, c, wide = false) => !canWish(s, c.id) ? '' : `<button class="${wide ? 'btn wide' : 'wish'}" data-act="wish" data-id="${c.id}" ${pressed(wished(s, c.id))} aria-label="${wished(s, c.id) ? 'Take' : 'Add'} ${esc(c.name)} ${wished(s, c.id) ? 'off your' : 'to your'} wishlist">${icon('heart')}${wide ? wished(s, c.id) ? 'On your wishlist' : 'Add to wishlist' : ''}</button>`;
@@ -29,6 +30,7 @@ export function wishSheet(s) {
   const sum = summarize(s), { main, ids, got } = s.wishes, order = [...ids].sort((a, b) => (b === main) - (a === main));
   return `${sheetHead('Wishlist')}<p class="soft">Coins you have: <b class="ink num">${s.coins.toLocaleString()} ${coin}</b>. The featured wish is shown on Home.</p>
   ${order.length ? `<ul class="wishlist">${order.map(id => { const w = wishState(s, id, sum); return `<li class="wishcard k-${w.c.rarity} ${id === main ? 'main' : ''}"><button class="wishpic" data-act="view" data-id="${id}" aria-label="Try on ${esc(w.c.name)}">${preview(s, w.c)}</button><div class="grow"><b class="wishname">${esc(w.c.name)}</b> ${rarityTag(w.c.rarity)}${progress(s, w)}<div class="wishacts">${get(w)}${id === main ? `<span class="on">${icon('home')}On Home</span>` : `<button class="btn" data-act="feature" data-id="${id}">Show on Home</button>`}<button class="iconbtn" data-act="unwish" data-id="${id}" aria-label="Take ${esc(w.c.name)} off your wishlist">${icon('x')}</button></div></div></li>`; }).join('')}</ul>` : `<div class="panel empty"><p>No open wishes. Tap the heart on anything in the shop or your collection.</p><button class="btn gold" data-act="toshop" data-id="all">Browse the shop</button></div>`}
+  ${s.plans.length ? `<h3>Planned outfits</h3>${plansList(s)}` : ''}
   ${got.length ? `<h3>Came true</h3><ul class="hist">${[...got].reverse().slice(0, 10).map(g => `<li><span class="grow"><b>${esc(BY_ID[g.id].name)}</b><small>${new Date(g.t).toLocaleDateString([], { month: 'short', day: 'numeric' })}</small></span><span class="on">${icon('check')}Yours</span></li>`).join('')}</ul>` : ''}`;
 }
 export const wishButton = s => `<button class="btn" data-act="wishes">${icon('heart')}Wishlist${s.wishes.ids.length ? ` (${s.wishes.ids.length})` : ''}</button>`;

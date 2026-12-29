@@ -1,0 +1,88 @@
+// The Dressing Room and the set pages. What is tried on lives in ui.fit and never touches the save: only Buy, Wear and Save plan do, and each says so.
+import { BY_ID, COSMETICS, DEFAULT_EQUIP, RARITIES, SLOTS, slotName } from '../data/cosmetics.js';
+import { SETS } from '../data/sets.js';
+import { TITLES } from '../data/progression.js';
+import { LIMITS } from '../data/config.js';
+import { bill, dropPlan, pieces, sameLook, savePlan, setLook, setState, setsWith } from '../core/dressing.js';
+import { canWish, toggleWish, wished } from '../core/wishes.js';
+import { levelOf, owns } from '../core/game.js';
+import { lookOf } from '../core/colors.js';
+import { hero } from '../core/art.js';
+import { icon, coin } from '../core/icons.js';
+import { $, closeSheet, esc, openSheet, plural, sheetHead, toast } from './dom.js';
+import { bar, figure, more, need, pressed, preview, rarityTag } from './parts.js';
+
+const money = n => `${n.toLocaleString()} ${coin}<span class="sr"> coins</span>`, RANK = Object.keys(RARITIES), NAMES = { hat: 'Hats', face: 'Glasses', neck: 'Neck', shirt: 'Shirts', jacket: 'Jackets', gloves: 'Gloves', pants: 'Pants', shoes: 'Shoes', back: 'Capes, wings', held: 'Held', pet: 'Pets', aura: 'Auras', background: 'Scenes' };
+export const freshFit = s => ({ eq: { ...s.equipped }, slot: 'hat', show: 'all', max: 24, plan: null });
+const reason = (s, c) => c.retired ? 'No longer available' : c.reward ? need(c.reward) : levelOf(s.xp).level < c.level ? `Opens at level ${c.level}, ${money(c.price)}` : money(c.price);
+const blocked = (s, c) => !!c.reward || c.retired || levelOf(s.xp).level < c.level;
+
+function wallet(s, f) {
+  const b = bill(s, f.eq), same = sameLook(f.eq, s.equipped);
+  return `<section class="panel bill"><div class="head"><h2>${b.owned ? same ? 'What you are wearing' : 'All of it is yours' : `${plural(b.missing.length, 'new piece')}`}</h2>${same ? '' : `<button class="btn" data-act="fitreset">${icon('undo')}My outfit</button>`}</div>
+  ${b.missing.length ? `<ul class="hist tried">${b.missing.map(c => `<li class="k-${c.rarity}"><button class="linkrow" data-act="fitsee" data-id="${c.id}" aria-label="Look closer at ${esc(c.name)}"><span class="grow"><b>${esc(c.name)}</b><small>${blocked(s, c) ? icon('lock') : ''}${reason(s, c)}</small></span></button><button class="iconbtn" data-act="fitoff" data-id="${c.slot}" aria-label="Take off ${esc(c.name)}">${icon('x')}</button></li>`).join('')}</ul>
+  <dl class="sums"><div><dt>Whole outfit</dt><dd class="num">${money(b.total)}${b.earn.length ? ` and ${b.earn.length} to earn` : ''}</dd></div><div><dt>You have</dt><dd class="num">${money(s.coins)}</dd></div>${b.ready.length ? `<div class="${b.enough ? 'met' : 'unmet'}"><dt>${b.enough ? 'Left afterward' : 'Still to earn'}</dt><dd class="num">${money(Math.abs(b.left))}</dd></div>` : ''}</dl>` : same ? '<p class="soft">Tap anything below to try it on. Nothing is bought or changed until you say so.</p>' : ''}
+  <div class="acts">${b.ready.length ? `<button class="btn ${b.enough ? 'gold' : ''}" data-act="fitbuy" ${b.enough ? '' : 'disabled'}>${b.enough ? `Buy ${plural(b.ready.length, 'piece')} for ${money(b.now)}` : `${money(-b.left)} short`}</button>` : ''}${b.owned && !same ? `<button class="btn good" data-act="fitwear">${icon('check')}Wear this</button>` : ''}${same ? '' : `<button class="btn" data-act="fitplan">${icon('heart')}Save as a plan</button>`}</div></section>`;
+}
+function rack(s, f) {
+  const lv = levelOf(s.xp).level, ok = { all: () => true, new: c => !owns(s, c.id), can: c => !owns(s, c.id) && !blocked(s, c) && c.price <= s.coins, mine: c => owns(s, c.id) }[f.show];
+  const list = COSMETICS.filter(c => c.slot === f.slot && !(c.retired && !owns(s, c.id)) && ok(c)).sort((a, b) => owns(s, b.id) - owns(s, a.id) || !!a.reward - !!b.reward || (a.level > lv) - (b.level > lv) || a.price - b.price || RANK.indexOf(a.rarity) - RANK.indexOf(b.rarity));
+  return `<section class="list rack"><div class="chips slots" role="group" aria-label="Kind of item">${Object.keys(SLOTS).map(k => `<button class="chip" data-act="fitslot" data-id="${k}" ${pressed(f.slot === k)}>${NAMES[k]}${f.eq[k] && !owns(s, f.eq[k]) ? '<i class="newdot" aria-label="trying something new"></i>' : ''}</button>`).join('')}</div>
+  <div class="chips" role="group" aria-label="Show">${[['all', 'All'], ['new', 'Not owned'], ['can', 'Affordable'], ['mine', 'Mine']].map(([k, n]) => `<button class="chip small" data-act="fitshow" data-id="${k}" ${pressed(f.show === k)}>${n}</button>`).join('')}</div>
+  ${list.length ? `<ul class="fits">${SLOTS[f.slot].required || f.show !== 'all' ? '' : `<li><button class="fit" data-act="fitoff" data-id="${f.slot}" ${pressed(!f.eq[f.slot])}><span class="pic">${icon('x')}</span><b>Nothing</b></button></li>`}${list.slice(0, f.max).map(c => { const own = owns(s, c.id); return `<li><button class="fit k-${c.rarity}" data-act="fiton" data-id="${c.id}" ${pressed(f.eq[f.slot] === c.id)} aria-label="Try on ${esc(c.name)}, ${own ? 'yours' : 'not owned'}"><span class="pic">${preview(s, c)}${own ? '' : blocked(s, c) ? icon('lock') : ''}</span><b>${esc(c.name)}</b><small>${own ? 'Yours' : reason(s, c)}</small></button></li>`; }).join('')}</ul>${more('fitmore', list.length - f.max)}` : '<div class="panel empty"><p>Nothing here right now.</p></div>'}</section>`;
+}
+const planCard = (s, p) => { const b = bill(s, p.equipped); return `<li class="item" style="--k:${b.owned ? '#7fd69a' : '#ff9ab8'}"><button class="pic tallpic" data-act="planopen" data-id="${esc(p.id)}" aria-label="Try on ${esc(p.name)}">${hero(lookOf(s), { ...p.equipped, background: null }, {})}${b.owned ? icon('check') : ''}</button><div><b>${esc(p.name)}</b><small>${b.owned ? 'All yours now' : `${pieces(p.equipped).length - b.missing.length} of ${pieces(p.equipped).length} yours${b.total ? `, ${money(b.total)} to go` : ''}`}</small><div class="pairbtn"><button class="btn ${b.owned ? 'good' : ''}" data-act="planopen" data-id="${esc(p.id)}">Try on</button><button class="iconbtn" data-act="plandrop" data-id="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">${icon('x')}</button></div></div></li>`; };
+export const plansList = s => s.plans.length ? `<ul class="items plans">${s.plans.map(p => planCard(s, p)).join('')}</ul>` : '';
+export function dressing(s, ui) {
+  const f = ui.fit ??= freshFit(s), b = bill(s, f.eq);
+  return `<div class="page dressing"><div class="head"><h1>Dressing Room</h1><span class="headbtns"><a class="btn" href="#sets">${icon('crown')}Sets</a><a class="btn" href="#avatar">${icon('helm')}Avatar</a></span></div>
+  <div class="fitgrid"><div class="fitleft"><section class="stage round" aria-label="Your hero in the dressing room">${figure({ ...s, equipped: f.eq }, `Your hero trying on ${esc(pieces(f.eq).filter(c => !owns(s, c.id)).map(c => c.name).join(', ') || 'their own clothes')}`)}</section><div class="underpic"><span class="trying">${b.missing.length ? 'Just trying it on' : 'From your wardrobe'}</span></div>${wallet(s, f)}</div>
+  <div class="list">${rack(s, f)}</div></div>
+  <section class="list" id="plans"><div class="head"><div><h2>Planned outfits</h2><small class="soft">Looks to work toward. Outfits you own are saved on Avatar.</small></div><span class="soft num">${s.plans.length} of ${LIMITS.plans}</span></div>${plansList(s) || '<p class="soft">Try some things on, then choose Save as a plan.</p>'}</section></div>`;
+}
+const planSheet = () => `${sheetHead('Save as a plan')}<p>A plan is a wish for a whole outfit. It costs nothing, and it keeps count as you collect the pieces.</p><label class="f">Name<input type="text" id="plan-name" maxlength="${LIMITS.outfitNameLength}" placeholder="Winter banquet" autocomplete="off"></label><label class="switch"><input type="checkbox" id="plan-wish">Also put the missing pieces on my wishlist</label><p class="err" id="plan-err" role="alert"></p><div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="plansave">Save plan</button></div>`;
+const buySheet = (s, b) => `${sheetHead(`Buy ${plural(b.ready.length, 'piece')}?`)}<ul class="hist">${b.ready.map(c => `<li class="k-${c.rarity}"><span class="grow"><b>${esc(c.name)}</b><small>${slotName(c)}</small></span><span class="num">${money(c.price)}</span></li>`).join('')}</ul><dl class="sums"><div><dt>Total</dt><dd class="num">${money(b.now)}</dd></div><div><dt>Left afterward</dt><dd class="num">${money(b.left)}</dd></div></dl>${b.missing.length > b.ready.length ? `<p class="soft">${plural(b.missing.length - b.ready.length, 'other piece')} of this look cannot be bought yet, and will not be charged.</p>` : ''}<div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="fitpay">Buy for ${money(b.now)}</button></div>`;
+
+// ---- themed sets
+export function sets(s) {
+  return `<div class="page"><div class="head"><div><h1>Themed sets</h1><small class="soft">Collect every piece for a title and an aura that are never sold.</small></div><span class="headbtns"><a class="btn" href="#dressing">${icon('shirt')}Dressing Room</a><a class="btn" href="#avatar">${icon('helm')}Avatar</a></span></div>
+  <ul class="setlist">${Object.keys(SETS).map(id => { const x = setState(s, id); return `<li class="setcard ${x.done ? 'done' : ''}" style="--k:${x.color}"><button class="setpic" data-act="setview" data-id="${id}" aria-label="See the ${x.name} set">${figure({ ...s, equipped: setLook(s.equipped, id, false) }, `The ${x.name} set`, { rich: false })}</button><div class="list"><div><h2>${x.name}</h2><p class="flavor">${x.says}</p></div><div class="wishbar"><span class="top"><span>${x.done ? 'Set complete' : 'Collected'}</span><b class="num">${x.have.length}/${x.all}</b></span>${bar(x.have.length, x.all, x.color, `${x.name} pieces`)}</div><button class="btn ${x.done ? 'good' : 'gold'}" data-act="setview" data-id="${id}">${x.done ? 'Admire it' : 'See the set'}</button></div></li>`; }).join('')}</ul></div>`;
+}
+export function setSheet(s, id) {
+  const x = setState(s, id), title = TITLES.find(t => t.set === id), aura = BY_ID[x.aura], left = x.pieces.map(p => BY_ID[p]).filter(c => !owns(s, c.id)), cost = left.reduce((n, c) => n + c.price, 0), look = setLook(s.equipped, id), wearing = x.pieces.every(p => s.equipped[BY_ID[p].slot] === p);
+  return `${sheetHead(x.name)}<div class="preview tallp framed" style="--k:${x.color}">${figure({ ...s, equipped: look }, `Your hero in the whole ${x.name} set`)}</div><div class="underpic"><span class="trying">${x.done ? 'Yours, all of it' : 'Just trying it on'}</span></div>
+  <div class="wishbar" style="--k:${x.color}"><span class="top"><span>${x.done ? 'Set complete' : cost ? `${money(cost)} to go` : 'To go'}</span><b class="num">${x.have.length}/${x.all} pieces</b></span>${bar(x.have.length, x.all, x.color, `${x.name} pieces`)}</div>
+  <ul class="setpieces">${x.pieces.map(p => { const c = BY_ID[p], own = owns(s, p); return `<li class="k-${c.rarity} ${own ? 'have' : ''}"><button data-act="view" data-id="${p}" aria-label="${esc(c.name)}, ${own ? 'owned' : 'missing'}"><span class="pic">${preview(s, c)}${own ? icon('check') : ''}</span><b>${esc(c.name)}</b><small>${own ? 'Owned' : reason(s, c)}</small></button></li>`; }).join('')}</ul>
+  <section class="panel setprize ${x.done ? 'got' : ''}"><h3>${x.done ? 'You earned' : 'For the whole set'}</h3><div class="prizes"><button class="setaura k-${aura.rarity}" data-act="view" data-id="${aura.id}" aria-label="Look at the aura ${esc(aura.name)}"><span class="pic">${preview(s, aura)}</span><span><b>${esc(aura.name)}</b><small>${RARITIES[aura.rarity].name} aura</small></span></button><p><b class="goldtext">"${esc(title.name)}"</b><small>${RARITIES[title.rarity].name} title</small></p></div></section>
+  ${x.done ? `<button class="btn good wide" data-act="setwear" data-id="${id}" ${wearing ? 'disabled' : ''}>${wearing ? 'You are wearing it' : 'Wear the whole set'}</button>` : `<button class="btn gold wide" data-act="settry" data-id="${id}">${icon('shirt')}Try it in the Dressing Room</button>`}<p class="soft">Pieces you already own count. Mix them with anything. A set changes how you look and nothing else.</p>`;
+}
+export const setLine = (s, id) => setsWith(id).map(k => { const x = setState(s, k); return `<button class="btn wide setlink" data-act="setview" data-id="${k}" style="--k:${x.color}">${icon('crown')}Part of the ${x.name} set <span class="num">${x.have.length}/${x.all}</span></button>`; }).join('');
+
+export function dressingActions({ ui, state, act, render, acquire }) {
+  const fit = () => ui.fit ??= freshFit(state()), again = sel => { const rack = $('.chips.slots')?.scrollLeft ?? 0; render(); if ($('.chips.slots')) $('.chips.slots').scrollLeft = rack; if (sel) $(sel)?.focus({ preventScroll: true }); };
+  const go = eq => { ui.fit = { ...fit(), eq: { ...eq } }; closeSheet(); if (location.hash === '#dressing') { render(); scrollTo(0, 0); } else location.hash = 'dressing'; };
+  const wear = eq => act(s => { for (const c of pieces(eq)) if (!owns(s, c.id)) return { ok: false, error: `You do not own ${c.name} yet.` }; for (const k in SLOTS) s.equipped[k] = eq[k] ?? DEFAULT_EQUIP[k]; return { ok: true }; });
+  return {
+    fitslot: d => { Object.assign(fit(), { slot: d.id, max: 24 }); again(`[data-act=fitslot][data-id=${d.id}]`); }, fitshow: d => { Object.assign(fit(), { show: d.id, max: 24 }); again(`[data-act=fitshow][data-id=${d.id}]`); }, fitmore: () => { fit().max += 24; again(); },
+    fiton: d => { const f = fit(), c = BY_ID[d.id]; f.eq = { ...f.eq, [c.slot]: c.id }; again(`[data-act=fiton][data-id="${d.id}"]`); },
+    fitoff: d => { const f = fit(); f.eq = { ...f.eq, [d.id]: SLOTS[d.id].required ? state().equipped[d.id] : null }; again('.rack [aria-pressed=true].fit'); },
+    fitreset: () => { ui.fit = { ...fit(), eq: { ...state().equipped } }; again('.fit[aria-pressed=true]'); toast('Back to your own outfit', '', null, 2000); },
+    fitsee: d => openSheet(closer(state(), d.id)), fitadd: d => { const c = BY_ID[d.id]; ui.fit = { ...fit(), slot: c.slot ?? fit().slot }; go({ ...fit().eq, [c.slot]: c.id }); },
+    fitwear: () => { if (wear(fit().eq).ok !== false) toast('Looking good', 'Your hero is wearing it now.', null, 2500); },
+    fitbuy: () => { const b = bill(state(), fit().eq); if (b.ready.length && b.enough) openSheet(buySheet(state(), b)); },
+    fitpay: async () => {
+      const list = bill(state(), fit().eq).ready, got = [], more = []; closeSheet();
+      for (const c of list) { const r = await acquire(c.id); if (!r?.ok) break; got.push(c); more.push(...r.titles.map(t => `New title: ${t.name}`), ...r.ach.map(a => `Achievement: ${a.name}`)); }
+      if (got.length) { render(); toast(`${plural(got.length, 'piece')} added to your wardrobe`, got.length < list.length ? 'The rest was not bought or charged.' : bill(state(), fit().eq).owned ? 'The whole look is yours. Press Wear this to put it on.' : '', null, 5000, '', 'win', '', more); }
+    },
+    fitplan: () => openSheet(planSheet()),
+    plansave: () => {
+      const eq = fit().eq, wish = $('#plan-wish').checked, name = $('#plan-name').value; let r;
+      act(s => { r = savePlan(s, name, eq); if (r.ok && wish) for (const c of bill(s, eq).missing) if (canWish(s, c.id) && !wished(s, c.id)) toggleWish(s, c.id); return { ok: true }; }, true);
+      if (!r.ok) { $('#plan-err').textContent = r.error; $('#plan-name').focus(); return; } closeSheet(); render(); toast('Plan saved', 'It is under Planned outfits, here and in your wishlist.', null, 3500);
+    },
+    planopen: d => { const p = state().plans.find(x => x.id === d.id); if (p) go(p.equipped); }, plandrop: d => { act(s => dropPlan(s, d.id)); toast('Plan deleted', 'Anything you bought for it is still yours.', null, 3000); if ($('#sheet[open]')) $('#sheet [data-act=wishes]')?.click(); },
+    setview: d => openSheet(setSheet(state(), d.id)), settry: d => go(setLook(state().equipped, d.id, false)), setwear: d => { if (wear(setLook(state().equipped, d.id)).ok === false) return; openSheet(setSheet(state(), d.id)); toast(`${SETS[d.id].name}, head to toe`, '', null, 2500); },
+  };
+}
+const closer = (s, id) => { const c = BY_ID[id]; return `${sheetHead(c.name)}<div class="closer k-${c.rarity} ${c.slot === 'background' ? 'wideart' : ''}" style="--zoom:1"><div>${preview(s, c)}</div></div><p>${rarityTag(c.rarity)} ${slotName(c)}. ${reason(s, c)}</p>${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}<div class="acts"><button class="btn" data-act="close">Keep trying it on</button><button class="btn" data-act="closer" data-id="${id}">${icon('search')}Enlarge</button></div>`; };

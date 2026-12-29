@@ -1,1 +1,31 @@
-export const GEAR = {}, PETS = {};
+// What makes each pet itself: how it passes the time, how it answers, and where a hat or a bow sits on it. Nothing here pays, costs or runs out.
+// top and neck are places on the pet's picture (512 x 608). Moves are in ui/petmoves.js.
+const p = (name, x, top, neck, mood, idle, every, petted, played, says) => ({ name, top: [x, top], neck: [x, neck], mood, idle, every, petted, played, says });
+export const PETS = {
+  'pet-cat': p('Midnight Cat', 403, 440, 512, 'Tolerates you beautifully', 'stretch', 9000, 'lean', 'pounce', ['It allows this. For now.', 'A purr, quickly denied.', 'It leans in, then remembers its dignity.', 'It has caught the sunbeam. The sunbeam is yours now.']),
+  'pet-dog': p('Good Dog', 420, 436, 530, 'Has never had a bad day', 'wiggle', 6000, 'wiggle', 'spin', ['The best moment of its life. Again.', 'The tail has left the conversation.', 'It fetched something. Nobody threw anything.', 'You are home! You were always home!']),
+  'pet-loaf': p('The Loaf', 403, 446, 522, 'Load-bearing cat', 'sigh', 12000, 'sigh', 'lean', ['It has not moved. It is delighted.', 'Warm. Suspiciously bread-like.', 'It considered playing, and that was enough.', 'A single blink. Deeply felt.']),
+  'pet-owl': p('Wise Owl', 428, 414, 502, 'Knows what you did, approves', 'tilt', 7000, 'tilt', 'hop', ['Hoo. Rhetorical.', 'It turns its head all the way round to look proud of you.', 'It has read the book you are avoiding.', 'A slow nod, as if you finally got the joke.']),
+  'journey-owl': p('Clockwork Owl', 412, 418, 494, 'Runs on oil and encouragement', 'tick', 6000, 'tick', 'spin', ['Tick. That was a happy tick.', 'A gear spins that you are fairly sure does nothing.', 'It chimes the hour. It is not the hour.', 'Something inside goes ping. It looks pleased.']),
+  'pet-slime': p('Slime', 429, 474, 582, 'Mostly joy, some water', 'boing', 5500, 'squish', 'boing', ['Squish.', 'It wobbles for quite a while afterward.', 'It tried to hug your whole hand.', 'It bounced so well that it surprised itself.']),
+  'pet-mimic': p('Friendly Mimic', 428, 410, 552, 'Bites, but as a compliment', 'chomp', 8000, 'chomp', 'chomp', ['It ate your worries. And a spoon.', 'The tongue is a sign of affection. Probably.', 'It is holding your hand. Do not pull.', 'Clack. Clack. That is laughing.']),
+  'pet-dragon': p('Frost Dragon', 408, 430, 516, 'Cool under pressure', 'rear', 9000, 'lean', 'pounce', ['A tiny snowflake of contentment.', 'It huffs. Your sleeve is frozen. Worth it.', 'It slid across the floor on purpose. Mostly.', 'Its scales chime when it is happy.']),
+  'acc-drake': p('Fire Drake', 412, 432, 508, 'Very small, very confident', 'rear', 7500, 'lean', 'hop', ['It is purring. Or simmering.', 'It roared. It was adorable. Tell it that it was terrifying.', 'Warm as a mug of tea, with more opinions.', 'It set fire to a leaf, for you.']),
+  'journey-dragon': p('Moon Dragon', 410, 428, 515, 'Mysterious until snack time', 'rear', 10000, 'lean', 'spin', ['The moon on its brow glows a little.', 'It hums something older than the hills.', 'It chased its own tail through three constellations.', 'It has decided you may stay.']),
+  'friend-dragon': p('Hatchling', 440, 394, 505, 'New here, loves everything', 'hop', 5000, 'wiggle', 'hop', ['It sneezed a spark and frightened itself.', 'Everything is its favorite thing.', 'It wore the shell as a hat, and now it is a hat.', 'It says your name. It says it to everyone, but still.']),
+  'journey-fox': p('Spirit Fox', 412, 438, 517, 'Here, there, elsewhere', 'pounce', 8500, 'lean', 'pounce', ['It leans on you and weighs nothing at all.', 'For a moment there were two of it.', 'It stole your worry and buried it somewhere.', 'It grins like it knows a shortcut.']),
+  'journey-sprite': p('Lantern Sprite', 428, 424, 542, 'A night light with ambitions', 'bob', 0, 'spin', 'loop', ['The flame blushes.', 'It glows a little brighter. Moths take note.', 'It flew a loop and wants you to have seen it.', 'It hums exactly one note, very well.']),
+  'friend-whale': p('Sky Whale', 402, 446, 525, 'Drifting, professionally', 'bob', 0, 'sway', 'loop', ['A low, happy note you feel in your ribs.', 'It rained slightly. That is a whale kiss.', 'It rolled over. The cloud disapproves.', 'It sings about the sea, which it has never visited.']),
+  'pet-griffin': p('Griffin Chick', 411, 428, 518, 'Half eagle, half cat, all attitude', 'tilt', 8000, 'lean', 'pounce', ['Its front half is noble. Its back half is purring.', 'It preened you. You needed it.', 'It pounced, landed, and accepted applause.', 'A chirp with a growl tucked underneath.']),
+  'pet-phoenix': p('Phoenix Chick', 410, 428, 505, 'Has been through worse', 'flap', 7000, 'wiggle', 'flap', ['Warm feathers. Slight smell of toast.', 'It has started over many times. It recommends it.', 'It flapped so hard that your hair moved.', 'It sings, and the room is somehow lighter.']),
+};
+// Accessories. at: 'top' sits on the head, 'neck' hangs below it. One set of pictures fits every pet.
+const g = (id, at, name, rarity, price, level, desc, reward) => ({ id: 'gear-' + id, kind: 'gear', at, name, rarity, price, level, desc, ...(reward ? { reward } : {}) });
+export const GEAR = Object.fromEntries([
+  g('bow', 'neck', 'Smart Bow Tie', 'common', 40, 1, 'For pets with a meeting later.'), g('party', 'top', 'Party Cone', 'common', 45, 1, 'It is somebody\'s birthday somewhere.'),
+  g('bell', 'neck', 'Bell on a Ribbon', 'common', 60, 1, 'So you know when to be ambushed.'), g('scarf', 'neck', 'Very Small Scarf', 'uncommon', 95, 2, 'Knitted by someone with patience and tiny needles.'),
+  g('flowers', 'top', 'Daisy Chain', 'uncommon', 110, 2, 'Picked fresh. Partly eaten.'), g('tophat', 'top', 'Tiny Top Hat', 'rare', 240, 3, 'Suddenly it owns property.'),
+  g('wizard', 'top', 'Wee Wizard Hat', 'rare', 280, 4, 'It knows one spell. The spell is dinner.'),
+  g('medal', 'neck', 'Medal for Being Good', 'uncommon', 0, 1, 'Awarded for services to morale.', { achievement: 'days7' }), g('star', 'neck', 'Trail Star', 'rare', 0, 1, 'It walked every tier beside you.', { tiers: 10 }),
+  g('crown', 'top', 'Crown of the Real Boss', 'epic', 0, 1, 'Everyone knew already.', { level: 20 }), g('halo', 'top', 'Borrowed Halo', 'legendary', 0, 1, 'It did nothing wrong. Ever. Look at that face.', { achievement: 'thousand' }),
+].map(x => [x.id, x]));

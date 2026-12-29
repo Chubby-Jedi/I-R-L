@@ -22,7 +22,7 @@ import * as fel from './fellowship.js';
 import { createDemoSocial } from '../social/demo.js';
 import { shares } from '../social/privacy.js';
 import { praise } from '../data/praise.js';
-import { startHeroes, warm } from './heroes.js';
+import { petFeels, startHeroes, warm } from './heroes.js';
 import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core/custom.js';
 import { PLAN } from './weekly.js';
 import { startAmbience } from './ambience.js';
@@ -31,6 +31,8 @@ import { afterPress, hold, isPressed, pressDone, settled, stray, tookMoves } fro
 import { party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
+import { dressingActions } from './dressing.js';
+import { petActions } from './pets.js';
 import { journalActions } from './journal.js';
 import { dueList, setDue } from '../core/journal.js';
 import { strongholdActions } from './stronghold.js';
@@ -120,6 +122,7 @@ function finish(what, from, again = false, on = []) {
   const celebrate = { label: 'Celebrate', icon: 'star', keep: true, run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }, boostable = !['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready';
   if (milestone) ui.party = r;
   toast(lead, pay, [...(milestone ? [celebrate] : []), ...(boostable ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], milestone ? 14000 : known.length ? 9000 : 6000, meter, milestone || r.levelUp || r.ach.length ? 'deed win' : 'deed', entry.id, said ? [said, ...known] : known);
+  petFeels(milestone || r.levelUp || r.ach.length || r.tiers.length ? 'party' : 'cheer');
   if (r.tiers.length) view.tierUp(store.state, r.tiers);
   party(r, entry); // light and sound for the eyes only: it lies over the page and never takes a tap
   return true;
@@ -268,7 +271,7 @@ async function acquire(id, then = () => {}) {
 const planSheet = id => { const s = store.state, a = anyActivity(s, id), now = Date.now(); if (a) openSheet(view.pinSheet(a, quests.planOf(s, a, now), now, a.loose ? '' : view.dateParts(s, a, now))); else toast('That activity no longer exists.'); };
 const app = { ui, state: () => store.state, act, render, acquire, someone, pinAgain: id => { const y = $('#sheet').scrollTop; planSheet(id); $('#sheet').scrollTop = y; } };
 const actions = {
-  ...strongholdActions(app), ...journalActions(app),
+  ...strongholdActions(app), ...journalActions(app), ...dressingActions(app), ...petActions(app),
   close: closeSheet,
   log: () => { ui.logCat = ''; ui.logMax = 20; ui.free = { cat: 'home', effort: 'easy', picked: false, sure: '' }; openSheet(view.logFrame(store.state, '', Date.now(), !!account)); },
   free: d => logFreely(d.rect),
@@ -403,7 +406,7 @@ const actions = {
   buy: async d => {
     const r = await acquire(d.id, s => game.wear(s, d.id)); if (!r?.ok) return;
     if ($('#sheet [data-item]')?.dataset.item === d.id) closeSheet(); // someone may be looking at another item by now
-    toast(`${r.item.name} is yours`, [...r.ach.map(a => `Achievement: ${won(a)}`), ...r.titles.map(t => `New title: ${t.name}`)].join('. ') || worn(d.id) || 'Your hero is wearing it now.'); $('.stage .hero')?.classList.add('cheer');
+    toast(`${r.item.name} is yours`, [...r.ach.map(a => `Achievement: ${won(a)}`), ...r.titles.map(t => `New title: ${t.name}`)].join('. ') || worn(d.id) || 'Your hero is wearing it now.'); petFeels(['epic', 'legendary', 'mythic'].includes(r.item.rarity) ? 'party' : 'cheer'); $('.stage .hero')?.classList.add('cheer');
   },
   equip: d => {
     const r = act(s => game.wear(s, d.id));

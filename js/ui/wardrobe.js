@@ -8,6 +8,7 @@ import { hornsOf, lookOf } from '../core/colors.js';
 import { hero, scene, CROPS } from '../core/art.js';
 import { icon } from '../core/icons.js';
 import { esc, sheetHead } from './dom.js';
+import { petButton } from './pets.js';
 import { bar, card, figure, more, pressed } from './parts.js';
 
 // Around the hero, left column then right column. The picture is what an empty slot shows, as a shadow.
@@ -31,7 +32,7 @@ function collection(s) {
 }
 export function wardrobe(s, ui) {
   const slot = ui.slot, counts = tally(s), mine = COSMETICS.filter(c => c.slot === slot && owns(s, c.id)), shown = mine.slice(0, ui.shopMax);
-  return `<div class="page"><div class="head"><h1>Avatar</h1><button class="btn" data-act="rename">${icon('edit')}Rename</button></div><div class="two wide"><div class="makerstage"><div class="doll"><section class="stage round" aria-label="Your hero">${figure(s)}</section>${Object.keys(DOLL).map((k, i) => slotButton(s, ui, k, i, counts[k])).join('')}<button class="slot bare outfitslot" style="--n:7;--side:3" data-act="slot" data-id="outfits" ${pressed(slot === 'outfits')} aria-label="Outfits: ${s.outfits.length} saved"><span class="slotpic">${icon('star')}</span><span>Outfits</span></button></div>
+  return `<div class="page"><div class="head"><h1>Avatar</h1><button class="btn" data-act="rename">${icon('edit')}Rename</button></div><nav class="hub three" aria-label="More for your hero">${[['dressing', 'Dressing Room', 'shirt'], ['sets', 'Themed sets', 'crown'], ['stronghold', 'Stronghold', 'castle']].map(([id, n, i]) => `<a href="#${id}">${icon(i)}${n}</a>`).join('')}</nav><div class="two wide"><div class="makerstage"><div class="doll"><section class="stage round" aria-label="Your hero">${figure(s)}${petButton(s)}</section>${Object.keys(DOLL).map((k, i) => slotButton(s, ui, k, i, counts[k])).join('')}<button class="slot bare outfitslot" style="--n:7;--side:3" data-act="slot" data-id="outfits" ${pressed(slot === 'outfits')} aria-label="Outfits: ${s.outfits.length} saved"><span class="slotpic">${icon('star')}</span><span>Outfits</span></button></div>
   <button class="btn gold wide" data-act="make">${icon('palette')}Edit character</button>${hornsOf(s.look) ? `<button class="btn wide" data-act="dye" data-id="${hornsOf(s.look)}">${icon('palette')}Color my horns</button>` : ''}</div>
   <div class="list wardrobe"><div class="head"><h2>${slot === 'outfits' ? 'Outfits' : SLOTS[slot].name}</h2>${slot === 'outfits' ? `<span class="soft">${s.outfits.length} of ${LIMITS.outfits} saved</span>` : `<span class="soft num">${counts[slot]} owned</span>`}</div>
   ${slot === 'outfits' ? outfits(s) : `${mine.length ? `<ul class="items">${shown.map(c => card(s, c)).join('')}</ul>${more('shopmore', mine.length - shown.length)}` : `<div class="panel empty"><p>You have nothing for this yet.</p></div>`}
