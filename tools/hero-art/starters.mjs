@@ -1,5 +1,5 @@
 // The free starter wardrobe: everyday clothes and first-day adventurer's gear. Cut to the same body as items.mjs.
-import {draw,poly,blob,oval,tube,limb,cut,meet,both,fill,shade,line,groove,seam,hash,pixels} from './kit.mjs';
+import {draw,poly,blob,oval,tube,limb,cut,meet,both,fill,shade,line,groove,seam,hash,pixels,sparkle} from './kit.mjs';
 import {cut4} from './items.mjs';
 const {legs,band,torso,folds,sleeve,boot,sole,grain,weave}=cut4,S=Math.sin;
 const T=(ramp,o={})=>{draw(blob(torso),ramp,{r:20,soft:7,tex:weave,folds,...o});both(m=>groove(m([[60,124],[55,140],[55.4,158]]),{d:-2,u:1}))};
@@ -43,6 +43,24 @@ export const starters={
 // ================================================================ legwear
 'pants/pants-chinos'(){legs('straw',{tex:weave},1);both(m=>{line(m([[64,196],[64.4,230],[63,272]]),1.5,1.6,{taper:2});line(m([[65.6,196],[66,230],[64.6,272]]),-1.4,1.2,{taper:2});groove(m([[52,191],[56,200],[54.6,209]]),{d:-2.6});draw(m(poly([[50,271],[77,271],[77.2,278.6],[49.8,278.6]])),'straw',{r:3,lo:4,sh:3})});line([[80,190],[80,213]],-2.4,1.8);band('leather','steel')},
 'pants/pants-joggers'(){legs('steel',{lo:.6,hi:6,tex:(x,y,t)=>hash(x>>1,y)>.86?-1:hash(y,x>>1)>.9?.8:0},1);both(m=>{for(const d of[0,3.6])line(m([[50.6+d,196],[50+d,226],[52+d,266]]),['red',5.4-d*.4],2.2,{free:true});draw(m(blob([[51,268],[63,271],[76,268],[76,279],[63,281],[51,279]])),'steel',{r:4,lo:.6,hi:6});for(let i=0;i<13;i++)line(m([[52+i*1.9,271],[52+i*1.9,279]]),-1.4,1);groove(m([[55,192],[56.6,202],[55,211]]),{d:-2.6})});elastic('steel');cord()},
+// day 13 of the Adventurer's Journey: loose night silk, embroidered in silver, gathered under the knee into moonlit cuffs
+'pants/journey-moonweave'(){both((m,s)=>{
+  draw(m(blob([[53,181],[81,181],[81.4,212],[81,238],[76,262],[63,267],[49,262],[43,240],[43.4,214],[48,196]])),'violet',{mat:'satin',r:15,soft:7,lo:.4,hi:6.4,tex:weave,folds:[[m([[50,204],[58,210],[69,211]]),2.4,-1.2],[m([[54,216],[49,238],[56,260]]),3,1.7],[m([[61,216],[60,240],[63,262]]),2.4,-1.5],[m([[72,214],[74,240],[70,261]]),2.8,1.5]]});
+  // the night gets darker toward the hem, and stars come out
+  shade(m(poly([[40,226],[84,226],[84,270],[40,270]])),(x,y)=>-(y-226)*.035);
+  draw(m(poly([[50,259],[63,263],[76.6,259],[76.6,280],[63,282],[50,280]])),'night',{r:7,sh:4,lo:.8,hi:7});
+  for(const y of[261,277.4]){line(m([[49.6,y],[63,y+3],[77,y]]),['ink',0],5);line(m([[49.6,y],[63,y+3],[77,y]]),['steel',8.6],2.8)}
+  for(let i=0;i<5;i++){const x=53+i*5;fill(m(poly([[x,267+i%2],[x+1.8,269.8+i%2],[x,272.6+i%2],[x-1.8,269.8+i%2]])),'steel',8.6)}
+  // moons waxing down the outside of the leg, joined by one silver thread
+  line(m([[52,198],[47.6,214],[47.8,236],[51,256]]),['steel',7.6],1.5,{free:true});
+  for(const[x,y,r,c]of[[53.4,206,4.2,2.6],[51.6,222.4,5.4,3],[53.4,241,4.6,1.5]]){fill(m(oval(x,y,r+1)),'night',1.2);fill(m(cut(oval(x,y,r),oval(x+c,y-1,r*.86))),'white',(u,v)=>v>y+1?7.6:9)}
+  for(const[x,y,r]of[[64,218,2.6],[71,232,1.9],[62,234,1.5],[67.4,247,2.4],[74,216,1.5],[60,251,1.5]]){const p=m([[x,y]])[0];sparkle(p[0],p[1],r,'white',9)}
+  });
+ line([[80,192],[80,214]],-2.6,1.8);
+ // silver sash with a full moon for a buckle
+ draw(blob([[50.6,181],[80,184],[109.4,181],[110,191],[80,195],[50,191]]),'steel',{mat:'satin',r:5,sh:5,lo:2.4,hi:9,folds:[[[[52,185.4],[80,188.6],[108,185.4]],1.8,-1.3]]});
+ for(const p of[[[86,192],[92,206],[90,222]],[[84,192],[86,204],[82.6,215]]]){draw(tube(p,t=>2.6+t*1.6),'steel',{mat:'satin',r:4,sh:3,lo:2.4,hi:9});const e=p[2];line([[e[0]-3.4,e[1]+1],[e[0]+3.6,e[1]]],['gold',8],2.2)}
+ draw(oval(80,188.4,7.4),'gold',{mat:'metal',r:4,sh:3});draw(oval(80,188.4,4.8),'linen',{r:4,ol:1.2,sh:0,lo:4,hi:9});sparkle(82,186.4,1.6)},
 'pants/pants-court'(){shorts('red',{mat:'satin'},232);both(m=>{draw(m(poly([[47.4,204],[53.6,204],[53,233],[45.8,231.6]])),'linen',{r:4,sh:0,ol:1});line(m([[46.4,229],[63,231],[80,229]]),['linen',8],2.4,{free:true})});elastic('linen');cord('red')},
 'pants/pants-madras'(){const pl=(x,y)=>{const a=((x+4)%18+18)%18,b=(y%18+18)%18;return(a<5?-1.8:0)+(b<5?-1.8:0)+(a==11||b==11?2.6:0)};shorts('blue',{tex:pl},238);both(m=>{draw(m(poly([[45.4,230],[63,232],[80.6,230],[80.6,238.6],[63,240.6],[45,238.6]])),'blue',{r:3,sh:4,lo:3});seam(m([[46.6,232.4],[63,234.4],[79.6,232.4]]),'linen',8,{gap:3,len:3})});line([[80,190],[80,214]],-2.4,1.8);band('leather','gold')},
 'pants/pants-widecut'(){both((m,s)=>draw(m(poly([[53,182],[81,182],[81,214],[80,250],[80.6,279],[63,281],[44.6,279],[46,240],[46.6,212],[49,196]])),'denim',{r:14,soft:8,sh:4,tex:weave,folds:[[m([[52,199],[60,204],[70,205]]),2.4,.9],[m([[54,214],[51,246],[50,276]]),2.8,1.6],[m([[59,214],[58,246],[57,278]]),2.2,-1.4],[m([[71,216],[72,246],[73,277]]),2.6,1.4]]}));both(m=>{seam(m([[46,274.6],[63,276.8],[79.6,274.6]]),'orange',6,{gap:3,len:4});groove(m([[51,191],[59,199],[71,193]]),{d:-3})});band('denim','steel')},

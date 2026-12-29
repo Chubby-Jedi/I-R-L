@@ -140,6 +140,7 @@ export const PARTS = {
   'journey-celestial': ['linen','gold'],
   'journey-robe': ['red','linen','gold'],
   'journey-velvet': ['night','red','gold'],
+  'journey-moonweave': ['violet','steel','night'],
   'journey-shorts': ['red','leather','gold'],
   'journey-trousers': ['steel','denim'],
   'pants-bell': ['violet','orange','leather'],

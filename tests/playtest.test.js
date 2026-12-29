@@ -7,12 +7,13 @@ import { createComposer } from '../js/core/avatar.js';
 import { PRESETS } from '../js/data/character.js';
 import { CANVAS, frameWidth } from '../js/data/artwork.js';
 import { COSMETICS, DEFAULT_EQUIP } from '../js/data/cosmetics.js';
-import { complete, undo, status, coinsOf, summarize, findActivity, coveredBy } from '../js/core/game.js';
+import { complete, undo, owns, equip, status, coinsOf, summarize, findActivity, coveredBy } from '../js/core/game.js';
 import { newSave, validate, cleanActivity, resetCharacter } from '../js/core/save.js';
 import { EFFORTS } from '../js/data/config.js';
 import { CATEGORIES } from '../js/data/activities.js';
 import { questBoard, planOf, redraw, setInterests, setPlan } from '../js/core/quests.js';
 import { merge } from '../js/cloud/merge.js';
+import { JOURNEYS } from '../js/data/journeys.js';
 import { createDemoSocial } from '../js/social/demo.js';
 
 const at = (d, h = 9, m = 0) => new Date(2026, 5, d, h, m).getTime(); // 1 June 2026 is a Monday
@@ -89,4 +90,21 @@ test('a full reset leaves no demo friend, request or block behind', async () => 
   const m = new Map(), store = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, d = createDemoSocial(store), first = await d.snapshot(), names = x => [x.friends, x.incoming, x.sent, x.blocked].map(l => l.map(p => p.id));
   await d.block(first.friends[0].id); await d.remove(first.friends[1].id); await d.respond(first.incoming[0].id, true); await d.react(first.feed[0].id, 'cheers'); assert.notDeepEqual(names(await d.snapshot()), names(first));
   d.reset(); assert.deepEqual(names(await d.snapshot()), names(first)); assert.ok((await createDemoSocial(store).snapshot()).feed.every(e => e.reactions.every(r => !r.mine)));
+});
+
+// ---- login rewards
+test('day 13 brings Moonweave Trousers, and nobody who has the old pair loses them', () => {
+  const j = JOURNEYS[0]; assert.deepEqual([j.items[12].id, j.items[12].name, j.items[12].rarity, j.items[12].reward.day], ['journey-moonweave', 'Moonweave Trousers', 'uncommon', 13]); assert.equal(j.items.length, 30);
+  assert.deepEqual([j.items[28].id, j.items[28].name, j.items[28].rarity], ['journey-inferno', "Inferno's Edge", 'legendary']); assert.deepEqual([j.items[29].id, j.items[29].rarity], ['journey-eternal', 'mythic']);
+  const claims = (n, t) => Array.from({ length: n }, (_, i) => ({ day: `2026-10-${String(i + 1).padStart(2, '0')}`, t: t + i })), had = newSave(at(1)); had.journeys = { adventurer: claims(20, Date.UTC(2026, 9, 1)) }; had.equipped.pants = 'journey-trousers';
+  const v = validate(structuredClone(had)); assert.equal(v.equipped.pants, 'journey-trousers', 'still wearing them'); assert.equal(v.journeys.adventurer.length, 20); assert.ok(owns(v, 'journey-trousers') && owns(v, 'journey-moonweave')); assert.ok(equip(v, 'pants', 'journey-moonweave').ok && equip(v, 'pants', 'journey-trousers').ok);
+  const later = newSave(at(1)); later.journeys = { adventurer: claims(13, Date.UTC(2027, 5, 1)) }; assert.ok(owns(later, 'journey-moonweave')); assert.ok(!owns(later, 'journey-trousers')); const early = newSave(); early.journeys = { adventurer: claims(12, 1) }; assert.ok(!owns(early, 'journey-moonweave') && !owns(early, 'journey-trousers'));
+  // Nothing sold or given shares a name with something else a player may own at the same time, apart from the retired pair.
+  const names = COSMETICS.filter(c => !c.retired).map(c => c.name); assert.equal(new Set(names).size, names.length);
+});
+test('Moonweave Trousers look nothing like any starter trousers', () => {
+  // The share of pixels that are nearly the same color in the same place, or missing from one of the two.
+  const px = id => readPng(readFileSync(new URL(`items/pants/${id}.png`, PIX))).px, alike = (a, b) => { const A = px(a), B = px(b); let all = 0, same = 0; for (let i = 0; i < A.length; i++) if (A[i] || B[i]) { all++; if (A[i] && B[i] && Math.abs((A[i] & 255) - (B[i] & 255)) + Math.abs((A[i] >> 8 & 255) - (B[i] >> 8 & 255)) + Math.abs((A[i] >> 16 & 255) - (B[i] >> 16 & 255)) < 60) same++; } return same / all; };
+  assert.ok(alike('journey-trousers', 'pants-slate') > .6, 'the old pair really was a lookalike: ' + alike('journey-trousers', 'pants-slate'));
+  for (const c of COSMETICS.filter(c => c.slot === 'pants' && c.id !== 'journey-moonweave')) assert.ok(alike('journey-moonweave', c.id) < .4, `${c.id} ${alike('journey-moonweave', c.id)}`);
 });

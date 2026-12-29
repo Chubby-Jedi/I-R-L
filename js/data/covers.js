@@ -218,7 +218,7 @@ const ROWS = {
   'journey-shorts': { 3: 'jacket-titan jacket-ninja jacket-poncho jacket-samurai jacket-demon', 4: 'jacket-druid', 6: 'jacket-maker', 7: 'jacket-ranger jacket-royal jacket-star jacket-lab jacket-padded', 8: 'jacket-rain jacket-admiral', 9: 'shirt-rune jacket-sage jacket-oracle shirt-toga shirt-sun shirt-gown shirt-mermaid shirt-nebula jacket-necro jacket-battlemage jacket-king jacket-hoard', 10: 'journey-robe' },
   'journey-ring': { 4: 'jacket-oracle journey-robe', 5: 'jacket-king' },
   'journey-cloak': { 4: 'pants-gown' },
-  'journey-trousers': { 3: 'jacket-druid shoes-horizon journey-cavalier', 4: 'jacket-maker', 5: 'jacket-ranger jacket-padded', 6: 'jacket-royal jacket-admiral', 7: 'jacket-star jacket-rain jacket-lab', 9: 'shirt-rune jacket-sage shirt-toga shirt-sun shirt-gown shirt-mermaid shirt-nebula jacket-necro jacket-battlemage jacket-king jacket-hoard', 10: 'jacket-oracle journey-robe' },
+  'journey-moonweave': { 3: 'shoes-pirate shoes-horizon', 4: 'jacket-maker jacket-padded journey-cavalier', 5: 'jacket-ranger', 6: 'jacket-royal jacket-star jacket-rain jacket-lab jacket-admiral', 8: 'shirt-sun shirt-mermaid', 9: 'shirt-rune jacket-sage jacket-oracle shirt-toga shirt-gown shirt-nebula jacket-necro jacket-battlemage jacket-king jacket-hoard journey-robe' },
   'journey-wings': { 3: 'relic-health relic-social' },
   'journey-gloves': { 3: 'acc-shield acc-tankard relic-growth journey-book journey-inferno' },
   'journey-velvet': { 3: 'journey-scarf' },
@@ -228,6 +228,7 @@ const ROWS = {
   'journey-celestial': { 3: 'journey-scarf' },
   'journey-cape': { 3: 'pants-gown' },
   'journey-circlet': { 3: 'relic-health acc-world' },
+  'journey-trousers': { 3: 'jacket-druid shoes-horizon journey-cavalier', 4: 'jacket-maker', 5: 'jacket-ranger jacket-padded', 6: 'jacket-royal jacket-admiral', 7: 'jacket-star jacket-rain jacket-lab', 9: 'shirt-rune jacket-sage shirt-toga shirt-sun shirt-gown shirt-mermaid shirt-nebula jacket-necro jacket-battlemage jacket-king jacket-hoard', 10: 'jacket-oracle journey-robe' },
   'friend-cape': { 5: 'pants-gown' },
   'friend-wings': { 3: 'relic-social' },
 };

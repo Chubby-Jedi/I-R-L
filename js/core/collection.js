@@ -8,7 +8,7 @@ const kind = c => c.reward?.referral ? 'friends' : c.retired || c.limited ? 'pas
 export const GROUPS = [...AISLES.filter(a => a.id !== 'costume').map(({ id, name }) => ({ id, name })), { id: 'friends', name: 'Friend rewards', extra: true }, { id: 'past', name: 'Retired and limited', extra: true }];
 export function collection(s, items = COSMETICS) {
   const groups = GROUPS.map(g => ({ ...g, items: [] })), at = Object.fromEntries(groups.map(g => [g.id, g]));
-  for (const c of items) if (counted(c)) at[kind(c)].items.push({ c, own: owns(s, c.id) });
+  for (const c of items) if (counted(c) && (!c.retired || owns(s, c.id))) at[kind(c)].items.push({ c, own: owns(s, c.id) });
   for (const g of groups) { g.have = g.items.filter(x => x.own).length; g.all = g.items.length; }
   // The percentage covers what anyone can earn alone. Friend rewards and retired pieces are shown beside it and never stand in the way of 100%.
   const main = groups.filter(g => !g.extra), have = main.reduce((n, g) => n + g.have, 0), all = main.reduce((n, g) => n + g.all, 0);

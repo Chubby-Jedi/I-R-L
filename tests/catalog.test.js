@@ -79,7 +79,7 @@ test('sensitive catalog activities never leave the device, even if shared by mis
 });
 
 test('the journey holds the 30 rewards, in order and never for sale', () => {
-  assert.equal(J.items.length, 30); const want = "Adventurer's Cap|Copper Aviator Glasses|Traveler's Scarf|Emerald Tunic|Wayfarer's Boots|Leather Satchel|Lantern Sprite|Crimson Shorts|Silver Signet Ring|Moonlit Cloak|Scholar's Robe|Starry Top Hat|Slate Trousers|Clockwork Owl|Golden Feather Wings|Frostweave Gloves|Black Velvet Jacket|Crystal Wand|Silver Crown|Twilight Garden|Phantom Fox|Sunburst Sunglasses|Royal Cavalier Boots|Celestial Armor|Enchanted Book|Dragonfire Cape|Diamond Circlet|Moonfall Dragon|Inferno's Edge|Eternal Adventurer Crown".split('|');
+  assert.equal(J.items.length, 30); const want = "Adventurer's Cap|Copper Aviator Glasses|Traveler's Scarf|Emerald Tunic|Wayfarer's Boots|Leather Satchel|Lantern Sprite|Crimson Shorts|Silver Signet Ring|Moonlit Cloak|Scholar's Robe|Starry Top Hat|Moonweave Trousers|Clockwork Owl|Golden Feather Wings|Frostweave Gloves|Black Velvet Jacket|Crystal Wand|Silver Crown|Twilight Garden|Phantom Fox|Sunburst Sunglasses|Royal Cavalier Boots|Celestial Armor|Enchanted Book|Dragonfire Cape|Diamond Circlet|Moonfall Dragon|Inferno's Edge|Eternal Adventurer Crown".split('|');
   assert.deepEqual(J.items.map(c => c.name), want); assert.deepEqual([J.items[28].rarity, J.items[29].rarity], ['legendary', 'mythic']);
   for (const [i, c] of J.items.entries()) { assert.deepEqual(c.reward, { journey: 'adventurer', day: i + 1 }); const s = { ...newSave(), coins: 9999, xp: 1e6 }; assert.equal(buy(s, c.id, 1).ok, false); assert.equal(equip(s, c.slot, c.id).ok, false, 'not before it is claimed'); }
 });

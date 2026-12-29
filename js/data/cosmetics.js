@@ -5,7 +5,7 @@
 // More items: data/collection.js (200 more) and data/journeys.js (login rewards). All of them meet in COSMETICS.
 import { STAT_ITEM_LEVELS } from './config.js';
 import { COLLECTION } from './collection.js';
-import { JOURNEYS } from './journeys.js';
+import { JOURNEYS, REPLACED } from './journeys.js';
 import { REFERRAL_ITEMS } from './referrals.js';
 // Slots decide what can be worn together. Anyone can wear anything.
 export const SLOTS = {
@@ -144,7 +144,7 @@ export const COSMETICS = [
   i('gloves', 'gloves-leather', 'Work Gloves', 'common', 30), i('gloves', 'gloves-wool', 'Winter Mittens', 'common', 35),
   i('gloves', 'gloves-silk', 'Opera Gloves', 'uncommon', 110), i('gloves', 'gloves-gauntlet', 'Sunforged Gauntlets', 'rare', 260, { level: 3 }),
 
-  ...COLLECTION, ...JOURNEYS.flatMap(j => j.items), ...REFERRAL_ITEMS,
+  ...COLLECTION, ...JOURNEYS.flatMap(j => j.items), ...REPLACED, ...REFERRAL_ITEMS,
 ];
 export const BY_ID = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
 

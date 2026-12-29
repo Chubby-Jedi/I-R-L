@@ -19,7 +19,7 @@ gloves|journey-ring|Silver Signet Ring|uncommon|Seals letters. Ends arguments.
 back|journey-cloak|Moonlit Cloak|rare|Cut from the quiet part of the night.
 jacket|journey-robe|Scholar's Robe|rare|Sleeves deep enough for three books.
 hat|journey-tophat|Starry Top Hat|rare|The rabbit moved out. The stars moved in.
-pants|journey-trousers|Slate Trousers|uncommon|Pressed to a line you could plan by.
+pants|journey-moonweave|Moonweave Trousers|uncommon|Night silk, stitched by somebody who counts moons instead of sheep.
 pet|journey-owl|Clockwork Owl|epic|Ticks when it thinks.
 back|journey-wings|Golden Feather Wings|epic|Halfway there, and it shows.
 gloves|journey-gloves|Frostweave Gloves|rare|Knitted from January.
@@ -39,3 +39,8 @@ held|journey-inferno|Inferno's Edge|legendary|The runes still burn. So does ever
 hat|journey-eternal|Eternal Adventurer Crown|mythic|Thirty mornings you chose to come back.`),
 ];
 export const JOURNEY = Object.fromEntries(JOURNEYS.map(j => [j.id, j]));
+// Rewards that were replaced. Whoever claimed that day before the change keeps the old piece for good, and has the new one too.
+// `before` lies well after the update, so nobody still playing the older version loses what it just handed them.
+export const REPLACED = [
+  { slot: 'pants', id: 'journey-trousers', name: 'Slate Trousers', rarity: 'uncommon', price: 0, level: 1, retired: true, desc: 'Pressed to a line you could plan by.', reward: { journey: 'adventurer', day: 13, before: Date.UTC(2027, 1, 1) } },
+];
