@@ -41,7 +41,7 @@ try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storag
 // A guest's save lives on this device. A signed-in player's store is the account's copy, kept in step by cloud/account.js.
 let guest = createStore(storage), store = guest, account = null;
 const demo = createDemoSocial(storage), live = createLiveSocial(call); let social = demo;
-const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, fel: 'feed', query: '', results: [] });
+const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, doneOpen: false, fel: 'feed', query: '', results: [] });
 const ui = freshUi();
 let fellows = null; // latest social snapshot
 const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
@@ -332,7 +332,8 @@ const actions = {
   syncnow: async () => { const ok = await account?.sync(); toast(ok ? 'Everything is saved' : 'Still offline', ok ? '' : 'Your changes are safe on this device.', null, 2500); },
   username: async () => { const r = await account.rename($('#username').value).catch(() => ({ error: 'You are offline. Try again in a moment.' })); $('#username-err').textContent = r.error ?? ''; if (r.username) { toast(`You are now @${r.username}`, '', null, 2500); render(); } },
   quests: () => openSheet(view.questSheet(store.state)),
-  interest: d => retune(s => { s.interests = s.interests.includes(d.id) ? s.interests.filter(x => x !== d.id) : [...s.interests, d.id]; }, d),
+  interest: d => retune(s => quests.setInterests(s, s.interests.includes(d.id) ? s.interests.filter(x => x !== d.id) : [...s.interests, d.id], Date.now()), d),
+  redraw: d => { const draw = s => quests.redraw(s, d.id, Date.now()); hold(false); if (d.key) retune(draw, d); else act(draw); toast('New suggestions drawn', 'Finished quests and pins stayed where they were.', null, 2500); },
   questcount: d => retune(s => { s.quests[d.key] = Number(d.id); }, d),
   unpin: d => retune(s => quests.setPlan(s, d.id, null), d), unhide: d => retune(s => quests.hideQuest(s, d.id, false), d),
   questmenu: d => openSheet(view.questMenu(store.state, d.id, d.key)),
@@ -397,6 +398,8 @@ function press(e) {
   if (stray(e, `${name}|${id}|${key}`, ['complete', 'free', 'step', 'again', 'boost-yes'].includes(name), ['buy', 'equip', 'unequip', 'wearoutfit'].includes(name) && !!e.target.closest('dialog'), el.closest('[data-row]')?.dataset.row)) return;
   actions[name]?.({ ...el.dataset, rect: el.getBoundingClientRect() });
 }
+// A fold stays open or closed while the page redraws around it.
+document.addEventListener('toggle', e => { if (e.target.dataset?.fold === 'done') ui.doneOpen = e.target.open; }, true);
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'feedback-form') sendFeedback(); if (e.target.id === 'edit-form') saveDraft(); if (e.target.id === 'outfit-form') saveOutfitForm(e.target); });
 document.addEventListener('input', e => { if (e.target.id === 'fb-text') ui.feedback.text = e.target.value;
   // The controls stay as they are while the phone's own color picker is open. Only the hero changes.

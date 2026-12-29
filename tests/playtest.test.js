@@ -11,7 +11,7 @@ import { complete, undo, owns, equip, status, coinsOf, summarize, findActivity, 
 import { newSave, validate, cleanActivity, resetCharacter } from '../js/core/save.js';
 import { EFFORTS } from '../js/data/config.js';
 import { CATEGORIES } from '../js/data/activities.js';
-import { questBoard, planOf, redraw, setInterests, setPlan } from '../js/core/quests.js';
+import { questBoard, suggested, planned, planOf, redraw, setInterests, setPlan } from '../js/core/quests.js';
 import { merge } from '../js/cloud/merge.js';
 import { JOURNEYS } from '../js/data/journeys.js';
 import { createDemoSocial } from '../js/social/demo.js';
@@ -107,4 +107,13 @@ test('Moonweave Trousers look nothing like any starter trousers', () => {
   const px = id => readPng(readFileSync(new URL(`items/pants/${id}.png`, PIX))).px, alike = (a, b) => { const A = px(a), B = px(b); let all = 0, same = 0; for (let i = 0; i < A.length; i++) if (A[i] || B[i]) { all++; if (A[i] && B[i] && Math.abs((A[i] & 255) - (B[i] & 255)) + Math.abs((A[i] >> 8 & 255) - (B[i] >> 8 & 255)) + Math.abs((A[i] >> 16 & 255) - (B[i] >> 16 & 255)) < 60) same++; } return same / all; };
   assert.ok(alike('journey-trousers', 'pants-slate') > .6, 'the old pair really was a lookalike: ' + alike('journey-trousers', 'pants-slate'));
   for (const c of COSMETICS.filter(c => c.slot === 'pants' && c.id !== 'journey-moonweave')) assert.ok(alike('journey-moonweave', c.id) < .4, `${c.id} ${alike('journey-moonweave', c.id)}`);
+});
+
+test('new suggestions replace only what is not done, keep pins, follow a changed interest and pay nothing twice', () => {
+  const now = Date.UTC(2027, 0, 13, 15), s = newSave(now); s.onboarded = true; s.interests = ['fun'];
+  const ids = () => suggested(s, 'daily', now).map(x => x.a.id), first = ids(); assert.ok(first.length);
+  const pins = planned(s, 'daily', now).map(q => q.id); assert.ok(complete(s, first[0], now).ok); const coins = s.coins, xp = s.xp;
+  assert.ok(redraw(s, 'daily', now).ok); const second = ids(); assert.ok(second.includes(first[0]), 'the finished one stays'); assert.ok(second.every(id => id === first[0] || !first.includes(id)), 'the others are new');
+  setInterests(s, ['home'], now); const third = suggested(s, 'daily', now); assert.ok(third.some(x => x.a.id === first[0])); assert.ok(third.every(x => x.a.id === first[0] || x.a.cat === 'home'));
+  assert.deepEqual(planned(s, 'daily', now).map(q => q.id), pins); assert.deepEqual([s.coins, s.xp], [coins, xp]); assert.equal(complete(s, first[0], now + 5000).ok && s.coins > coins, false);
 });
