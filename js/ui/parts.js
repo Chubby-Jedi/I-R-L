@@ -25,7 +25,7 @@ const SHAPES = {
   finance: 'M14 3H34L45.500 14.500V39.500L34 51H14L2.500 39.500V14.500Z', explore: 'M24 1.500L47 27L24 52.500L1 27Z', fun: 'M3 5C10 9 17 10 24 6C31 10 38 9 45 5V28C45 40 36 47 24 52.500C12 47 3 40 3 28Z', community: 'M24 10C30 0 46 2 46 18C46 34 33 44 24 52C15 44 2 34 2 18C2 2 18 0 24 10Z',
 };
 export const emblem = (cat, name = CATEGORIES[cat].icon) => `<span class="emblem" data-cat="${cat}" style="--c:${CATEGORIES[cat].color}"><svg viewBox="0 0 48 54" aria-hidden="true"><path d="${SHAPES[cat]}" class="field"/><path d="${SHAPES[cat]}" fill="url(#sheen)" stroke="url(#gold)" stroke-width="3.500" stroke-linejoin="round"/></svg>${icon(name)}</span>`;
-export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p.equipped.background) + air(p.equipped.background ?? 'bg-meadow') + hero(lookOf(p), p.equipped, { label, rich: true, ...more });
+export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p.equipped.background, '', true) + air(p.equipped.background ?? 'bg-meadow') + hero(lookOf(p), p.equipped, { label, rich: true, ...more });
 export const rarityTag = r => `<span class="rtag k-${r}">${RARITIES[r].name}</span>`;
 
 // One sentence for every way something can be unlocked.

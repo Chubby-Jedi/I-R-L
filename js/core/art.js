@@ -15,10 +15,11 @@ export const CROPS = {
 };
 // The item itself, big in its frame, with nobody wearing it. Small things such as rings are not blown up past a share of their category's usual frame,
 // so a ring still reads as a ring next to a gauntlet. How it looks on the hero is on the item's own page.
-const LEAST = { hat: .55, face: .62, neck: .55, gloves: .5, shoes: .7, held: .55, back: .6, pet: .55 };
+const LEAST = { hat: .6, face: .55, neck: .6, gloves: .45, shoes: .75, held: .55, back: .6, pet: .7 }, PAD = .07;
+const tuckOf = id => ITEM_BOX[id]?.[4] ?? 0;
 export function itemView(c) {
   const box = ITEM_BOX[c.id], crop = CROPS[c.slot]; if (!box) return crop;
-  const [x, y, w, h] = box, least = (LEAST[c.slot] ?? .7) * Math.min(crop[2], crop[3]), side = Math.max(w, h, least), pad = side * .06, vw = Math.max(w, side * .8) + pad * 2, vh = Math.max(h, side * .8) + pad * 2;
+  const [left, y, wide, h, tuck = 0] = box, x = left + tuck, w = wide - tuck * 2, least = (LEAST[c.slot] ?? .7) * Math.min(crop[2], crop[3]), side = Math.max(w, h, least), pad = side * PAD, vw = Math.max(w, side * .8) + pad * 2, vh = Math.max(h, side * .8) + pad * 2;
   return [x + w / 2 - vw / 2, y + h / 2 - vh / 2, vw, vh].map(Math.round);
 }
 const attr = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -34,11 +35,12 @@ export function hero(who, eq, { view = CROPS.all, cls = '', label = '', rich = f
   view = solo ? view : aim(view, who);
   const worn = Object.fromEntries(Object.entries(eq).filter(([slot, id]) => id && slot !== 'background'));
   if (who.dye) { const { dye, ...look } = who, ids = [...Object.values(worn), 'horns-' + look.horns], mine = Object.entries(dye).filter(([id]) => ids.includes(id)); who = mine.length ? { ...look, dye: Object.fromEntries(mine) } : look; } // only what this picture needs
-  return `<canvas class="hero ${cls}" width="${view[2]}" height="${view[3]}" data-hero="${attr(JSON.stringify({ who, eq: worn, view, rich, fx, ...(solo ? { solo } : {}) }))}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></canvas>`;
+  return `<canvas class="hero ${cls}" width="${view[2]}" height="${view[3]}" data-hero="${attr(JSON.stringify({ who, eq: worn, view, rich, fx, ...(solo ? { solo, ...(tuckOf(worn[solo]) ? { tuck: tuckOf(worn[solo]) } : {}) } : {}) }))}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></canvas>`;
 }
 
 // The hero stands on the ground of every scene. See PIXEL_SCENES in data/artwork.js.
-export function scene(id, cls = '') {
+// now: the picture behind a hero. It is unpacked together with the page, so a redraw never shows an empty stage.
+export function scene(id, cls = '', now = false) {
   const path = `scenes/${PIXEL_SCENES.includes(id) ? id : 'bg-meadow'}.png`;
-  return `<img class="scene pix ${cls}" src="${globalThis.IRL_ART?.[path] ?? ART + path}" width="480" height="300" alt="" loading="lazy" decoding="async">`;
+  return `<img class="scene pix ${cls}" src="${globalThis.IRL_ART?.[path] ?? ART + path}" width="480" height="300" alt="" ${now ? 'decoding="sync"' : 'loading="lazy" decoding="async"'}>`;
 }

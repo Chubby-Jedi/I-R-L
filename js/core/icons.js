@@ -2,6 +2,7 @@
 const s = (d, w = 3) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const f = d => `<path d="${d}" fill="currentColor" fill-rule="evenodd"/>`;
 export const ICONS = {
+  search: s('M23 14A9 9 0 1 1 5 14A9 9 0 1 1 23 14M21 21L28 28', 3.5),
   hearth: f('M16 3C22 9 26 14 26 20A10 10 0 0 1 6 20C6 16 8 13 11 11C11 14 12 15 13.500 15.500C13 11 14 7 16 3ZM16 18C13.500 20.500 12.500 22 12.500 24A3.500 3.500 0 0 0 19.500 24C19.500 22 18.500 20.500 16 18Z'),
   sword: f('M27 3L26.500 9L14 21.500L10.500 18L23 5.500ZM7 17L15 25L12.500 27L10.500 25.500L6.500 29.500L2.500 25.500L6.500 21.500L5 19.500Z'),
   book: f('M4 6C8 4 13 5 15 7V27C12 25 8 25 4 26ZM28 6C24 4 19 5 17 7V27C20 25 24 25 28 26Z'),

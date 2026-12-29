@@ -78,13 +78,14 @@ function drawTop() {
 }
 const warnIfUnsaved = () => { if (!store.saved) toast('Progress is not being saved', 'This browser is blocking or out of storage.'); };
 // Runs a rule against the save, shows any error, redraws.
-function act(fn) {
+function act(fn, quiet = false) {
   let granted = [];
   const r = store.change(s => { const r = fn(s); if (r?.ok !== false) granted = settleWishes(s, Date.now()); return r; });
   if (r?.ok !== false) account?.soon();
   render();
   if (r?.ok === false) toast(r.error); else warnIfUnsaved();
-  if (granted.length) toast('Wish granted', `${granted.map(id => BY_ID[id].name).join(', ')} ${granted.length > 1 ? 'are' : 'is'} yours.`, null, 5000, '', 'win');
+  const wish = granted.length && `${granted.map(id => BY_ID[id].name).join(', ')} ${granted.length > 1 ? 'are' : 'is'} yours`;
+  if (wish && quiet) r.wish = wish; else if (wish) toast('Wish granted', wish + '.', null, 5000, '', 'win');
   return r;
 }
 
@@ -94,7 +95,7 @@ function finish(what, from, again = false, on = []) {
   const inSheet = sheetOpen(), find = s => typeof what === 'string' ? game.findActivity(s, what) ?? game.recentFree(s, 20).find(a => a.id === what) : what;
   const cat = find(store.state)?.cat, was = cat && game.statOf(store.state.catXp[cat]);
   settleSoon();
-  const r = act(s => { const a = find(s); return game.complete(s, a ?? what, Date.now(), { shared: !!a && shares(s, a), again, on }); });
+  const r = act(s => { const a = find(s); return game.complete(s, a ?? what, Date.now(), { shared: !!a && shares(s, a), again, on }); }, true);
   if (!r.ok) { if (inSheet) refreshLog(); return false; }
   if (inSheet) refreshLog();
   const { entry } = r, total = entry.coins + entry.bonus, climbed = cat => r.tiers.reduce((n, t) => n + (!cat || t.path.cat === cat ? t.prize : 0), 0), gained = entry.xp + climbed(), trained = entry.xp + climbed(entry.cat), c = CATEGORIES[entry.cat], stat = game.statOf(store.state.catXp[entry.cat]);
@@ -104,17 +105,19 @@ function finish(what, from, again = false, on = []) {
   for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) el.classList.add('just');
   const start = r.statUp ? 0 : was.into / was.need * 100, end = stat.into / stat.need * 100;
   const meter = gained ? `<span class="meter"><span>${c.stat} ${stat.level}</span><span class="bar" style="--c:${c.color};--from:${start}%"><i class="grow-in" style="width:${end}%"></i></span></span>` : '';
-  dropToasts(d => d.kind === 'deed'); // only the latest deed can be undone, so older Undo buttons go
+  dropToasts(d => d.kind.startsWith('deed')); // only the latest deed can be undone, so older Undo buttons go
   const paid = gained ? [`${gained} hero XP`, `${trained} ${c.stat} XP`] : [], from2 = entry.bonus ? ` (${coinSources(entry)})` : '';
-  toast(gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', total || paid.length ? `+${[...(total ? [`${total} coins${from2}`] : []), ...paid].join(', +')}` : c.praise, [...(!['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready' ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], 7000, meter, 'deed', entry.id);
-  const extra = [...(r.short ? [`${CATEGORIES[entry.cat].name} is full for today: ${CATEGORIES[entry.cat].dailyCoins} of ${CATEGORIES[entry.cat].dailyCoins} coins. You can still log more`] : []), ...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`)];
-  extra.unshift(...r.steps.filter(t => !r.tiers.some(x => x.key === t.key)).map(t => { const x = tiers.pathState(store.state, PATH[t.key.split('.')[0]], entry); return `${x.p.name}: ${x.value} of ${t.need} toward tier ${t.n}`; }));
+  const milestone = view.isMilestone(r), fresh = r.levelUp ? view.shopNews(store.state, r.levelUp) : [], pay = total || paid.length ? `+${[...(total ? [`${total} coins${from2}`] : []), ...paid].join(', +')}` : c.praise;
+  // Everything one deed brought goes on one card: the biggest news on top, then the pay, then the rest.
+  const lines = [...(r.wish ? [`Wish granted: ${r.wish}`] : []), ...(r.levelUp && !milestone ? [fresh.length ? `New in the shop: ${fresh.slice(0, 2).map(x => x.name).join(', ')}${fresh.length > 2 ? ' and more' : ''}` : 'Stronger than this morning'] : []),
+    ...r.steps.filter(t => !r.tiers.some(x => x.key === t.key)).map(t => { const x = tiers.pathState(store.state, PATH[t.key.split('.')[0]], entry); return `${x.p.name}: ${x.value} of ${t.need} toward tier ${t.n}`; }),
+    ...(r.short ? [`${c.name} is full for today: ${c.dailyCoins} of ${c.dailyCoins} coins. You can still log more`] : []), ...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`)];
+  const [lead, said] = milestone ? partyLine(r, store.state) : [r.levelUp ? `Level ${r.levelUp}!` : gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', ''], known = lines.filter(l => !milestone || !l.startsWith(lead));
+  const celebrate = { label: 'Celebrate', icon: 'star', keep: true, run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }, boostable = !['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready';
+  if (milestone) ui.party = r;
+  toast(lead, pay, [...(milestone ? [celebrate] : []), ...(boostable ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], milestone ? 14000 : known.length ? 9000 : 6000, meter, milestone || r.levelUp || r.ach.length ? 'deed win' : 'deed', entry.id, said ? [said, ...known] : known);
   if (r.tiers.length) view.tierUp(store.state, r.tiers);
-  const milestone = view.isMilestone(r), fresh = r.levelUp ? view.shopNews(store.state, r.levelUp) : [];
-  if (r.levelUp && !milestone) toast(`Level ${r.levelUp}!`, [fresh.length ? `New in the shop: ${fresh.slice(0, 2).map(x => x.name).join(', ')}${fresh.length > 2 ? ' and more' : ''}` : 'Stronger than this morning.', ...extra].join('. '), null, 7000, '', 'win', entry.id);
-  else if (extra.length) toast(extra[0], extra.slice(1).join('. '), null, 7000, '', r.ach.length ? 'win' : '', entry.id);
   party(r, entry); // light and sound for the eyes only: it lies over the page and never takes a tap
-  if (milestone) { ui.party = r; dropToasts(d => d.kind !== 'deed'); toast(...partyLine(r, store.state), [{ label: 'Celebrate', icon: 'star', run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }], 14000, '', 'win', entry.id); }
   return true;
 }
 function undo(id) {
@@ -379,6 +382,8 @@ const actions = {
   wish: d => { const r = act(s => toggleWish(s, d.id)); if (!r.ok) return; if ($('#sheet [data-item]')?.dataset.item === d.id) { const y = scroller().scrollTop; openSheet(view.itemSheet(store.state, d.id)); scroller().scrollTop = y; $('#sheet [data-act=wish]')?.focus({ preventScroll: true }); } toast(r.on ? 'Added to your wishlist' : 'Taken off your wishlist', r.main ? 'It is featured on Home.' : '', null, 2500); },
   unwish: d => { act(s => toggleWish(s, d.id)); openSheet(view.wishSheet(store.state)); }, feature: d => { const r = act(s => featureWish(s, d.id)); if (r.ok) { openSheet(view.wishSheet(store.state)); toast('Featured on Home', BY_ID[d.id].name, null, 2500); } },
   view: d => openSheet(view.itemSheet(store.state, d.id)),
+  closer: d => { ui.closer = { how: d.key || 'item', zoom: 1 }; openSheet(view.closerSheet(store.state, d.id, ui.closer)); },
+  zoom: d => { ui.closer.zoom = Math.max(1, Math.min(4, ui.closer.zoom + Number(d.key))); openSheet(view.closerSheet(store.state, d.id, ui.closer)); const box = $('#sheet .closer'); box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2; box.scrollTop = (box.scrollHeight - box.clientHeight) / 2; ($(`#sheet [data-act=zoom][data-key="${d.key}"]:not(:disabled)`) ?? $('#sheet [data-act=zoom]:not(:disabled)'))?.focus({ preventScroll: true }); },
   buy: async d => {
     let r;
     if (account) {
@@ -452,8 +457,10 @@ document.addEventListener('change', async e => {
   if (t.id === 'import-file' && t.files[0]) { if (t.files[0].size > 2e7) $('#import-err').textContent = 'That file is too large to be a save.'; else review(await t.files[0].text()); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'new-name') actions['rename-yes'](); if (e.key === 'Enter' && e.target.id === 'log-q') { e.preventDefault(); $('#log-free [data-act=free]')?.focus(); $('#log-free')?.scrollIntoView({ block: 'nearest' }); } });
-const warmUp = () => warm(COSMETICS.filter(c => !c.pieces && !['background', 'aura'].includes(c.slot) && game.owns(store.state, c.id)));
-addEventListener('hashchange', () => { if (tab() === 'avatar') warmUp(); hold(false); ui.shopMax = 48; if (tab() === 'fellowship') { sync(); if (ui.fel === 'invite') loadInvite(); } render(); scrollTo(0, 0); });
+// Artwork the player is likely to see next, fetched while nothing else is going on: what they own, then the first pages of the shop.
+const small = c => !c.pieces && !['background', 'aura'].includes(c.slot);
+const warmUp = () => { if (navigator.connection?.saveData) return; const s = store.state, mine = COSMETICS.filter(c => small(c) && c.rarity !== 'starter' && game.owns(s, c.id)); warm([...mine, ...view.shopFirst(s, 60).filter(small)]); };
+addEventListener('hashchange', () => { hold(false); ui.shopMax = 48; if (tab() === 'fellowship') { sync(); if (ui.fel === 'invite') loadInvite(); } render(); scrollTo(0, 0); });
 // Another tab changed the save.
 addEventListener('storage', e => { if (e.key === (account?.key ?? SAVE_KEY) || e.key === null) { store.load(); shown.coins = store.state.coins; render(); } });
 // Keep cooldowns and the midnight reset current.
@@ -518,3 +525,4 @@ startAmbience();
 render();
 if (!landing()) sync();
 boot();
+setTimeout(warmUp, 1200);

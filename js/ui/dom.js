@@ -31,15 +31,17 @@ sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.querySel
 sheet.addEventListener('cancel', e => { if (sheet.querySelector('[data-stay]')) e.preventDefault(); });
 export const sheetHead = title => `<div class="head"><h2 id="sheet-title">${title}</h2><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></div>`;
 
-export function toast(title, detail = '', actions, ms = 6000, meter = '', kind = '', deed = '') {
+const news = lines => { const li = l => `<li>${esc(l)}</li>`, rest = lines.slice(2); return !lines.length ? '' : `<ul class="news">${lines.slice(0, 2).map(li).join('')}</ul>${rest.length ? `<details class="news"><summary>${rest.length} more</summary><ul>${rest.map(li).join('')}</ul></details>` : ''}`; };
+// lines: more news from the same moment, folded into the one card. The first two show, the rest open on a tap.
+export function toast(title, detail = '', actions, ms = 6000, meter = '', kind = '', deed = '', lines = []) {
   const el = document.createElement('div');
   el.className = `toast ${kind}`; el.dataset.deed = deed; el.dataset.kind = kind;
-  el.innerHTML = `<div>${esc(title)}${detail ? `<small>${esc(detail)}</small>` : ''}${meter}</div>`;
+  el.innerHTML = `<div>${esc(title)}${detail ? `<small>${esc(detail)}</small>` : ''}${meter}${news(lines)}</div>`;
   for (const action of [actions ?? []].flat()) {
     const b = document.createElement('button');
     b.innerHTML = `${icon(action.icon)}${esc(action.label)}`;
     const born = performance.now(); // the second tap of a double-tap is not an answer to a toast that just appeared under it
-    b.onclick = e => { if (e.detail && performance.now() - born < 600 && sameSpot(e)) return; el.remove(); action.run(); };
+    b.onclick = e => { if (e.detail && performance.now() - born < 600 && sameSpot(e)) return; (action.keep ? b : el).remove(); action.run(); };
     el.append(b);
   }
   const box = toasts;
@@ -52,34 +54,35 @@ export function toast(title, detail = '', actions, ms = 6000, meter = '', kind =
 
 // The one place effects are launched from. Each piece removes itself when its flight ends.
 const fly = (el, frames, opt) => { fx.append(el); el.animate(frames, { fill: 'both', ...opt }).onfinish = () => el.remove(); };
+const inside = (v, edge, size) => Math.max(edge, Math.min(v, size - edge)); // keeps an effect on the screen
 const middle = r => [r.left + r.width / 2, r.top + r.height / 2];
 // A gold check lands on the button that was pressed, with a ring in the category's color.
 export function stampCheck(from, color) {
   if (still() || !from) return;
-  const [x, y] = middle(from), at = `translate(${x - 28}px,${y - 28}px)`, mark = document.createElement('div'), ring = document.createElement('div');
+  const [mx, my] = middle(from), x = inside(mx, 30, innerWidth), y = inside(my, 30, innerHeight), at = `translate(${x - 28}px,${y - 28}px)`, mark = document.createElement('div'), ring = document.createElement('div');
   mark.className = 'stamp'; mark.innerHTML = icon('check'); ring.className = 'ring'; ring.style.borderColor = color;
-  fly(ring, [{ transform: `${at} scale(.5)`, opacity: 1 }, { transform: `${at} scale(2)`, opacity: 0 }], { duration: 520, easing: 'ease-out' });
-  fly(mark, [{ transform: `${at} scale(1.9) rotate(-16deg)`, opacity: 0 }, { transform: `${at} scale(.92) rotate(3deg)`, opacity: 1, offset: .35 }, { transform: `${at} scale(1)`, opacity: 1, offset: .7 }, { transform: `${at} scale(.8)`, opacity: 0 }], { duration: 760, easing: 'ease-out' });
+  fly(ring, [{ transform: `${at} scale(.5)`, opacity: 1 }, { transform: `${at} scale(1.5)`, opacity: 0 }], { duration: 420, easing: 'ease-out' });
+  fly(mark, [{ transform: `${at} scale(1.9) rotate(-16deg)`, opacity: 0 }, { transform: `${at} scale(.92) rotate(3deg)`, opacity: 1, offset: .35 }, { transform: `${at} scale(1)`, opacity: 1, offset: .7 }, { transform: `${at} scale(.8)`, opacity: 0 }], { duration: 620, easing: 'ease-out' });
 }
-// A few small coins hop out of the button and land in the purse.
+// A few small coins hop out of the button and land in the purse, and one short line beside the button says what it paid.
+// Everything stays inside the screen, under the top bar, and off the button itself, so the next tap is never aimed at a moving number.
 export function coinBurst(from, amount, gains) {
   if (still() || !from) return;
-  const purse = $('.purse').getBoundingClientRect(), [cx, cy] = middle(from), x = cx - 8, y = cy - 8, box = fx;
-  const n = Math.min(9, 3 + Math.round(amount / 4));
+  const purse = $('.purse').getBoundingClientRect(), [cx, cy] = middle(from), top = ($('#top')?.getBoundingClientRect().bottom ?? 0) + 6, x = inside(cx - 8, 6, innerWidth - 20), y = Math.max(top, Math.min(cy - 8, innerHeight - 30));
+  const n = !amount ? 0 : Math.min(8, 2 + Math.round(amount / 8));
   for (let i = 0; i < n; i++) {
     const el = document.createElement('div'); el.innerHTML = coin;
-    const a = -Math.PI * (.15 + .7 * (i + Math.random() * .6) / n), d = 34 + Math.random() * 34;
+    const a = -Math.PI * (.15 + .7 * (i + Math.random() * .6) / n), d = 22 + Math.random() * 24;
     fly(el, [
       { transform: `translate(${x}px,${y}px) scale(.4)`, easing: 'cubic-bezier(.1,.8,.3,1)' },
-      { transform: `translate(${x + Math.cos(a) * d}px,${y + Math.sin(a) * d}px) scale(1.1) rotate(${a * 60}deg)`, offset: .38, easing: 'cubic-bezier(.6,0,.9,.5)' },
-      { transform: `translate(${purse.left + 10}px,${purse.top + 10}px) scale(.7)` },
-    ], { duration: 680 + i * 45 });
+      { transform: `translate(${inside(x + Math.cos(a) * d, 6, innerWidth - 20)}px,${Math.max(top, y + Math.sin(a) * d)}px) scale(1) rotate(${a * 60}deg)`, offset: .38, easing: 'cubic-bezier(.6,0,.9,.5)' },
+      { transform: `translate(${purse.left + 10}px,${Math.max(0, purse.top + 10)}px) scale(.7)` },
+    ], { duration: 600 + i * 45 });
   }
-  gains.forEach(([text, color], i) => {
-  const b = document.createElement('b'); b.textContent = text; b.style.color = color; b.style.whiteSpace = 'nowrap'; box.append(b);
-  const bx = Math.max(12, Math.min(x - 30, innerWidth - b.offsetWidth - 14)), by = y - 10 - i * 34;
-  fly(b, [{ transform: `translate(${bx}px,${by}px) scale(.6)`, opacity: 0 }, { transform: `translate(${bx}px,${by - 36}px) scale(1.08)`, opacity: 1, offset: .2 }, { transform: `translate(${bx}px,${by - 46}px)`, opacity: 1, offset: .7 }, { transform: `translate(${bx}px,${by - 76}px)`, opacity: 0 }], { duration: 1500, delay: i * 120 });
-  });
+  if (!gains.length) return;
+  const b = document.createElement('div'); b.className = 'gain'; b.innerHTML = gains.map(([text, color]) => `<b style="color:${color}">${esc(text)}</b>`).join(''); fx.append(b);
+  const w = b.offsetWidth, h = b.offsetHeight, room = from.left - w - 10, bx = Math.max(8, Math.min(room > 8 ? room : cx - w / 2, innerWidth - w - 8)), by = Math.max(top, Math.min(room > 8 ? cy - h / 2 : from.top - h - 8, innerHeight - h - 8));
+  fly(b, [{ transform: `translate(${bx}px,${by + 6}px)`, opacity: 0 }, { transform: `translate(${bx}px,${by}px)`, opacity: 1, offset: .15 }, { transform: `translate(${bx}px,${by}px)`, opacity: 1, offset: .75 }, { transform: `translate(${bx}px,${Math.max(top, by - 8)}px)`, opacity: 0 }], { duration: 1300 });
 }
 export function countUp(el, from, to) {
   const start = performance.now();

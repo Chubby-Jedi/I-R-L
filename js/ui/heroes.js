@@ -92,8 +92,24 @@ function pixels(who, eq, options, v, z, over) {
   const draw = (into, o) => compose(who, eq, p => read(p), { ...o, room: HEADROOM, rows: [v[1] + HEADROOM, v[1] + v[3] + HEADROOM], into });
   const px = draw(scratch ??= new Uint32Array(W * (H + HEADROOM)), options);
   if (over) { const top = draw(second ??= new Uint32Array(px.length), over); for (let i = (v[1] + HEADROOM) * W, end = i + v[3] * W; i < end; i++) if (top[i]) px[i] = top[i]; }
+  if (options.tuck) closer(px, options.tuck, v);
   const image = new ImageData(Math.round(v[2] * z), Math.round(v[3] * z));
   resize(px, W, v[0], v[1] + HEADROOM, v[2], v[3], image.width, image.height, new Uint32Array(image.data.buffer));
+  return image;
+}
+// Moves the left half right and the right half left, so a pair of gloves shown alone sits together.
+function closer(px, by, v) {
+  for (let y = Math.max(0, v[1] + HEADROOM); y < Math.min(H + HEADROOM, v[1] + v[3] + HEADROOM); y++) {
+    const row = y * W, mid = CANVAS.center, a = px.slice(row, row + mid), b = px.slice(row + mid, row + W); px.fill(0, row, row + W);
+    for (let i = 0; i < mid - by; i++) if (a[i]) px[row + i + by] = a[i]; for (let i = by; i < b.length; i++) if (b[i]) px[row + mid + i - by] = b[i];
+  }
+}
+// Finished small pictures, kept as plain pixels, so going back to a screen shows its pictures at once and costs no drawing.
+const KEEP = 24e6, kept = new Map(); let keptBytes = 0;
+function finishedPic(key, make) {
+  const hit = kept.get(key); if (hit) { kept.delete(key); kept.set(key, hit); return hit; }
+  const image = make(); kept.set(key, image); keptBytes += image.data.length;
+  for (const [k, x] of kept) { if (keptBytes <= KEEP) break; kept.delete(k); keptBytes -= x.data.length; }
   return image;
 }
 function stamp(who, eq, options, v, z) { // kept at the size it was drawn. Enlarging happens on the page, by whole pixels
@@ -136,13 +152,14 @@ function paint(c) {
   const pet = spec.rich && !spec.solo && spec.eq.pet; // a pet moves by itself, so it and the weapon in front of it are kept apart from the hero
   const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && (spin > 1 || pet)) && !(l.slot === 'pet' && pet);
   if (fresh) {
-    release(c); c.toggleAttribute('data-missing', filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null));
+    release(c); const part = filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null); c.toggleAttribute('data-missing', part);
     if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
     c.zoom = z; c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); delete c.dataset.stale;
     const frame = frameOf(c, spec); if (frame && !c.closest('[data-item]')) finished.set(frame, spec); // trying something on is not what the hero looks like
     const weapon = l => alone(l) && l.slot === 'held';
     if (!spec.rich) { // small pictures never move, and a full shop holds hundreds, so they keep nothing but their own pixels
-      const g = pen(c, z); g.putImageData(pixels(spec.who, spec.eq, { pick: still }, v, z, spin > 1 && { frame: 0, pick: weapon }), 0, 0);
+      const g = pen(c, z), draw = () => pixels(spec.who, spec.eq, { pick: still, tuck: spec.tuck }, v, z, spin > 1 && { frame: 0, pick: weapon });
+      g.putImageData(part ? draw() : finishedPic(`${z}|${spin}|${c.dataset.hero}`, draw), 0, 0);
       g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
       c.dataset.ready = ''; return;
     }

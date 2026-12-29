@@ -5,7 +5,9 @@ import { partsOf } from '../core/colors.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead } from './dom.js';
 import { heart, wishButton } from './wishes.js';
-import { ACH, card, figure, more, need, pressed, rarityTag } from './parts.js';
+import { ACH, card, figure, more, need, preview, pressed, rarityTag } from './parts.js';
+import { CROPS, hero, scene } from '../core/art.js';
+import { lookOf } from '../core/colors.js';
 
 const aisleOf = c => AISLES.find(a => a.test(c));
 const RANK = Object.keys(RARITIES), TEXT = new Map();
@@ -13,6 +15,8 @@ const textOf = c => { if (!TEXT.has(c.id)) TEXT.set(c.id, ` ${c.name} ${RARITIES
 const forSale = s => COSMETICS.filter(c => c.rarity !== 'starter' && !c.reward?.journey && !c.reward?.referral && !c.reward?.together && !owns(s, c.id));
 const canBuy = (s, c, level) => !c.reward && level >= c.level && s.coins >= priceOf(s, c);
 
+// What the shop opens with, so its pictures can be fetched ahead of time.
+export const shopFirst = (s, n) => forSale(s).sort((a, b) => !!a.reward - !!b.reward || RANK.indexOf(a.rarity) - RANK.indexOf(b.rarity) || a.price - b.price).slice(0, n);
 export function shopList(s, ui) {
   const words = ui.shopQ.toLowerCase().split(/\s+/).filter(Boolean), level = levelOf(s.xp).level, sale = forSale(s);
   const all = sale.filter(c => words.every(w => textOf(c).includes(' ' + w)) && (!ui.afford || canBuy(s, c, level)));
@@ -49,5 +53,14 @@ export function itemSheet(s, id) {
   // What would cover the piece is put aside on the picture only, and the page says so.
   const show = showOff(s.equipped, c), names = ids => ids.map(x => esc(BY_ID[x].name)).join(' and '), over = on ? coveredBy(s, c) : { by: [] }, aside = names(show.off),
     note = over.by.length ? `Right now ${over.all ? 'this is' : 'most of this is'} hidden under your ${names(over.by)}.` : aside && !on ? `Shown without your ${aside}, so you can see all of it.` : '', dye = own && partsOf(id) ? `<button class="btn wide" data-act="dye" data-id="${id}">${icon('palette')}Change colors</button>` : '';
-  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}${own ? '' : '<span class="trying">Just trying it on</span>'}</div>${note ? `<p class="soft aside">${icon('eye')}${note}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${own ? '' : heart(s, c, true)}${dye}`;
+  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}</div><div class="underpic"><span class="trying">${own ? (on ? 'You are wearing this' : 'In your wardrobe') : 'Just trying it on'}</span><button class="chip small" data-act="closer" data-id="${id}">${icon('search')}Look closer</button></div>${note ? `<p class="soft aside">${icon('eye')}${note}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${own ? '' : heart(s, c, true)}${dye}`;
+}
+
+// The artwork itself, as large as the player likes: the item alone, or up close on the hero. Nothing is bought or worn from here.
+export function closerSheet(s, id, { how, zoom }) {
+  const c = BY_ID[id], back = c.slot === 'background', worn = how === 'worn' || !!c.pieces, art = back ? scene(id, '', true) : worn ? hero(lookOf(s), showOff(s.equipped, c).equipped, { view: CROPS[c.slot] ?? CROPS.all, label: `${esc(c.name)} on your hero` }) : preview(s, c);
+  const step = (key, label, off) => `<button class="iconbtn" data-act="zoom" data-id="${id}" data-key="${key}" aria-label="${label}" ${off ? 'disabled' : ''}>${key > 0 ? '+' : '−'}</button>`;
+  return `${sheetHead(c.name)}<div class="closer k-${c.rarity} ${back ? 'wideart' : ''}" tabindex="0" role="group" aria-label="Artwork, scrolls when enlarged" style="--zoom:${zoom}"><div>${art}</div></div>
+  <div class="underpic"><div class="stepper">${step(-1, 'Smaller', zoom <= 1)}<output class="num">${zoom}×</output>${step(1, 'Larger', zoom >= 4)}</div>${back || c.pieces ? '' : `<div class="opts">${[['item', 'The item'], ['worn', 'On your hero']].map(([k, n]) => `<button class="opt" data-act="closer" data-id="${id}" data-key="${k}" ${pressed((k === 'worn') === worn)}>${n}</button>`).join('')}</div>`}</div>
+  <button class="btn wide" data-act="view" data-id="${id}">Back to ${esc(c.name)}</button>`;
 }

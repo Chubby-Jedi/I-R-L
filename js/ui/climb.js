@@ -28,7 +28,7 @@ const leftOf = x => { const n = x.tier.need - x.value; return `${n} more ${UNIT[
 const pips = (s, p) => `<span class="pips" aria-hidden="true">${p.tiers.map(t => `<i class="${s.tiers[t.key] ? 'got' : currentTier(s, p) === t ? 'now' : ''}"></i>`).join('')}</span>`;
 
 // The button logs the tier's activity. It is only there when pressing it takes a step.
-const stepButton = x => x.today ? `<span class="do done" role="img" aria-label="Step taken today">${icon('check')}</span>` : `<button class="do" data-act="step" data-id="${x.p.id}" aria-label="Check in on ${esc(x.p.name)}">${icon('check')}</button>`;
+const stepButton = x => x.today ? `<span class="do done" role="img" aria-label="Step taken today">${icon('check')}</span>` : `<button class="do" data-act="step" data-id="${x.p.id}" aria-label="Complete today's step on ${esc(x.p.name)}">${icon('check')}</button>`;
 export function pathCard(s, x, now = Date.now(), idx = indexToday(s, now)) {
   const { p, tier } = x, c = CATEGORIES[p.cat], name = `<button class="pathname" data-act="path" data-id="${p.id}" aria-label="${esc(p.name)}: see every tier"><b>${esc(p.name)}</b>${icon('chevron')}</button>`;
   if (!tier) return `<li class="climb finished k-legendary" style="--c:${c.color}" data-path="${p.id}">${tierBadge(p.tiers.at(-1))}<div class="grow">${name}<small>All ${p.tiers.length} tiers finished</small></div></li>`;
@@ -58,7 +58,7 @@ export function pathSheet(s, id, now) {
   ${g ? `<div class="panel bare mygoal"><div class="grow"><b>${g.ask}</b><small class="soft">Your number, your pace. The early tiers ask for part of it. Changing it keeps your progress.</small></div><div class="stepper"><button class="iconbtn" data-act="goal" data-id="${id}" data-key="-1" aria-label="Lower" ${mine <= g.min ? 'disabled' : ''}>−</button><output><b class="num">${mine}</b> ${mine === 1 ? g.unit.replace(/(ss)?es$|s$/, '$1') : g.unit}</output><button class="iconbtn" data-act="goal" data-id="${id}" data-key="1" aria-label="Raise" ${mine >= g.max ? 'disabled' : ''}>+</button></div></div>` : ''}
   <ol class="ladder">${p.tiers.map(rung).join('')}</ol>
   ${x.tier ? pays(s, x, now, indexToday(s, now)) : ''}
-  ${x.tier ? x.today ? '<p class="soft">Today\'s step is taken. The next one opens tomorrow and waits for you.</p>' : `<button class="btn gold wide" data-act="step" data-id="${id}">${icon('check')}${esc(tierText(s, x.tier))}: done today</button>${due ? '' : '<p class="soft">You already logged this today, so only the step is counted now.</p>'}` : '<p class="goldtext">You walked the whole road. It stays on your record for good.</p>'}
+  ${x.tier ? x.today ? '<p class="soft">Today\'s step is taken. The next one opens tomorrow and waits for you.</p>' : `<button class="btn gold wide" data-act="step" data-id="${id}">${icon('check')}Complete today's step</button><p class="soft">Today's step: ${esc(tierText(s, x.tier))}.</p>${due ? '' : '<p class="soft">You already logged this today, so only the step is counted now.</p>'}` : '<p class="goldtext">You walked the whole road. It stays on your record for good.</p>'}
   <div class="acts"><button class="btn" data-act="follow" data-id="${id}" ${pressed(following)}>${icon('pin')}${following ? 'Following' : 'Keep on Home'}</button><button class="btn" data-act="hidepath" data-id="${id}" ${pressed(away)}>${icon(away ? 'eye' : 'eyeoff')}${away ? 'Show again' : 'Not for me'}</button></div>`;
 }
 

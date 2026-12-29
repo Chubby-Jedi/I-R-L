@@ -165,10 +165,10 @@ if (part === 'all' || part === 'taps') await Promise.all([['desktop', { width: 1
     assert.deepEqual(bad, []); await p.getByRole('button', { name: 'Begin the journey' }).click(); await drawn(p); assert.equal(await p.locator('[data-act=log]:visible').count(), 1, 'one Check In'); await shot(p, name + '-home');
   });
   await step('Wash dishes pays 5, and the message says where the other 10 came from', async () => {
-    await press(go('dishes')); assert.deepEqual(await tally(), [1, 15, 5]); assert.match(await p.locator('.toast').first().innerText(), /\+15 coins \(5 for the deed, 10 for The First Step\)/); await isClear(2, 'Home, two messages');
+    await press(go('dishes')); assert.deepEqual(await tally(), [1, 15, 5]); assert.match(await p.locator('.toast').first().innerText(), /\+15 coins \(5 for the deed, 10 for The First Step\)/); await isClear(1, 'Home, one card');
   });
-  await step('with two messages up, a new screen and Check In stay clear', async () => {
-    await nav(p, 'Shop'); await isClear(2, 'Shop'); await shot(p, name + '-shop'); await nav(p, 'Home'); await press(p.locator('[data-act=log]:visible')); await isClear(2, 'Check In'); await shot(p, name + '-messages'); await shut();
+  await step('with a message up, a new screen and Check In stay clear', async () => {
+    await nav(p, 'Shop'); await isClear(1, 'Shop'); await shot(p, name + '-shop'); await nav(p, 'Home'); await press(p.locator('[data-act=log]:visible')); await isClear(1, 'Check In'); await shot(p, name + '-messages'); await shut();
   });
   await step('a double press on Walk completes Walk only, and the list settles later', async () => {
     await press(go('water')); await rested(); const [n, coins, xp] = await tally(), order = await p.locator('#main .list').first().locator('.row').evaluateAll(l => l.map(r => r.dataset.row)); assert.equal(order.indexOf('read'), order.indexOf('walk') + 1, order.join());
