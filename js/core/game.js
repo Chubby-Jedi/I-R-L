@@ -125,6 +125,9 @@ export function recentFree(s, max = 4) {
   return [...seen.values()];
 }
 
+// A deed logged seconds ago is taken for a slip of the finger. Used by the rule below and by the screens, so no button offers what the rule refuses.
+export const justLogged = (st, now) => !!st.last && now - st.last.t >= 0 && now - st.last.t < LIMITS.againMs;
+
 // `what` is an activity id, or an activity from freeActivity().
 // again: record it even though it has already paid, without a reward.
 export function complete(s, what, now, { shared = false, again = false } = {}) {
@@ -132,7 +135,7 @@ export function complete(s, what, now, { shared = false, again = false } = {}) {
   if (!a) return fail('That activity no longer exists.');
   const st = status(s, a, now);
   if (a.schedule === 'once' && st.state === 'done') return fail('You have already completed this goal.');
-  if (again && st.last && now - st.last.t >= 0 && now - st.last.t < LIMITS.againMs) return fail('You logged that a moment ago.');
+  if (again && justLogged(st, now)) return fail('You logged that a moment ago.');
   if (!again && st.state === 'done') return fail('Already completed.');
   if (!again && st.state === 'cooldown') return fail(`Rewards for this return in ${duration(st.wait)}.`);
   const paid = st.state === 'ready', { coins, xp } = paid ? EFFORTS[a.effort] : { coins: 0, xp: 0 };

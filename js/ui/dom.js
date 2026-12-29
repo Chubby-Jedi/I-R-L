@@ -11,11 +11,16 @@ export function openSheet(html) {
   document.body.append(toasts, fx); // out of the way before the old content is replaced
   sheet.innerHTML = `<div class="dlg">${html}</div>`;
   if (!sheet.open) sheet.showModal();
-  sheet.scrollTop = 0;
-  // Toasts and effects live inside the open dialog, or its backdrop would cover them.
+  scroller().scrollTop = 0;
+  // Toasts and effects live inside the open dialog, or its backdrop would cover them. Toasts take a strip of their own at its foot.
   sheet.append(toasts, fx);
 }
-export const clearToasts = () => toasts.replaceChildren();
+// The part of the dialog that scrolls. A dialog with a fixed top or foot marks its middle with .scroll.
+export const scroller = () => $('.scroll', sheet) ?? $('.dlg', sheet) ?? sheet;
+// Removes the toasts that match, for example everything that announced a deed which was just undone.
+export const dropToasts = test => { for (const el of [...toasts.children]) if (test(el.dataset)) el.remove(); };
+// Toasts sit in a strip of their own above the navigation. The page ends higher while they show, so nothing is out of reach.
+new ResizeObserver(() => document.documentElement.style.setProperty('--tray', `${toasts.parentElement === document.body ? toasts.offsetHeight : 0}px`)).observe(toasts);
 export const closeSheet = () => sheet.close();
 export const sheetOpen = () => sheet.open;
 sheet.addEventListener('close', () => {
@@ -25,20 +30,23 @@ sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.querySel
 sheet.addEventListener('cancel', e => { if (sheet.querySelector('[data-stay]')) e.preventDefault(); });
 export const sheetHead = title => `<div class="head"><h2 id="sheet-title">${title}</h2><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></div>`;
 
-export function toast(title, detail = '', action, ms = 6000, meter = '', kind = '') {
+export function toast(title, detail = '', action, ms = 6000, meter = '', kind = '', deed = '') {
   const el = document.createElement('div');
-  el.className = `toast ${kind}`;
+  el.className = `toast ${kind}`; el.dataset.deed = deed; el.dataset.kind = kind;
   el.innerHTML = `<div>${esc(title)}${detail ? `<small>${esc(detail)}</small>` : ''}${meter}</div>`;
   if (action) {
     const b = document.createElement('button');
     b.innerHTML = `${icon(action.icon)}${esc(action.label)}`;
-    b.onclick = () => { el.remove(); action.run(); };
+    const born = performance.now(); // the second tap of a double-tap is not an answer to a toast that just appeared under it
+    b.onclick = e => { if (e.detail && performance.now() - born < 600) return; el.remove(); action.run(); };
     el.append(b);
   }
   const box = toasts;
   if (box.children.length > 1) box.firstElementChild.remove();
   box.append(el);
-  setTimeout(() => el.remove(), ms);
+  // It waits while someone is reading or reaching for it.
+  const leave = () => el.matches(':hover, :focus-within') ? setTimeout(leave, 1500) : el.remove();
+  setTimeout(leave, ms);
 }
 
 // The one place effects are launched from. Each piece removes itself when its flight ends.

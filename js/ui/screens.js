@@ -6,15 +6,16 @@ import { CATALOG_BY_ID } from '../data/catalog.js';
 import { ACHIEVEMENTS, TITLES } from '../data/progression.js';
 import { COSMETICS, DEFAULT_EQUIP, SLOTS, RARITIES, BY_ID } from '../data/cosmetics.js';
 import { TRAITS, SECTIONS, PRESETS } from '../data/character.js';
-import { status, indexToday, summarize, weeklyGoals, levelOf, titleOf, owns, undoable, recentFree, freeActivity, lookalikes, everyActivity, findActivity } from '../core/game.js';
+import { status, indexToday, summarize, weeklyGoals, levelOf, titleOf, owns, undoable, recentFree, freeActivity, justLogged, lookalikes, everyActivity, findActivity } from '../core/game.js';
 import { suggested, search, recentlyDone } from '../core/quests.js';
 import { dayKey, weekKey, weekDays, clock, duration } from '../core/time.js';
 import { hero, CROPS } from '../core/art.js';
 import { ART } from '../data/artwork.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead } from './dom.js';
-import { bar, emblem, figure, more, need, pressed, preview, rarityTag, without } from './parts.js';
+import { bar, coinSources, emblem, figure, more, need, pressed, preview, rarityTag, without } from './parts.js';
 import { badge } from './badges.js';
+import { steady } from './steady.js';
 import { statCard, medals } from './path.js';
 import { journeyNotice } from './journey.js';
 import { wardrobe } from './wardrobe.js';
@@ -29,17 +30,19 @@ const PAGE = 20; // rows shown before "Show more"
 const withStatus = (s, list, now, idx = indexToday(s, now)) => list.map(a => ({ a, st: status(s, a, now, idx) }));
 const finished = (s, a) => a.schedule === 'once' && s.history.some(e => e.aid === a.id);
 
-export function row({ a, st }, { edit = false, again = false, swap = '', fav = null } = {}) {
-  const e = EFFORTS[a.effort], full = st.state === 'cooldown' ? Math.round((1 - st.wait / (a.cooldown * 60000)) * 100) : 0, off = st.state === 'done' || st.state === 'cooldown', count = a.schedule === 'repeat' ? `${st.today} of ${a.max} today` : '';
-  const note = st.state === 'done' ? (a.schedule === 'once' ? 'Completed' : a.schedule === 'weekly' ? 'Done this week' : `Done at ${clock(st.last.t)}, back tomorrow`)
+// Every list draws a deed's state with this one function, from the same status() the rules use, so a button is only there when pressing it works.
+export function row({ a, st }, { edit = false, swap = '', fav = null } = {}) {
+  const e = EFFORTS[a.effort], full = st.state === 'cooldown' ? Math.round((1 - st.wait / (a.cooldown * 60000)) * 100) : 0, off = st.state === 'done' || st.state === 'cooldown', count = a.schedule === 'repeat' ? `${st.today} of ${a.max} today` : '', oneOff = a.id.startsWith('free-');
+  const note = st.state === 'done' ? (a.schedule === 'once' ? 'Completed' : a.schedule === 'weekly' ? 'Done this week, back on Monday' : `Done at ${clock(st.last.t)}, back tomorrow`)
+    : st.state === 'cooldown' && st.today >= a.max ? `${count}. Rewards return tomorrow`
     : st.state === 'cooldown' ? `Ready again in ${duration(st.wait)}${count ? ` · ${count}` : ''}`
-    : st.state === 'unpaid' ? (st.why === 'limit' ? 'Rewards collected for today. Still counts in your history.' : `${CATEGORIES[a.cat].stat} rewards are full today. Still counts in your history.`)
+    : st.state === 'unpaid' ? (st.why === 'limit' ? `No reward until tomorrow, ${st.today} of ${a.max} paid today. You can still record it.` : `No reward until tomorrow, ${CATEGORIES[a.cat].stat} is full for today. You can still record it.`)
     : edit ? [SCHEDULES[a.schedule].name, count].filter(Boolean).join(' · ') : [a.flavor || SCHEDULES[a.schedule].name, count].filter(Boolean).join(' · ');
-  const btn = off && again && a.schedule !== 'once' ? `<button class="opt" data-act="again" data-id="${a.id}" aria-label="Log ${esc(a.name)} again without a reward">Log again</button>`
-    : st.state === 'done' ? `<span class="do done" role="img" aria-label="Completed">${icon('check')}</span>`
-    : st.state === 'cooldown' ? `<span class="do wait" style="--p:${full}%" role="img" aria-label="On cooldown, ready in ${duration(st.wait)}">${icon('clock')}</span>`
+  const btn = st.state === 'done' ? `<span class="do done" role="img" aria-label="Completed">${icon('check')}</span>`
+    : st.state === 'cooldown' ? `<span class="do wait" style="--p:${full}%" role="img" aria-label="${st.today >= a.max ? 'Rewards return tomorrow' : `On cooldown, ready in ${duration(st.wait)}`}">${icon('clock')}</span>`
+    : st.state === 'unpaid' ? `<button class="opt record" data-act="complete" data-id="${a.id}" aria-label="Record ${esc(a.name)} without a reward">Record</button>`
     : `<button class="do" data-act="complete" data-id="${a.id}" aria-label="Complete ${esc(a.name)}">${icon('check')}</button>`;
-  return `<li class="row is-${st.state} ${off ? 'off' : ''}" data-row="${esc(a.id)}" style="--c:${CATEGORIES[a.cat].color}">${emblem(a.cat, a.icon)}<div class="txt"><b>${esc(a.name)}</b><small class="note">${st.state === 'done' ? icon('check') : st.state === 'cooldown' ? icon('clock') : ''}${fav && st.state === 'ready' ? `<span class="inpay">${e.coins} ${coin}<span class="sr"> coins</span> ${e.xp} XP</span> · ` : ''}${esc(note)}</small></div>${st.state === 'ready' && !fav ? `<div class="pay"><span>${e.coins} ${coin}<span class="sr"> coins</span></span><small>${e.xp} XP</small></div>` : ''}${swap && !off ? `<button class="iconbtn" data-act="questmenu" data-id="${a.id}" data-key="${swap}" aria-label="Swap or pin ${esc(a.name)}">${icon('dice')}</button>` : ''}${fav ? `<button class="iconbtn star" data-act="fav" data-id="${a.id}" ${pressed(fav.includes(a.id))} aria-label="Favorite: ${esc(a.name)}">${icon('star')}</button>` : ''}${edit ? `<button class="iconbtn" data-act="edit" data-id="${a.id}" aria-label="Edit ${esc(a.name)}">${icon('edit')}</button>` : ''}${btn}</li>`;
+  return `<li class="row is-${st.state} ${off ? 'off' : ''}" data-row="${esc(a.id)}" style="--c:${CATEGORIES[a.cat].color}">${emblem(a.cat, a.icon)}<div class="txt"><b>${esc(a.name)}</b><small class="note">${st.state === 'done' ? icon('check') : st.state === 'cooldown' ? icon('clock') : ''}${fav && st.state === 'ready' ? `<span class="inpay">${e.coins} ${coin}<span class="sr"> coins</span> ${e.xp} XP</span> · ` : ''}${oneOff ? '<span class="oneoff">One-off</span> ' : ''}${esc(note)}</small></div>${st.state === 'ready' && !fav ? `<div class="pay"><span>${e.coins} ${coin}<span class="sr"> coins</span></span><small>${e.xp} XP</small></div>` : ''}${swap && !off ? `<button class="iconbtn" data-act="questmenu" data-id="${a.id}" data-key="${swap}" aria-label="Swap or pin ${esc(a.name)}">${icon('dice')}</button>` : ''}${fav ? `<button class="iconbtn star" data-act="fav" data-id="${a.id}" ${pressed(fav.includes(a.id))} aria-label="Favorite: ${esc(a.name)}">${icon('star')}</button>` : ''}${edit ? `<button class="iconbtn" data-act="${oneOff ? 'reuse' : 'edit'}" data-id="${a.id}" aria-label="${oneOff ? 'Make a reusable activity from' : 'Edit'} ${esc(a.name)}">${icon(oneOff ? 'pin' : 'edit')}</button>` : ''}${btn}</li>`;
 }
 
 export function topbar(s, cloud) {
@@ -61,21 +64,29 @@ const goalsPanel = (s, now, sum) => `<section class="panel"><h2>Weekly goals</h2
 
 function deeds(s, list, now) {
   const u = undoable(s, now);
-  return `<ul class="hist">${list.map(e => `<li><span><b>${esc(e.name)}</b><small>${e.day === dayKey(now) ? clock(e.t) : new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + clock(e.t)}${e.bonus ? `, with ${e.bonus} bonus coins` : ''}</small></span><span class="end">${u?.id === e.id ? `<button class="opt" data-act="undo" data-id="${e.id}">Undo</button>` : ''}<span>${e.coins + e.bonus ? `+${e.coins + e.bonus} ${coin}` : 'Recorded'}</span><button class="iconbtn" data-act="share" data-id="${e.id}" ${pressed(e.shared)} aria-label="Share with friends">${icon(e.shared ? 'eye' : 'lock')}</button></span></li>`).join('')}</ul>`;
+  return `<ul class="hist">${list.map(e => `<li><span><b>${esc(e.name)}</b><small>${e.day === dayKey(now) ? clock(e.t) : new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + clock(e.t)}${e.bonus ? `. ${coinSources(e)}` : ''}</small></span><span class="end">${u?.id === e.id ? `<button class="opt" data-act="undo" data-id="${e.id}">Undo</button>` : ''}<span>${e.coins + e.bonus ? `+${e.coins + e.bonus} ${coin}` : 'Recorded'}</span><button class="iconbtn" data-act="share" data-id="${e.id}" ${pressed(e.shared)} aria-label="Share with friends">${icon(e.shared ? 'eye' : 'lock')}</button></span></li>`).join('')}</ul>`;
 }
-const privateToggle = s => `<button class="chip small" data-act="private" data-id="" ${pressed(s.settings.private)}>${icon(s.settings.private ? 'lock' : 'eye')}${s.settings.private ? 'Private check-ins' : 'Sharing on'}</button>`;
+// A guest's Fellowship is a demo on this device, so the label says where a shared deed really goes.
+const privateToggle = (s, live) => `<button class="chip small" data-act="private" data-id="" ${pressed(s.settings.private)}>${icon(s.settings.private ? 'lock' : 'eye')}${s.settings.private ? 'Private check-ins' : live ? 'Sharing on' : 'Shared to demo profile'}</button>`;
 
-export function home(s, now) {
+export function home(s, now, live) {
   const sum = summarize(s), today = dayKey(now), done = s.history.filter(e => e.day === today).reverse(), idx = indexToday(s, now);
-  const board = withStatus(s, s.activities.filter(a => a.pinned && (!finished(s, a) || done.some(e => e.aid === a.id))), now, idx).sort(available);
-  const daily = suggested(s, 'daily', now, idx).sort(available), weekly = suggested(s, 'weekly', now, idx).sort(available);
+  const board = withStatus(s, s.activities.filter(a => a.pinned && (!finished(s, a) || done.some(e => e.aid === a.id))), now, idx);
+  const daily = suggested(s, 'daily', now, idx), weekly = suggested(s, 'weekly', now, idx);
+  // What can be done now comes first, in its own sections. Everything else gathers below them.
+  const everything = [...board, ...daily, ...weekly], open = x => x.st.state === 'ready', G = Object.fromEntries(steady('home', '', [
+    { key: 'board', rows: board.filter(open) }, { key: 'daily', rows: daily.filter(open) }, { key: 'weekly', rows: weekly.filter(open) },
+    { key: 'resting', rows: everything.filter(x => ['cooldown', 'unpaid'].includes(x.st.state)).sort((x, y) => (x.st.wait ?? Infinity) - (y.st.wait ?? Infinity) || 0) },
+    { key: 'done', rows: everything.filter(x => x.st.state === 'done') }]).map(g => [g.key, g.rows]));
   const list = (rows, o) => `<ul class="list">${rows.map(x => row(x, o)).join('')}</ul>`;
-  return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}<button class="btn gold" data-act="log">${icon('plus')}Check In</button></section>
-  <div class="page">${journeyNotice(s, now)}<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done` : ''}</span></div><div class="opts">${privateToggle(s)}<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button></div>
-  ${board.length ? list(board) : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>
-  ${daily.length ? `<section class="list"><div class="head"><h2>Fresh today</h2><span class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</span></div>${list(daily, { swap: 'daily' })}</section>` : ''}
-  ${weekly.length ? `<section class="list"><div class="head"><h2>This week's quests</h2><span class="soft">New ones on Monday</span></div>${list(weekly, { swap: 'weekly' })}</section>` : ''}
-  <section class="panel"><h2>Accomplished today</h2>${done.length ? deeds(s, done, now) : `<p class="soft">Nothing yet. A glass of water is a fine first deed.</p>`}</section>
+  return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}</section>
+  <div class="page">${journeyNotice(s, now)}<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done` : ''}</span></div><div class="opts">${privateToggle(s, live)}<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button></div>
+  ${G.board.length ? list(G.board) : board.length ? '<p class="soft">Your board is clear for now.</p>' : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>
+  ${G.daily.length ? `<section class="list"><div class="head"><h2>Fresh today</h2><span class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</span></div>${list(G.daily, { swap: 'daily' })}</section>` : ''}
+  ${G.weekly.length ? `<section class="list"><div class="head"><h2>This week's quests</h2><span class="soft">New ones on Monday</span></div>${list(G.weekly, { swap: 'weekly' })}</section>` : ''}
+  ${G.resting.length ? `<section class="list group resting"><div class="head"><h2>${icon('clock')}On cooldown</h2><span class="soft">Rewards come back later</span></div>${list(G.resting)}</section>` : ''}
+  ${G.done.length ? `<section class="list group finished"><div class="head"><h2>${icon('check')}Completed</h2><span class="soft">Nothing left to do here</span></div>${list(G.done)}</section>` : ''}
+  <section class="panel"><h2>Accomplished today</h2>${done.length ? deeds(s, done, now) : `<p class="soft">Nothing yet. A glass of water is a fine first deed.</p>`}${done.length && !live ? '<p class="soft">You are playing as a guest. A deed with an open eye appears in Fellowship, under My profile, on this device only.</p>' : ''}</section>
   ${weekPanel(s, now, sum)}${goalsPanel(s, now, sum)}</div></div>`;
 }
 export function questSheet(s) {
@@ -99,13 +110,13 @@ const recents = s => recentlyDone(s, 20, id => findActivity(s, id) ?? recentFree
 const pool = (s, view) => view === 'fav' ? s.favorites.map(id => findActivity(s, id)).filter(Boolean) : view === 'recent' ? recents(s)
   : view === 'mine' ? s.activities.filter(a => !s.seeded.includes(a.id) && !CATALOG_BY_ID[a.id]) : view === 'finished' ? everyActivity(s).filter(a => finished(s, a))
   : everyActivity(s).filter(a => a.cat === view && !finished(s, a));
-const EMPTY = { fav: 'No favorites yet. Tap the star on anything you do often.', recent: 'Nothing logged yet.', mine: 'You have not made any activities yet.', finished: 'Finished goals will be kept here.' };
+const EMPTY = { fav: 'No favorites yet. Tap the star on anything you do often.', recent: 'Nothing logged yet.', mine: 'You have not made a reusable activity yet. One-off deeds you typed in Check In are kept under Recent.', finished: 'Finished goals will be kept here.' };
 export function actList(s, ui, now) {
   const q = ui.actQ.trim(), idx = indexToday(s, now), c = CATEGORIES[ui.cat]; let found = q ? search(s, q) : pool(s, ui.cat);
   if (!q && c) { const uses = usesOf(s); found = found.map(a => [uses(a), a]).sort((x, y) => y[0] - x[0]).map(x => x[1]); }
-  const list = withStatus(s, found.slice(0, ui.actMax), now, idx);
+  const [{ rows: list }] = steady('acts', `${ui.cat}|${q}`, [{ key: 'all', rows: withStatus(s, found, now, idx) }], ui.actMax);
   return `<div class="head"><h2>${q ? 'Matches' : c ? c.name : VIEWS[ui.cat]}</h2><span class="soft">${q || !c ? plural(found.length, 'activity', 'activities') : `Trains ${c.stat}. ${Math.min(idx.coins[ui.cat] ?? 0, c.dailyCoins)} of ${c.dailyCoins} coins today`}</span></div>
-  ${list.length ? `<ul class="list rows">${list.map(x => row(x, { edit: !x.a.id.startsWith('free-'), again: ui.cat === 'recent', fav: s.favorites })).join('')}</ul>` : `<div class="panel empty"><p>${q ? 'Nothing in the catalog matches. Make it your own.' : EMPTY[ui.cat] ?? 'Nothing here yet.'}</p>${q ? '<button class="btn gold" data-act="edit" data-id="">New activity</button>' : ''}</div>`}${more('actmore', found.length - list.length)}`;
+  ${list.length ? `<ul class="list rows">${list.map(x => row(x, { edit: true, fav: s.favorites })).join('')}</ul>` : `<div class="panel empty"><p>${q ? 'Nothing in the catalog matches. Make it your own.' : EMPTY[ui.cat] ?? 'Nothing here yet.'}</p>${q ? '<button class="btn gold" data-act="edit" data-id="">New activity</button>' : ''}</div>`}${more('actmore', found.length - list.length)}`;
 }
 export function activities(s, ui, now) {
   return `<div class="page"><div class="head"><h1>Activities</h1><button class="btn gold" data-act="edit" data-id="">${icon('plus')}New activity</button></div>
@@ -162,9 +173,9 @@ export function logList(s, q, view, now, max = PAGE) {
   if (m) { const near = new Set(like.map(a => a.id)); found = [...search(s, m), ...recentFree(s, 20).filter(a => a.name.toLowerCase().includes(m.toLowerCase()))].filter(a => !near.has(a.id)); }
   else if (view) { found = view === 'recent' ? recents(s) : pool(s, view); if (CATEGORIES[view]) found = found.map(a => [uses(a), a]).sort((x, y) => y[0] - x[0]).map(x => x[1]); }
   else found = [...s.activities.filter(a => !finished(s, a) && uses(a)), ...recentFree(s)].sort((x, y) => uses(y) - uses(x)).slice(0, 16);
-  const rows = list => `<ul class="list">${list.map(x => row(x, { again: true, fav: x.a.id.startsWith('free-') ? [] : s.favorites })).join('')}</ul>`;
+  const rows = list => `<ul class="list">${list.map(x => row(x, { fav: x.a.id.startsWith('free-') ? [] : s.favorites })).join('')}</ul>`;
   let list = withStatus(s, found.filter(a => !finished(s, a)), now); const total = list.length, cap = m && max === PAGE ? (like.length ? 3 : 8) : max;
-  list = (m || view === 'recent' ? list : list.sort(available)).slice(0, m || view ? cap : 7);
+  [{ rows: list }] = steady('log', `${view}|${m}`, [{ key: 'all', rows: m || view === 'recent' ? list : list.sort(available) }], m || view ? cap : 7);
   return (like.length ? `<h3>Is it one of these?</h3>${rows(withStatus(s, like, now))}` : '') + (list.length ? `<h3>${m ? (like.length ? 'Also close' : 'Matches') : CATEGORIES[view]?.name ?? VIEWS[view] ?? 'Your usual deeds'}</h3>${rows(list)}${m || view ? more('logmore', total - list.length) : ''}` : view && !m ? `<p class="soft">${EMPTY[view] ?? ''}</p>` : '');
 }
 // Free check-in: shown as soon as something is typed. f: { cat, effort, sure }. When the words are close to a known
@@ -175,12 +186,13 @@ export function logFree(s, q, f, now) {
   const have = known || s.history.some(x => x.aid === a.id);
   if (!have && f.sure !== name && lookalikes(s, name).length) return `<button class="btn wide" data-act="freenew">${icon('plus')}None of these. Log it as something new</button>`;
   const pick = (act, map, cur, label) => Object.entries(map).map(([k, v]) => `<button type="button" class="opt" data-act="${act}" data-id="${k}" ${pressed(cur === k)}>${label(v)}</button>`).join('');
-  const why = st.state === 'unpaid' && st.why === 'cap' ? `${CATEGORIES[a.cat].stat} rewards are full today.` : st.state === 'cooldown' ? `You already logged this. It pays again in ${duration(st.wait)}.` : 'This already paid out.';
-  return `<div class="panel free"><h3>${have ? 'You already have this one' : 'Something new'}</h3><p class="freename">${esc(known ? a.name : name)}</p>
-  ${have ? `<p class="soft">It counts as your ${CATEGORIES[a.cat].name} activity, with the same rewards and limits however you log it.</p>` : `<fieldset><legend>Category</legend><div class="opts">${pick('freecat', CATEGORIES, f.cat, v => v.name)}</div></fieldset><fieldset><legend>Effort</legend><div class="opts">${pick('freeeffort', EFFORTS, f.effort, v => `${v.name} <span class="num">${v.coins}</span>`)}</div><p class="soft">${e.size}. ${e.hint}.</p></fieldset>`}
-  ${st.state === 'done' && a.schedule === 'once' ? '<p class="soft">You finished this goal already.</p>' : `<button class="btn gold wide" data-act="free">${icon('plus')}${pays ? `<span>Check in for ${e.coins} ${coin} and ${e.xp} ${CATEGORIES[a.cat].stat} XP</span>` : 'Record without a reward'}</button>${pays ? '' : `<p class="soft">${why} It still counts in your history.</p>`}`}</div>`;
+  const pause = justLogged(st, now), why = st.state === 'unpaid' && st.why === 'cap' ? `${CATEGORIES[a.cat].stat} rewards are full today.` : st.state === 'cooldown' ? `You already logged this. It pays again in ${duration(st.wait)}.` : 'This already paid out.';
+  return `<div class="panel free"><h3>${have ? 'You already have this one' : 'One-off deed'}</h3><p class="freename">${esc(known ? a.name : name)}</p>
+  ${have ? `<p class="soft">${known ? '' : 'You logged this before as a one-off deed. '}It counts as your ${CATEGORIES[a.cat].name} activity, with the same rewards and limits however you log it.</p>` : `<fieldset><legend>Category</legend><div class="opts">${pick('freecat', CATEGORIES, f.cat, v => v.name)}</div></fieldset><fieldset><legend>Effort</legend><div class="opts">${pick('freeeffort', EFFORTS, f.effort, v => `${v.name} <span class="num">${v.coins}</span>`)}</div><p class="soft">${e.size}. ${e.hint}.</p></fieldset>`}
+  ${st.state === 'done' && a.schedule === 'once' ? '<p class="soft">You finished this goal already.</p>' : pause ? `<p class="soft">${icon('check')}You logged this a moment ago.${st.state === 'cooldown' ? ` It pays again in ${duration(st.wait)}.` : ''}</p>` : `<button class="btn gold wide" data-act="free">${icon('plus')}${pays ? `<span>Check in: +${e.coins} coins, +${e.xp} hero XP, +${e.xp} ${CATEGORIES[a.cat].stat} XP</span>` : 'Record without a reward'}</button>${pays ? '' : `<p class="soft">${why} It still counts in your history.</p>`}`}
+  ${known ? '' : `<p class="soft">A one-off deed is recorded once. You will find it under Recent, not under My own.</p><button class="btn wide" data-act="reuse" data-id="">${icon('pin')}Make a reusable activity instead</button>`}</div>`;
 }
-export const logFrame = (s, cat, now) => `${sheetHead('What did you do?')}<div class="searchline"><input type="search" id="log-q" aria-label="Search activities or type your own" placeholder="Search, or type anything you did" maxlength="${LIMITS.nameLength}" autocomplete="off" enterkeyhint="done"><span id="log-private">${privateToggle(s)}</span></div><div id="log-cats">${logCats(cat)}</div><div id="log-list">${logList(s, '', cat, now)}</div><div id="log-free"></div>`;
+export const logFrame = (s, cat, now, live) => `<div class="sheettop">${sheetHead('What did you do?')}<div class="searchline"><input type="search" id="log-q" aria-label="Search activities or type your own" placeholder="Search, or type anything you did" maxlength="${LIMITS.nameLength}" autocomplete="off" enterkeyhint="done"></div></div><div class="scroll"><div id="log-private">${privateToggle(s, live)}</div><div id="log-cats">${logCats(cat)}</div><div id="log-list">${logList(s, '', cat, now)}</div><div id="log-free"></div></div>`;
 export const logCats = cat => `<div class="chips tight" role="group" aria-label="Lists">${[['', 'Usual'], ['fav', 'Favorites'], ['recent', 'Recent']].map(([k, n]) => `<button class="chip small" data-act="logcat" data-id="${k}" ${pressed(cat === k)}>${n}</button>`).join('')}</div>${catGrid('logcat', cat)}`;
 export const logPrivate = privateToggle;
 
@@ -202,10 +214,10 @@ export function editor(d, isNew, s) {
   <div class="acts">${isNew || !s.activities.some(a => a.id === d.id) ? '' : `<button type="button" class="btn bad" data-act="delete" data-id="${d.id}">${CATALOG_BY_ID[d.id] ? 'Undo my changes' : 'Delete'}</button>`}<button class="btn gold">${isNew ? 'Create activity' : 'Save changes'}</button></div></form>`;
 }
 
-export const welcome = (s, m, name) => `<div data-stay></div><div class="preview sticky">${makerStage(m)}</div><div><h1 id="sheet-title">Create your hero</h1><p class="soft">Look like yourself, or like nothing on earth. You can change it all later, for free.</p></div>
+export const welcome = (s, m, name) => `<div class="scroll" data-stay><div class="preview sticky">${makerStage(m)}</div><div><h1 id="sheet-title">Create your hero</h1><p class="soft">Look like yourself, or like nothing on earth. You can change it all later, for free.</p></div>
 <label class="f">Your name<input type="text" id="hero-name" maxlength="${LIMITS.playerNameLength}" value="${esc(name)}" placeholder="Hero" autocomplete="off"></label>
 <div class="acts">${makerTools}</div><div id="maker">${makerControls(m)}</div>
-<button class="btn gold wide stickybtn" data-act="begin">Begin the journey</button>`;
+</div><div class="sheetfoot"><button class="btn gold wide" data-act="begin">Begin the journey</button></div>`;
 
 // The large celebration is kept for titles, treasures, rare achievements and every fifth level. Smaller wins get a toast.
 export const isMilestone = r => !!(r.titles.length || r.items.length || (r.levelUp && r.levelUp % 5 === 0) || r.ach.some(a => !['common', 'uncommon'].includes(a.rarity)));

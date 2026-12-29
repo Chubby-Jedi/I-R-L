@@ -1,5 +1,5 @@
 // Plays the real app in Chromium. Parts run on their own, so they can run side by side:
-//   node tests/browser.mjs play | rpg | journey | shop | wardrobe | layout     (no argument: all of them)
+//   node tests/browser.mjs play | taps | rpg | journey | shop | wardrobe | layout     (no argument: all of them)
 // Needs Playwright: npm install, then npx playwright install chromium. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -34,13 +34,15 @@ const shot = async (p, n) => { if (shots) { await p.waitForTimeout(150); await p
 const nav = (p, n) => p.locator('#nav').getByRole('link', { name: n }).click();
 // The shop's filters are menus on a phone and buttons on a wide screen.
 const choose = async (p, what, id) => await p.locator('#shop-list').waitFor() || await p.locator('#shop-' + what).isVisible() ? p.locator('#shop-' + what).selectOption(id) : p.locator(`[data-act=${what === 'aisle' ? 'shopslot' : 'rarity'}][data-id=${id}]`).click();
+// A press within half a second of another at the same spot is a double-tap to the app. People are slower than this script.
+const calm = p => p.waitForTimeout(550);
 const PHONE = { width: 390, height: 844 };
 
 if (part === 'all' || part === 'play') {
   const p = await open(PHONE, { hasTouch: true, acceptDownloads: true });
   await step('create a human', async () => {
     await drawn(p); await p.locator('dialog [data-act=preset][data-id=human]').click(); await p.fill('#hero-name', '<b>Rhea</b>'); await p.click('dialog .sw[data-key=skin] >> nth=4'); assert.equal(await p.inputValue('#hero-name'), '<b>Rhea</b>');
-    await shot(p, 'create'); await p.getByRole('button', { name: 'Begin the journey' }).click(); const s = await save(p); assert.equal(s.name, '<b>Rhea</b>'); assert.equal(s.look.skin, '#8f5736'); assert.ok(await p.getByText('<b>Rhea</b>').first().isVisible());
+    await shot(p, 'create'); await p.getByRole('button', { name: 'Begin the journey' }).click(); await calm(p); const s = await save(p); assert.equal(s.name, '<b>Rhea</b>'); assert.equal(s.look.skin, '#8f5736'); assert.ok(await p.getByText('<b>Rhea</b>').first().isVisible());
   });
   await step('check in with no quest, in three taps', async () => {
     await p.locator('button[data-act=log]:visible').first().click(); await p.locator('#log-cats [data-id=home]').click(); await p.locator('#log-list [data-act=complete]').first().click();
@@ -49,7 +51,7 @@ if (part === 'all' || part === 'play') {
   await step('a custom accomplishment pays, and an accidental repeat does not', async () => {
     await p.fill('#log-q', 'Untangled the fairy lights'); await p.locator('#log-free [data-act=freecat][data-id=creative]').click(); await p.locator('#log-free [data-act=freeeffort][data-id=heroic]').click(); await p.locator('#log-free [data-act=free]').click();
     let s = await save(p); assert.equal(s.history.at(-1).coins, 20); assert.equal(s.catXp.creative, 20); const coins = s.coins;
-    await p.fill('#log-q', 'Untangled the fairy lights'); await p.locator('#log-free [data-act=free]').click(); s = await save(p); assert.equal(s.coins, coins); await p.locator('#sheet [data-act=close]').first().click();
+    await p.fill('#log-q', 'Untangled the fairy lights'); await p.getByText('You logged this a moment ago.').waitFor(); assert.equal(await p.locator('#log-free [data-act=free]').count(), 0, 'no button that would only refuse'); s = await save(p); assert.equal(s.coins, coins); await p.locator('#sheet [data-act=close]').first().click();
   });
   await step('levelling a stat unlocks a title, and it can be equipped', async () => {
     await patch(p, { catXp: { ...(await save(p)).catXp, home: 139 }, xp: 5000, settings: { calm: true, private: false } });
@@ -58,10 +60,10 @@ if (part === 'all' || part === 'play') {
     await p.evaluate(() => document.querySelector('#sheet').open && document.querySelector('#sheet [data-act=close]').click());
   });
   await step('preview, buy, equip, remove and keep an item after a refresh', async () => {
-    await patch(p, { coins: 400 }); await nav(p, 'Shop'); await p.locator('#shop-aisle').selectOption({ index: 2 }); assert.equal(await p.evaluate(() => document.activeElement.id), 'shop-aisle'); await p.locator('.item [data-act=view][data-id=hat-wizard]').first().click(); await drawn(p); assert.equal((await save(p)).equipped.hat, null, 'a preview changes nothing');
+    await patch(p, { coins: 400 }); await nav(p, 'Shop'); await p.locator('#shop-aisle').selectOption({ index: 2 }); assert.equal(await p.evaluate(() => document.activeElement.id), 'shop-aisle'); await p.locator('.item [data-act=view][data-id=hat-wizard]').first().click(); await drawn(p); assert.equal((await save(p)).equipped.hat, null, 'a preview changes nothing'); await calm(p);
     await p.locator('dialog [data-act=buy]').click(); let s = await save(p); assert.equal(s.equipped.hat, 'hat-wizard'); assert.ok(s.coins >= 100 && s.coins < 160); const coins = s.coins; assert.equal(await p.locator('.item [data-id=hat-wizard]').count(), 0, 'gone from the shop at once'); assert.equal(await p.locator('#hide-owned').count(), 0);
     await p.reload(); s = await save(p); assert.deepEqual([s.coins, s.equipped.hat, s.purchased.includes('hat-wizard')], [coins, 'hat-wizard', true]);
-    await nav(p, 'Avatar'); await p.locator('.doll [data-act=slot][data-id=hat]').click(); await p.locator('[data-act=unequip]').click(); assert.equal((await save(p)).equipped.hat, null); await p.locator('[data-act=equip][data-id=hat-wizard]').click(); assert.equal((await save(p)).equipped.hat, 'hat-wizard');
+    await nav(p, 'Avatar'); await p.locator('.doll [data-act=slot][data-id=hat]').click(); await p.locator('[data-act=unequip]').click(); assert.equal((await save(p)).equipped.hat, null); await calm(p); await p.locator('[data-act=equip][data-id=hat-wizard]').click(); assert.equal((await save(p)).equipped.hat, 'hat-wizard');
   });
   await step('become a green alien and keep the same hat, coins and progress', async () => {
     const a = await save(p); await p.locator('[data-act=make]').click(); await p.locator('[data-act=preset][data-id=alien]').click(); await p.locator('[data-act=savelook]').click(); const b = await save(p);
@@ -89,14 +91,81 @@ if (part === 'all' || part === 'play') {
   });
 }
 
+// Fast and repeated taps, undo, availability, messages and dialogs, on a desktop and on a phone.
+if (part === 'all' || part === 'taps') await Promise.all([['desktop', { width: 1360, height: 860 }, {}], ['phone', { width: 400, height: 824 }, { hasTouch: true, isMobile: true }]].map(async ([name, size, extra]) => {
+  let ok = true; const step = async (what, fn) => { if (!ok) return console.log(`skip ${name}: ${what}`); try { await over(); await fn(); passed++; console.log(`ok   ${name}: ${what}`); } catch (e) { ok = false; problems.push(`${name}: ${what}`); await p.screenshot({ path: `${shots ?? '/tmp'}/fail-${name}.png` }); console.log(`FAIL ${name}: ${what}\n     ${e.message.split('\n').slice(0, 5).join('\n     ')}`); } };
+  // Quests vary, and some earn a title. Its celebration opens a moment later and is closed the way a player would.
+  const over = async () => { if (await p.locator('.toast').count()) await p.waitForTimeout(1700); if (await p.locator('.levelup').count()) await p.locator('.levelup [data-act=close]').click(); };
+  const phone = name === 'phone', p = await open(size, extra), press = l => phone ? l.tap() : l.click(), shut = () => press(p.locator('#sheet [data-act=close]').first());
+  const row = (id, box = '#main') => p.locator(`${box} [data-row="${id}"]`), go = (id, box) => row(id, box).locator('[data-act=complete]'), spot = async l => { await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const twice = async (l, wait = 90) => { const [x, y] = await spot(l); if (phone) { await p.touchscreen.tap(x, y); await p.waitForTimeout(wait); await p.touchscreen.tap(x, y); } else { await p.mouse.move(x, y); for (const n of [1, 2]) { await p.mouse.down({ clickCount: n }); await p.mouse.up({ clickCount: n }); await p.waitForTimeout(wait); } } };
+  const tally = async () => { const s = await save(p); return [s.history.length, s.coins, s.xp]; }, age = ms => p.evaluate(ms => { const s = JSON.parse(localStorage.getItem('irl.save')); for (const e of s.history) e.t -= ms; localStorage.setItem('irl.save', JSON.stringify(s)); }, ms), rested = async () => { if (!phone) await p.mouse.move(3, 3); await p.waitForTimeout(3400); };
+  // Every point of the message strip belongs to the strip, and nothing it lies over is out of scrolling reach.
+  const clear = async () => p.evaluate(() => { const t = document.querySelector('#toasts').getBoundingClientRect(), hit = [...document.querySelectorAll('.toast button')].every(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), d = document.querySelector('#sheet[open]');
+    if (d) { const x = d.querySelector('.scroll, .dlg').getBoundingClientRect(); return { n: document.querySelectorAll('.toast').length, hit, over: Math.round(x.bottom - t.top) }; } const nav = document.querySelector('#nav').getBoundingClientRect(), y = scrollY; scrollTo(0, 1e6); const end = document.querySelector('#main .page').lastElementChild.getBoundingClientRect().bottom; scrollTo(0, y); return { n: document.querySelectorAll('.toast').length, hit, over: Math.round(Math.max(end - t.top, nav.width > innerWidth / 2 ? t.bottom - nav.top - 1 : t.left < nav.right - 1 ? 1 : 0)) }; });
+  const isClear = async (n, where) => { const c = await clear(); assert.ok(c.hit && c.over <= 0 && c.n === n, `${where}: ${JSON.stringify(c)}`); };
+  await step('the first creator shows every tab and control clear of its foot', async () => {
+    await drawn(p); const bad = await p.evaluate(async () => { const out = [], box = document.querySelector('.scroll'), foot = () => document.querySelector('.sheetfoot').getBoundingClientRect().top, top = () => box.querySelector('.sticky').getBoundingClientRect().bottom; const n = box.querySelectorAll('[data-act=section]').length; for (let i = 0; i < n; i++) { box.querySelectorAll('[data-act=section]')[i].click(); await new Promise(r => setTimeout(r, 120)); const all = [...box.querySelectorAll('#maker button')]; if (all.length < 10) out.push(`tab ${i} has only ${all.length} buttons`); for (const b of all) { b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); if (!r.width || r.bottom > foot() + 1 || r.top < top() - 1) out.push(`${i} ${b.dataset.id}`); } } return out; });
+    assert.deepEqual(bad, []); await p.getByRole('button', { name: 'Begin the journey' }).click(); await drawn(p); assert.equal(await p.locator('[data-act=log]:visible').count(), 1, 'one Check In'); await shot(p, name + '-home');
+  });
+  await step('Wash dishes pays 5, and the message says where the other 10 came from', async () => {
+    await press(go('dishes')); assert.deepEqual(await tally(), [1, 15, 5]); assert.match(await p.locator('.toast').first().innerText(), /\+15 coins \(5 for the deed, 10 for The First Step\)/); await isClear(2, 'Home, two messages');
+  });
+  await step('with two messages up, a new screen and Check In stay clear', async () => {
+    await nav(p, 'Shop'); await isClear(2, 'Shop'); await shot(p, name + '-shop'); await nav(p, 'Home'); await press(p.locator('[data-act=log]:visible')); await isClear(2, 'Check In'); await shot(p, name + '-messages'); await shut();
+  });
+  await step('a double press on Walk completes Walk only, and the list settles later', async () => {
+    await press(go('water')); await rested(); const [n, coins, xp] = await tally(), order = await p.locator('#main .list').first().locator('.row').evaluateAll(l => l.map(r => r.dataset.row)); assert.equal(order.indexOf('read'), order.indexOf('walk') + 1, order.join());
+    await twice(go('walk')); assert.deepEqual(await tally(), [n + 1, coins + 10, xp + 10]); await shot(p, name + '-double'); await p.waitForTimeout(700); assert.deepEqual(await p.locator('#main .list').first().locator('.row').evaluateAll(l => l.map(r => r.dataset.row)), order, 'nothing moved');
+    await rested(); assert.equal(await p.locator('.finished [data-row=walk]').count(), 1, 'it moves to Completed'); assert.equal(await p.locator('.resting [data-row=dishes]').count(), 1);
+  });
+  await step('undoing the deed that raised the level takes every message about it away', async () => {
+    const before = await tally(); assert.equal(await p.locator('#lv').textContent(), '1'); await press(go('read')); assert.equal(await p.locator('#lv').textContent(), '2'); await p.locator('.toast', { hasText: 'Level 2!' }).waitFor(); await p.waitForTimeout(700); await shot(p, name + '-level'); await press(p.locator('.toast button'));
+    assert.deepEqual(await tally(), before); assert.equal(await p.locator('#lv').textContent(), '1'); assert.equal(await p.getByText('Level 2!').count(), 0); assert.equal(await p.locator('.toast').count(), 1); assert.equal(await go('read').count(), 1, 'Read is open again'); await nav(p, 'Shop'); await p.fill('#shop-q', 'level 2'); assert.equal(await p.getByText('Level 2!').count(), 0); await p.fill('#shop-q', ''); await nav(p, 'Home');
+  });
+  await step('two deliberate presses on two quests complete both', async () => {
+    const n = (await tally())[0], a = await spot(go('read')), b = await spot(go('teeth')), at = phone ? p.touchscreen.tap.bind(p.touchscreen) : p.mouse.click.bind(p.mouse); const [x, y] = await spot(go('read')); await at(x, y); const r = await go('teeth').boundingBox(); await at(r.x + r.width / 2, r.y + r.height / 2); assert.ok(a && b); const s = await save(p); assert.equal(s.history.length, n + 2); assert.deepEqual(s.history.slice(-2).map(e => e.aid), ['read', 'teeth']);
+  });
+  await step('a double press in Check In and in Activities also counts once', async () => {
+    await rested(); await press(p.locator('[data-act=log]:visible')); let n = (await tally())[0]; await twice(p.locator('#log-list [data-act=complete]').first()); assert.equal((await tally())[0], n + 1); await shut(); await nav(p, 'Activities'); await press(p.locator('[data-act=cat][data-id=creative]').first()); n = (await tally())[0]; await twice(p.locator('#act-list [data-act=complete]').nth(2)); assert.equal((await tally())[0], n + 1);
+  });
+  await step('daily, weekly and cooling deeds look and act the same on every screen', async () => {
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('irl.save')); const w = s.activities.find(a => a.pinned && a.schedule === 'weekly'); window.__w = w?.id; }); const weekly = await p.evaluate(() => window.__w), look = async (id, box) => row(id, box).first().evaluate(r => [r.className.match(/is-\w+/)[0], r.querySelector('.note').textContent.trim(), !!r.querySelector('[data-act=complete],[data-act=again]')].join('|')); await nav(p, 'Home'); await row('dishes').waitFor(); if (weekly && await go(weekly).count()) await press(go(weekly).first()); await over(); const ids = ['dishes', 'walk', ...(weekly && await row(weekly).count() ? [weekly] : [])]; assert.equal(ids.length, 3, 'a weekly deed is on the board');
+    for (const id of ids) { await nav(p, 'Home'); const home = await look(id); assert.match(home, /\|false$/, home); await nav(p, 'Activities'); await press(p.locator('[data-act=cat][data-id=recent]')); assert.equal(await look(id, '#act-list'), home); await press(p.locator('[data-act=log]:visible')); await press(p.locator('#log-cats [data-id=recent]')); assert.equal(await look(id, '#log-list'), home); await shut(); } assert.equal(await p.getByText('Log again').count(), 0); await shot(p, name + '-recent');
+  });
+  await step('a repeat without a reward is offered only when it works, and says so first', async () => {
+    const typed = async () => { await press(p.locator('[data-act=log]:visible')); await p.fill('#log-q', 'Wash dishes'); }; await age(120000); await p.reload(); await typed(); await p.getByText('Record without a reward').waitFor(); await p.getByText(/It pays again in/).waitFor(); const [n, coins, xp] = await tally(); await calm(p); await press(p.locator('#log-free [data-act=free]')); assert.deepEqual(await tally(), [n + 1, coins, xp]); await p.fill('#log-q', 'Wash dishes'); await p.getByText('You logged this a moment ago.').waitFor(); assert.equal(await p.locator('#log-free [data-act=free]').count(), 0); await shut();
+  });
+  await step('Check In keeps its close and search in place, and Escape gives focus back', async () => {
+    const opener = p.locator('[data-act=log]:visible'); await opener.focus(); await p.keyboard.press('Enter'); const at = () => p.evaluate(() => ['#sheet [data-act=close]', '#log-q'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.top), document.querySelector(q).contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))]; })), a = await at(); await p.locator('#log-list .row').last().scrollIntoViewIfNeeded(); await p.evaluate(() => { const s = document.querySelector('.scroll'); s.scrollTop = s.scrollHeight; }); assert.ok(await p.evaluate(() => document.querySelector('.scroll').scrollTop > 0), 'the results scroll'); assert.deepEqual(await at(), a); assert.ok(a.every(x => x[1])); await shot(p, name + '-scrolled');
+    await p.keyboard.press('Escape'); assert.ok(!await p.locator('#sheet').evaluate(d => d.open)); assert.equal(await p.evaluate(() => document.activeElement.dataset.act), 'log');
+  });
+  await step('a one-off deed says what it is, shows both kinds of XP, and can become reusable', async () => {
+    await press(p.locator('[data-act=log]:visible')); await p.fill('#log-q', 'Untangled the fairy lights'); await p.getByRole('heading', { name: 'One-off deed' }).waitFor(); assert.match(await p.locator('#log-free [data-act=free]').innerText(), /\+5 coins, \+5 hero XP, \+5 \w+ XP/); const xp = (await tally())[2]; await calm(p); await press(p.locator('#log-free [data-act=free]')); assert.equal((await tally())[2], xp + 5); await shut(); await p.reload();
+    await nav(p, 'Activities'); await press(p.locator('[data-act=cat][data-id=mine]')); await p.getByText('One-off deeds you typed in Check In are kept under Recent').waitFor(); await press(p.locator('[data-act=cat][data-id=recent]')); const r = p.locator('#act-list .row', { hasText: 'Untangled the fairy lights' }); assert.match(await r.innerText(), /One-off/); await press(r.locator('[data-act=reuse]')); assert.equal(await p.inputValue('#ed-name'), 'Untangled the fairy lights'); await press(p.locator('#edit-form button.gold')); await press(p.locator('[data-act=cat][data-id=mine]')); const mine = p.locator('#act-list .row'); assert.equal(await mine.count(), 1); assert.match(await mine.getAttribute('class'), /is-(cooldown|done)/, 'and it does not pay twice');
+  });
+  await step('guest labels say demo, and a guest keeps everything after a reload', async () => {
+    await nav(p, 'Home'); await p.getByText('Shared to demo profile').waitFor(); await p.locator('#nav .dot.demo').waitFor(); assert.match(await p.locator('#nav .dot').innerText(), /2 demo/); const a = await save(p); await p.reload(); assert.deepEqual(await save(p), a); await nav(p, 'Fellowship'); await press(p.getByRole('button', { name: 'My profile' })); assert.ok(await p.locator('.hist li').count() > 2, 'shared deeds are where the label says');
+  });
+  await step('day one is claimed and worn, suggestions switch off, and the shop still counts right', async () => {
+    await nav(p, 'Home'); await press(p.locator('.gift [data-act=claim]')); await p.waitForTimeout(700); await press(p.getByRole('button', { name: 'Equip now' })); assert.equal((await save(p)).equipped.hat, 'journey-cap'); await press(p.locator('[data-act=quests]').first()); await press(p.locator('[data-act=questcount][data-key=daily][data-id="0"]')); await shut(); assert.equal(await p.getByRole('heading', { name: 'Fresh today' }).count(), 0);
+    const s = await save(p), ach = { ...s.achievements }; delete ach.outfit; await patch(p, { coins: 20, achievements: ach }); const see = async () => { await nav(p, 'Shop'); await p.fill('#shop-q', "Dyer's Blue Tunic"); await press(p.locator('.item .pic').first()); }; await see(); assert.equal(await p.locator('dialog [data-act=buy]').count(), 0); await p.getByText('You need 5 more coins').waitFor(); await shut(); await nav(p, 'Home'); await patch(p, { coins: 30 }); await see(); await press(p.locator('dialog [data-act=buy]')); await p.getByText('Properly Outfitted, +10 coins').waitFor(); const e = await save(p); assert.equal(e.coins, 15); assert.equal(e.equipped.shirt, e.purchased.at(-1)); await isClear(1, 'after buying');
+  });
+  await step('undo is still in reach during a big celebration, and ends it', async () => {
+    await nav(p, 'Home'); const s = await save(p); await patch(p, { catXp: { ...s.catXp, home: 139 }, titles: s.titles.filter(t => t !== 'home-lv5') }); const before = await save(p); await nav(p, 'Activities'); await p.fill('#act-q', 'light bulb'); await press(p.locator('#act-list [data-act=complete][data-id=home-bulb]')); await p.locator('.levelup').waitFor(); await isClear(1, 'celebration'); await shot(p, name + '-celebration'); await press(p.locator('.toast button')); assert.ok(!await p.locator('#sheet').evaluate(d => d.open)); const after = await save(p); assert.deepEqual([after.coins, after.xp, after.titles, after.catXp], [before.coins, before.xp, before.titles, before.catXp]);
+  });
+  await p.context().close();
+}));
+
 if (part === 'all' || part === 'rpg') {
   story = true; const p = await open(PHONE, { hasTouch: true }); await p.getByRole('button', { name: 'Begin the journey' }).click();
-  const log = async text => { if (!await p.locator('#log-q').isVisible()) await p.locator('button[data-act=log]:visible').first().click(); await p.fill('#log-q', text); };
+  const log = async text => { await calm(p); if (!await p.locator('#log-q').isVisible()) await p.locator('button[data-act=log]:visible').first().click(); await p.fill('#log-q', text); await calm(p); };
   const shut = () => p.locator('#sheet [data-act=close]').first().click();
   await step('the post office pays once, whether it is tapped or typed', async () => {
     await nav(p, 'Activities'); await p.fill('#act-q', 'post office'); await p.locator('#act-list [data-act=complete][data-id=work-post-office]').tap(); let s = await save(p); const { coins, xp } = s; assert.ok(coins > 0);
     await log('post office'); await p.getByText('Is it one of these?').waitFor(); assert.ok(await p.locator('#log-list [data-row=work-post-office].is-cooldown').count(), 'its cooldown shows'); assert.equal(await p.locator('#log-free [data-act=freecat]').count(), 0, 'no new activity is offered');
-    await p.locator('#log-free [data-act=free]').tap(); s = await save(p); assert.deepEqual([s.coins, s.xp], [coins, xp], 'the second time pays nothing'); assert.equal(s.history.at(-1).aid, 'work-post-office'); assert.equal(s.history.length, 1, 'and seconds later it is taken for a slip');
+    assert.equal(await p.locator('#log-free [data-act=free]').count(), 0, 'seconds later it is taken for a slip'); await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('irl.save')); s.history.at(-1).t -= 90000; localStorage.setItem('irl.save', JSON.stringify(s)); }); await p.reload(); await log('post office');
+    await p.getByText('Record without a reward').waitFor(); await p.locator('#log-free [data-act=free]').tap(); s = await save(p); assert.deepEqual([s.coins, s.xp], [coins, xp], 'the second time pays nothing'); assert.equal(s.history.at(-1).aid, 'work-post-office'); assert.equal(s.history.length, 2);
     for (const said of ['Post-office!', 'mailed a package', 'post ofice']) { await log(said); await p.locator('#log-list [data-row=work-post-office]').waitFor(); }
     await shot(p, 'rpg-lookalike'); await shut();
   });
@@ -108,7 +177,7 @@ if (part === 'all' || part === 'rpg') {
     await p.locator('#ed-like [data-act=usethis]').first().click(); await p.locator('#act-list [data-row=work-post-office]').waitFor(); assert.ok(!await p.locator('#sheet').evaluate(d => d.open));
   });
   await step('undo gives the row its button back', async () => {
-    await p.fill('#act-q', 'geocach'); await p.locator('#act-list [data-act=complete][data-id=explore-geocache]').tap(); const r = p.locator('#act-list [data-row=explore-geocache]'); assert.doesNotMatch(await r.getAttribute('class'), /is-ready/); await p.locator('.toast button').last().click(); await p.waitForFunction(() => document.querySelector('#act-list [data-act=complete][data-id=explore-geocache]')); assert.ok(!(await save(p)).history.some(e => e.aid === 'explore-geocache'));
+    await p.fill('#act-q', 'geocach'); await p.locator('#act-list [data-act=complete][data-id=explore-geocache]').tap(); const r = p.locator('#act-list [data-row=explore-geocache]'); assert.doesNotMatch(await r.getAttribute('class'), /is-ready/); await p.waitForTimeout(700); await p.locator('.toast button').last().click(); await p.waitForFunction(() => document.querySelector('#act-list [data-act=complete][data-id=explore-geocache]')); assert.ok(!(await save(p)).history.some(e => e.aid === 'explore-geocache'));
   });
   await step('level 100 celebrates, grants the mythic reward, and survives a refresh', async () => {
     const cur = await save(p); await nav(p, 'Home'); await patch(p, { catXp: { ...cur.catXp, home: 25639 }, titles: [...cur.titles, 'home-4'], settings: { calm: true, private: false } }); await nav(p, 'Activities'); await p.fill('#act-q', 'light bulb'); await p.locator('#act-list [data-act=complete][data-id=home-bulb]').tap(); await p.waitForSelector('.levelup.grand.k-mythic', { timeout: 6000 }); await shot(p, 'rpg-mastery'); await shut();
@@ -173,7 +242,7 @@ if (part === 'all' || part === 'shop') {
     const { COLLECTION } = await import('../js/data/collection.js');
     for (const slot in SLOTS) {
       const c = COLLECTION.filter(c => c.slot === slot && !c.reward).at(-1); if ((await save(p)).coins < 2000) { await nav(p, 'Home'); await patch(p, { coins: 9999 }); await nav(p, 'Shop'); } await choose(p, 'aisle', 'all'); await choose(p, 'rarity', c.rarity); while (!await p.locator(`.item [data-act=view][data-id=${c.id}]`).count()) await p.locator('[data-act=shopmore]').click();
-      const was = await save(p); await p.locator(`.item [data-act=view][data-id=${c.id}]`).first().click(); await drawn(p); assert.ok(await p.locator('dialog').getByText(c.desc).count(), c.id + ' shows its description'); assert.deepEqual((await save(p)).equipped, was.equipped); assert.ok(await p.locator('dialog [data-act=buy]').count(), `${c.id}: ${(await p.locator('dialog').innerText()).slice(0, 200)}`); await p.locator('dialog [data-act=buy]').click();
+      const was = await save(p); await p.locator(`.item [data-act=view][data-id=${c.id}]`).first().click(); await drawn(p); assert.ok(await p.locator('dialog').getByText(c.desc).count(), c.id + ' shows its description'); assert.deepEqual((await save(p)).equipped, was.equipped); await calm(p); assert.ok(await p.locator('dialog [data-act=buy]').count(), `${c.id}: ${(await p.locator('dialog').innerText()).slice(0, 200)}`); await p.locator('dialog [data-act=buy]').click();
       const s = await save(p); assert.equal(s.spent - was.spent, c.price, c.id); assert.equal(s.equipped[slot], c.id); assert.equal(await p.locator(`.items [data-id=${c.id}]`).count(), 0, c.id + ' left the shop');
     }
   });
@@ -199,7 +268,7 @@ if (part === 'all' || part === 'wardrobe') {
         const was = (await save(p)).equipped; if (was[slot] === c.id) continue; await drawn(p); const before = await picture();
         await p.locator(`.wardrobe [data-act=equip][data-id=${c.id}]`).click(); await drawn(p); assert.deepEqual((await save(p)).equipped, { ...was, [slot]: c.id }, c.id); assert.notEqual(await picture(), before, c.id); n++;
       }
-      if (!SLOTS[slot].required) { await p.locator('.wardrobe [data-act=unequip]').click(); assert.equal((await save(p)).equipped[slot], null); }
+      if (!SLOTS[slot].required) { await calm(p); await p.locator('.wardrobe [data-act=unequip]').click(); assert.equal((await save(p)).equipped[slot], null); }
     }
     console.log(`     ${n} items worn`); assert.ok(n >= COSMETICS.filter(c => c.slot !== 'background' && !c.pieces).length - 3);
   });

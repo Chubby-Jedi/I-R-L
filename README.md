@@ -82,7 +82,7 @@ npm install && npx playwright install chromium
 npm run test:browser
 ```
 
-They split into `play`, `rpg`, `journey`, `shop`, `wardrobe` and `layout`, for example `node tests/browser.mjs wardrobe`.
+They split into `play`, `taps`, `rpg`, `journey`, `shop`, `wardrobe` and `layout`, for example `node tests/browser.mjs wardrobe`.
 
 `npm test` also checks the database rules when it finds a disposable Postgres on port 5544, and marks them as skipped when it does not. Never point it at the real project. One way to start such a database:
 

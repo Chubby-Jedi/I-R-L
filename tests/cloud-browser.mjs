@@ -23,9 +23,9 @@ const local = p => p.evaluate(() => { const id = localStorage.getItem('irl.accou
 const remote = async who => (await cloud.rpc(await cloud.user(who), 'my_account')).state;
 const signIn = async (p, who) => { cloud.state.next = who; await p.locator('.google:visible').first().click(); await p.waitForFunction(() => !location.search && document.querySelector('.google') === null || document.querySelector('dialog[open]')); };
 const calm = p => p.waitForSelector('#top .cloud.saved', { state: 'attached' });
-const begin = async (p, name) => { await p.fill('#hero-name', name); await p.click('[data-act=begin]'); };
+const begin = async (p, name) => { await p.fill('#hero-name', name); await p.click('[data-act=begin]'); await p.waitForTimeout(550); };
 const settled = async (p, who, test) => { for (let i = 0; i < 60; i++) { if (test(await remote(who))) return; await p.waitForTimeout(150); } throw new Error('the cloud never caught up'); };
-const log = async (p, k = 0) => { await p.locator('button[data-act=log]:visible').first().click(); await p.locator('#log-cats [data-id=home]').click(); await p.locator('#log-list [data-act=complete]').nth(k).click(); await p.evaluate(() => document.querySelector('#sheet').close()); };
+const log = async (p, k = 0) => { await p.waitForTimeout(550); await p.locator('button[data-act=log]:visible').first().click(); await p.waitForTimeout(550); await p.locator('#log-cats [data-id=home]').click(); await p.locator('#log-list [data-act=complete]').nth(k).click(); await p.evaluate(() => document.querySelector('#sheet').close()); };
 const settings = async p => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.locator('[data-act=settings]').click(); };
 
 let a, b;
@@ -34,7 +34,7 @@ await step('the welcome page fits phones and desktops', async () => {
   for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
     const p = await device({ width: w, height: h }); await p.waitForSelector('.landing canvas.hero[data-ready=""]'); await shot(p, `welcome-${w}`);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll at ' + w); const g = await p.locator('.google').boundingBox(); assert.ok(g.x >= 0 && g.x + g.width <= w && g.y + g.height <= h, `sign-in button on screen at ${w}: ${JSON.stringify(g)}`);
-    if (w === 390) { const was = await p.locator('.cast b').textContent(); await p.locator('.dots button').nth(2).click(); assert.notEqual(await p.locator('.cast b').textContent(), was); await p.waitForFunction(x => document.querySelector('.cast b').textContent !== x, 'Alien, black tie'); }
+    if (w === 390) { const was = await p.locator('.cast b').textContent(); await p.locator('.dots button').nth(2).click(); assert.notEqual(await p.locator('.cast b').textContent(), was); await p.waitForFunction(x => document.querySelector('.cast b').textContent !== x, 'Alien, black tie', { timeout: 9000 }); }
     await p.context().close();
   }
 });

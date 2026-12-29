@@ -113,5 +113,16 @@
 @media(max-width:520px){.post{grid-template-columns:auto minmax(0,1fr);padding:12px}.banner{margin:-12px -12px 0}.face.large{width:68px;height:68px}.trophy{grid-column:1/-1;justify-self:center}.trophy .badgeart{--size:92px}.quest{flex-wrap:wrap;gap:12px;padding:12px}.questpic{width:84px;height:84px}.quest{align-items:flex-start;position:relative}.quest .grow{flex:1 1 180px}.quest>:last-child:not(.grow){position:absolute;left:12px;top:104px;width:84px;text-align:center}.quest h1{font-size:26px}.medals{grid-template-columns:1fr 1fr}.medal{padding:12px 8px}.days{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}
 @media(max-width:360px){.days{grid-template-columns:1fr 1fr}.medal .badgeart{--size:76px}}
 /* shop filters: menus on a phone, buttons where there is room */
-.picks{display:none;grid-template-columns:1.5fr 1fr;gap:10px}.picks select{width:100%;min-height:48px;padding:0 10px;border-radius:12px;background:#10143a;color:var(--ink);border:1px solid #4b4f86;font-weight:700;font-size:16px;text-overflow:ellipsis}
-@media(max-width:699px){.picks{display:grid}.filters{display:none!important}.searchline:has(#shop-q){flex-wrap:nowrap}.searchline:has(#shop-q) input{min-width:0;flex:1}.searchline:has(#shop-q) .chip{white-space:nowrap;padding:0 10px}}
+.shopmenus{display:none;grid-template-columns:1.5fr 1fr;gap:10px}.shopmenus select{width:100%;min-height:48px;padding:0 10px;border-radius:12px;background:#10143a;color:var(--ink);border:1px solid #4b4f86;font-weight:700;font-size:16px;text-overflow:ellipsis}
+@media(max-width:699px){.shopmenus{display:grid}.filters{display:none!important}.searchline:has(#shop-q){flex-wrap:nowrap}.searchline:has(#shop-q) input{min-width:0;flex:1}.searchline:has(#shop-q) .chip{white-space:nowrap;padding:0 10px}}
+
+/* what can be done now, what is resting and what is finished */
+.group{border-top:1px solid #353b78;padding-top:16px}.group h2{display:flex;align-items:center;gap:9px;font-size:21px}.group h2 .i{width:21px;height:21px}.resting h2{color:#a9c1ff}.finished h2{color:#ffd98a}
+.record{flex:none;font-size:15px;padding:6px 11px}.oneoff{display:inline-block;font:800 12.5px/1 "Alegreya Sans",sans-serif;padding:3px 6px;margin-right:3px;border-radius:6px;background:#2f3777;color:#dfe3ff}
+.free .soft .i{display:inline-block;width:17px;height:17px;vertical-align:-3px;margin-right:6px;color:var(--gold)}
+
+/* artwork still on its way: a quiet shimmer in the tile, and a line of text in the large preview */
+:is(.presets,.picks,.preview,.stage) canvas.hero:not([data-ready]){border-radius:10px;background:linear-gradient(100deg,#ffffff08 35%,#ffffff24 50%,#ffffff08 65%) 0 0/250% 100%;animation:waiting 1.4s linear infinite}
+:is(.preview,.stage):has(canvas.hero:not([data-ready])){background:#18214f}
+:is(.preview,.stage):has(canvas.hero:not([data-ready]))::after{content:"Your hero is getting dressed\2026";position:absolute;z-index:4;left:0;right:0;top:50%;text-align:center;font:700 20px/1.2 var(--serif);color:var(--cream);text-shadow:0 2px 4px #0b0e20;animation:appear .2s .25s backwards}
+@keyframes waiting{from{background-position:100% 0}to{background-position:-60% 0}}

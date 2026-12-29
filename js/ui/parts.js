@@ -2,6 +2,7 @@
 import { CATEGORIES } from '../data/activities.js';
 import { ACHIEVEMENTS } from '../data/progression.js';
 import { JOURNEY } from '../data/journeys.js';
+import { WEEKLY_GOALS } from '../data/config.js';
 import { SLOTS, RARITIES, slotName } from '../data/cosmetics.js';
 import { levelOf, owns, priceOf, wearing, tryOn } from '../core/game.js';
 import { hero, scene, CROPS } from '../core/art.js';
@@ -27,6 +28,11 @@ export const rarityTag = r => `<span class="rtag k-${r}">${RARITIES[r].name}</sp
 // One sentence for every way something can be unlocked.
 export const need = r => r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
 export const more = (act, left) => left > 0 ? `<button class="btn" data-act="${act}">Show more (${left})</button>` : '';
+
+// Where a deed's coins came from: "5 for the deed, 10 for The First Step".
+const GOAL = Object.fromEntries(WEEKLY_GOALS.map(g => [g.id, g]));
+export const won = a => `${a.name}${a.coins ? `, +${a.coins} coins` : ''}`; // an achievement as the messages name it
+export const coinSources = e => [...(e.coins ? [`${e.coins} for the deed`] : []), ...e.ach.map(id => ACH[id]).filter(a => a?.coins).map(a => `${a.coins} for ${a.name}`), ...e.goals.map(id => GOAL[id]).filter(Boolean).map(g => `${g.coins} for the weekly goal "${g.name}"`)].join(', ');
 
 export const without = eq => ({ ...eq, hat: null, face: null, gloves: null, back: null, held: null, neck: null, pet: null, aura: null });
 export function preview(s, c) {

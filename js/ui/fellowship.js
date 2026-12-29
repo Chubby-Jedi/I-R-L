@@ -53,14 +53,14 @@ function relation(f, p) {
 export const searchResults = (f, ui) => !ui.query.trim() ? '' : ui.results.length ? `<ul class="list">${ui.results.map(p => person(p, relation(f, p))).join('')}</ul>` : `<p class="empty">No player has that username.</p>`;
 
 export function fellowship(s, ui, now, f, username) {
-  const tabs = [['feed', 'Feed'], ['friends', `Friends${f?.incoming.length ? ` (${f.incoming.length} new)` : ''}`], ['me', 'My profile']];
-  const head = `<div class="head"><h1>Fellowship</h1></div>${f?.demo ? `<p class="demo"><b>Demo.</b> Everyone here is fictional and lives only on this device. Nothing you do is sent to anyone.</p>` : ''}<div class="chips" role="group" aria-label="Fellowship sections">${tabs.map(([k, n]) => `<button class="chip" data-act="feltab" data-id="${k}" ${pressed(ui.fel === k)}>${n}</button>`).join('')}</div>`;
+  const tabs = [['feed', 'Feed'], ['friends', `Friends${f?.incoming.length ? ` (${f.incoming.length} ${f.demo ? 'demo' : 'new'})` : ''}`], ['me', 'My profile']];
+  const head = `<div class="head"><h1>Fellowship</h1></div>${f?.demo ? `<p class="demo"><b>Demo.</b> Everyone here is fictional and lives only on this device. Nothing you do is sent to anyone. Check-ins you share appear only in My profile, so you can see how sharing would look.</p>` : ''}<div class="chips" role="group" aria-label="Fellowship sections">${tabs.map(([k, n]) => `<button class="chip" data-act="feltab" data-id="${k}" ${pressed(ui.fel === k)}>${n}</button>`).join('')}</div>`;
   if (!f) return `<div class="page">${head}<p class="panel empty">Gathering the fellowship…</p></div>`;
   return `<div class="page narrow">${head}${ui.fel === 'feed' ? feed(f, now) : ui.fel === 'friends' ? friends(f, ui) : me(s, now, username)}</div>`;
 }
 const feed = (f, now) => f.feed.length ? `<ul class="list">${f.feed.map(e => post(f.friends.find(p => p.id === e.who), e, now)).join('')}</ul>` : `<p class="panel empty">${f.friends.length ? 'All quiet for now.' : 'Add a friend and their good news will show up here.'}</p>`;
 const friends = (f, ui) => `<section class="panel"><h2>Find a player</h2><input type="search" id="friend-q" aria-label="Search by username" placeholder="Search by username" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(ui.query)}">${f.demo ? '<p class="soft">Try "lark", "priya", "finn" or "yuki". Demo players accept after a few seconds.</p>' : ''}<div id="friend-results">${searchResults(f, ui)}</div></section>
-  ${f.incoming.length ? `<section class="list"><h2>Friend requests</h2><ul class="list">${f.incoming.map(p => person(p, relation(f, p))).join('')}</ul></section>` : ''}
+  ${f.incoming.length ? `<section class="list"><h2>${f.demo ? 'Demo friend requests' : 'Friend requests'}</h2><ul class="list">${f.incoming.map(p => person(p, relation(f, p))).join('')}</ul></section>` : ''}
   ${f.sent.length ? `<section class="list"><h2>Sent</h2><ul class="list">${f.sent.map(p => person(p, relation(f, p))).join('')}</ul></section>` : ''}
   <section class="list"><h2>Friends</h2>${f.friends.length ? `<ul class="list">${f.friends.map(p => person(p, act('profile', p.id, 'View'))).join('')}</ul>` : '<p class="panel empty">No friends here yet.</p>'}</section>
   ${f.blocked.length ? `<section class="list"><h2>Blocked</h2><ul class="list">${f.blocked.map(p => `<li class="row person"><div class="txt"><b>${esc(p.name)}</b><small>@${esc(p.username)}</small></div>${act('unblock', p.id, 'Unblock')}</li>`).join('')}</ul></section>` : ''}`;
