@@ -25,6 +25,11 @@ Then open http://localhost:8080.
 - **Quests** are suggested each day, week and month from a catalog of 551 activities, leaning toward the interests a player picks and matched to how often each deed happens in real life.
 - **Paths** are 56 chains of three to five tiers. Each takes one step a day at most, waits as long as it has to, and pays a prize for every finished tier. Health paths use a goal the player sets. Any catalog activity can be logged at any time.
 - **Adventurer's Journey** gives one reward on each day a player shows up. Missed days change nothing.
+- **Weekly quests** have their own tab on Home. Up to six can be pinned. A pin leaves when its quest is done or the week ends.
+- **Exceptional Effort** adds 25% to a deed from today, three times a day at most, once per activity. Exercise, food, sleep, spending and screen time are left out. The numbers are in `BOOST` in `js/data/config.js`, and again in the `boost_rules` table, which `tools/build-catalog-sql.mjs` fills from there.
+- **Colors:** hats, tops, armor, legwear, shoes, gloves, capes, wings and horns can be recolored for free, in up to three parts. Colors are saved per item and never make a new item.
+- **Collections** counts every item once, from the catalog. Friend rewards and retired or limited items are shown beside the total and never hold it back.
+- **Invites** need an account. A friend counts after a finished hero and five paid deeds on three different days, by the server's clock.
 - **Days off** cost nothing. There are no streaks to break.
 
 ## Where things live
@@ -43,6 +48,10 @@ Then open http://localhost:8080.
 | `js/data/artwork.js` | How each picture file fits the hero |
 | `js/data/progression.js` | Titles and achievements |
 | `js/core/game.js` | The rules, as pure functions |
+| `js/core/colors.js`, `js/data/dyes.js`, `swatches.js` | Item colors: the rules, which paint each item is made of, and the palette |
+| `js/core/boost.js`, `js/core/collection.js` | Exceptional Effort, and the collection counts |
+| `js/data/referrals.js`, `js/ui/invite.js` | Friend rewards. The rules that matter are in `supabase/1-schema.sql` |
+| `js/ui/feedback.js` | The tester feedback form and the admin's reading page |
 | `js/core/quests.js`, `journey.js` | Suggested quests and login rewards |
 | `js/cloud/` | Google sign-in, syncing, joining two devices' progress |
 | `supabase/` | Database rules and the setup guide |
@@ -61,7 +70,7 @@ Then open http://localhost:8080.
 
 Every cosmetic is a separate layer, never a finished character. To replace one, save a new PNG over the old file: same name, same size (320 x 608, or 512 x 608 for wide items), fully opaque or fully clear pixels, at most 255 colors. Positions are in `art-tests/template-v3/template.json`. The programs that draw the current set are in `tools/hero-art/`.
 
-To add a cosmetic, add a line to `cosmetics.js` and its picture at `assets/pixel/items/<slot>/<id>.png`. The tests fail if either half is missing. Never rename an id that has shipped, because saves refer to it.
+To add a cosmetic, add a line to `cosmetics.js` and its picture at `assets/pixel/items/<slot>/<id>.png`. For hats, clothes, gloves, capes and wings, then run `node tools/build-dyes.mjs` so the item can be recolored. If it can be hidden under other clothes, list it in `HIDDEN_BY` in `artwork.js`. The tests fail if any of this is missing. Never rename an id that has shipped, because saves refer to it.
 
 ## Saves
 
@@ -85,7 +94,7 @@ npm install && npx playwright install chromium
 npm run test:browser
 ```
 
-They split into `play`, `taps`, `rpg`, `journey`, `shop`, `wardrobe`, `paths` and `layout`, for example `node tests/browser.mjs wardrobe`.
+They split into `play`, `taps`, `rpg`, `journey`, `shop`, `wardrobe`, `paths`, `beta` and `layout`, for example `node tests/browser.mjs wardrobe`.
 
 `npm test` also checks the database rules when it finds a disposable Postgres on port 5544, and marks them as skipped when it does not. Never point it at the real project. One way to start such a database:
 
@@ -102,6 +111,8 @@ Set `PGURL` to use a database elsewhere. Sign-in is a stand-in there; the databa
 ```bash
 node tests/cloud-browser.mjs
 ```
+
+`node tests/preview.mjs iphone` (or `android`) tries items on under bad conditions: slow or failing downloads, too little memory, private browsing, hurried taps. It is Chromium imitating a phone, so check a real one before a release.
 
 `node tools/build-preview.mjs <folder>` makes a copy for hosting elsewhere. Add `showcase` to unlock everything in it.
 

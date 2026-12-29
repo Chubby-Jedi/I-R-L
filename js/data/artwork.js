@@ -80,7 +80,7 @@ export const UNBLINKING = ['closed', 'hollow', 'starry', 'lens']; // eyes with n
 
 // What hides what. Trying on a piece takes these off the picture first, or the page would show the jacket and not the shirt
 // that was tapped. Read it as: to see a <slot>, put aside this slot if it holds one of these (true: whatever it holds).
-// tests/preview.test.js measures the artwork and fails if a piece can be hidden that is not listed here.
+// tests/beta.test.js measures the artwork and fails if a piece can be hidden that is not listed here.
 export const HIDDEN_BY = {
   hat: { held: ['relic-health'] },
   shirt: { jacket: true, neck: ['journey-scarf'] },

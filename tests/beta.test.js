@@ -1,7 +1,7 @@
 // Item colors, Exceptional Effort, pinned weekly quests, collections, friend rewards and the preview rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { readPng } from './png.mjs';
 import { newSave, validate } from '../js/core/save.js';
 import * as game from '../js/core/game.js';
@@ -10,6 +10,7 @@ import { cleanColors, setColors, partsOf, wornColors } from '../js/core/colors.j
 import { collection, collectedPct } from '../js/core/collection.js';
 import { pinnedWeekly, toggleWeeklyPin, weeklyQuest } from '../js/core/quests.js';
 import { merge } from '../js/cloud/merge.js';
+import { unpack } from '../js/core/png.js';
 import { createComposer, dyeRamp } from '../js/core/avatar.js';
 import { publicProfile } from '../js/social/privacy.js';
 import { cleanPerson } from '../js/social/live.js';
@@ -48,6 +49,13 @@ test('a preview changes nothing: not the outfit, not the coins, not what is owne
   const s = fresh(); s.coins = 9999; s.purchased = ['jacket-titan']; s.equipped.jacket = 'jacket-titan'; const was = JSON.stringify(s);
   for (const c of COSMETICS) game.showOff(s.equipped, c); assert.equal(JSON.stringify(s), was);
   assert.deepEqual(game.showOff(s.equipped, BY_ID['shirt-stripe']).off, ['jacket-titan']); assert.deepEqual(game.showOff(s.equipped, BY_ID['hat-wizard']).off, []);
+});
+
+test('the canvas-free decoder reads every picture exactly like the canvas would', async () => {
+  const real = globalThis.fetch; globalThis.fetch = async u => { const b = readFileSync(u); return { arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+  try { const all = readdirSync(PIX, { recursive: true }).filter(f => f.endsWith('.png')); assert.ok(all.length > 600);
+    for (const f of all) { const u = new URL(f, PIX), a = await unpack(u), b = readPng(readFileSync(u)); assert.deepEqual([a.w, a.h], [b.w, b.h], f); for (let i = 0; i < b.px.length; i++) if ((b.px[i] >>> 24 < 128 ? 0 : b.px[i]) !== a.px[i]) assert.fail(f); }
+  } finally { globalThis.fetch = real; }
 });
 
 // ---- colors

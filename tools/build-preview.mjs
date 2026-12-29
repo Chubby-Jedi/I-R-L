@@ -25,7 +25,11 @@ if (mode === 'showcase') {
   for (const k in s.catXp) s.catXp[k] = 5000;
   for (const j of JOURNEYS) s.journeys[j.id] = j.items.map((_, i) => { const d = new Date(s.createdAt - (j.items.length - i) * 864e5); return { day: d.toISOString().slice(0, 10), t: +d }; });
   s.catXp.fun = 1e6; // Spirit 100, for its aura
+  s.referral = { claimed: [1, 3, 5, 10, 25], welcome: true };
+  s.colors = { 'jacket-battlemage': ['#1b1a22', '#f2b32e', '#d83a40'], 'pants-squire': ['#1b1a22', '#d83a40'], 'shoes-tall': ['#1b1a22', '#f2b32e'] };
   s.outfits = [
+    mix('Black, gold and red', { jacket: 'jacket-battlemage', pants: 'pants-squire', shoes: 'shoes-tall', back: 'friend-cape', pet: 'friend-dragon', background: 'bg-stars' }),
+    mix('Good company', { shirt: 'shirt-gown', back: 'friend-wings', pet: 'friend-whale', aura: 'friend-aura', background: 'bg-stars' }),
     mix('Eternal Muse', { shirt: 'shirt-stripe', pants: 'pants-moon', shoes: 'shoes-gold', face: 'face-revel', neck: 'neck-bells', held: 'relic-fun', aura: 'ascend-fun', background: 'bg-stars' }),
     mix('Keeper of the flame', { jacket: 'jacket-titan', pants: 'pants-squire', shoes: 'shoes-tall', held: 'journey-inferno', back: 'journey-cape', background: 'bg-stars' }),
     mix('Moonlit gala, legs out', { jacket: 'jacket-tux', hat: 'hat-wizard', pants: 'pants-shorts', shoes: 'shoes-gold', back: 'back-hope' }),

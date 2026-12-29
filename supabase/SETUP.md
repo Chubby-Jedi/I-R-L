@@ -51,6 +51,17 @@ export const CLOUD = { url: 'https://YOUR-REF.supabase.co', key: 'sb_publishable
 3. Claim a Journey reward in one browser, then try in the other. It should refuse.
 4. In Supabase, **Advisors > Security** should show no table without row-level security. It will list warnings that signed-in users can run functions such as `claim_journey`. Those are intended: they are the only way to change anything.
 
+## 6. Beta testers and their feedback
+
+- **Letting testers in:** in Google Auth Platform under **Audience**, either publish the app or add each tester as a test user. Otherwise Google turns them away.
+- **Reading feedback:** only accounts you list can. Sign in to the game once, find your username under **Fellowship > My profile**, then run this in the SQL Editor with your own username:
+
+```sql
+insert into public.admins select user_id from public.profiles where username = 'your.username' on conflict do nothing;
+```
+
+Reload the game. Settings now has **Read tester feedback**. To take it back, delete the row from `admins`.
+
 ## After every update to items, activities or journeys
 
 ```bash
@@ -63,6 +74,8 @@ Then run the new `2-catalog.sql` in the SQL Editor **before** the new version go
 
 - **Email addresses** are kept by Supabase Auth, as sign-in requires. The game never reads, shows or shares them. Players appear by a username they can change, starting as something like `hero.4f2a91c0`.
 - **What the server enforces:** prices, levels needed, one Journey reward per local day by the server's clock, who may read what, and a ceiling on coins and XP based on the recorded history. **What it cannot know:** whether somebody really washed the dishes. A determined cheat could still invent check-ins, but it affects only their own save, since nothing is ranked or sold.
+- **Invites:** the server counts friends, days and rewards, and refuses self-invites, second invites, accounts older than a week or older than the inviter, and more than ten a day per inviter. It cannot tell two Google accounts of one person apart. The rewards are cosmetic, so there is little to win.
+- **Feedback** is stored without check-ins, balances or email. Screenshots are redrawn on the device first, which removes the place and time a photo may carry.
 - **Backups:** `save_backups` keeps one copy a day for 14 days. Only you can read it, from the dashboard.
 - **Free projects** on Supabase may be paused after a period without use. The game then keeps working on each device and syncs when the project is back.
 - **Deleting a player** under **Authentication > Users** removes everything of theirs.

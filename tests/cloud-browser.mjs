@@ -1,5 +1,5 @@
 // Google sign-in and cloud saves in real browsers, against the stand-in in cloud-server.mjs. SHOTS=folder saves screenshots.
-//   node tests/cloud-browser.mjs welcome | accounts     (no argument: both)
+//   node tests/cloud-browser.mjs welcome | accounts | beta     (no argument: all)
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -29,7 +29,7 @@ const log = async (p, k = 0) => { await p.waitForTimeout(550); await p.locator('
 const settings = async p => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.locator('[data-act=settings]').click(); };
 
 let a, b;
-if (part !== 'accounts') {
+if (['all', 'welcome'].includes(part)) {
 await step('the welcome page fits phones and desktops', async () => {
   for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
     const p = await device({ width: w, height: h }); await p.waitForSelector('.landing canvas.hero[data-ready=""]'); await shot(p, `welcome-${w}`);
@@ -41,7 +41,7 @@ await step('the welcome page fits phones and desktops', async () => {
 await step('a guest never contacts the cloud', async () => { const p = await device(), seen = []; p.on('request', r => { if (r.url().startsWith(cloud.url) || r.url().includes('vendor/')) seen.push(r.url()); }); await p.reload(); await p.click('[data-act=local]'); await begin(p, 'Guest'); await log(p); await p.reload(); await p.waitForSelector('#top .badge'); assert.deepEqual(seen, []); await p.context().close(); });
 await step('cancelling at Google changes nothing', async () => { const p = await device(); cloud.state.next = null; await p.click('.google'); await p.getByText('Sign-in is out of reach').waitFor(); assert.equal(await p.locator('.landing').count(), 1); assert.equal(new URL(p.url()).search, ''); await p.context().close(); });
 }
-if (part !== 'welcome') {
+if (['all', 'accounts'].includes(part)) {
 await step('local progress moves into a new account once', async () => {
   a = await device(); await a.click('[data-act=local]'); await begin(a, 'Rhea'); await log(a); await log(a, 1); await a.locator('[data-act=claim]').first().click(); await a.waitForSelector('.reveal'); const was = await local(a);
   await settings(a); await signIn(a, 'ada'); await a.getByText('Bring your progress along?').waitFor(); await shot(a, 'move'); await a.click('[data-act=move-yes]'); await calm(a);
@@ -70,7 +70,7 @@ await step('a hybrid from the big creator survives a refresh and reaches the oth
 });
 await step('deeds done offline survive and upload later, and work from both devices is kept', async () => {
   const start = (await remote('ada')).history.length; cloud.state.down = true; await log(a, 3); await a.waitForSelector('#top .cloud.offline', { state: 'attached' }); await shot(a, 'offline'); await a.reload(); await a.waitForSelector('#top .badge'); assert.equal((await local(a)).history.length, start + 1, 'kept through a reload');
-  await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); const coins = (await local(a)).coins; await a.locator('.item [data-act=view]').first().click(); const buy = a.locator('dialog [data-act=buy]'); if (await buy.count() && await buy.isEnabled()) { await buy.click(); await a.getByText('Your progress is safe here').waitFor(); assert.equal((await local(a)).coins, coins); }
+  await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); const coins = (await local(a)).coins; await a.locator('.item [data-act=view]').first().click(); const buy = a.locator('dialog [data-act=buy]'); if (await buy.count() && await buy.isEnabled()) { await a.waitForTimeout(650); await buy.click(); await a.getByText('Your progress is safe here').waitFor(); assert.equal((await local(a)).coins, coins); }
   cloud.state.down = false; await log(b, 5); await settled(b, 'ada', s => s.history.length === start + 1); await a.evaluate(() => dispatchEvent(new Event('online'))); await settled(a, 'ada', s => s.history.length === start + 2); await calm(a);
   const s = await remote('ada'); assert.equal(new Set(s.history.map(e => e.id)).size, s.history.length); assert.equal(s.coins, (await local(a)).coins);
 });
@@ -89,6 +89,26 @@ await step('friends: request, accept, feed', async () => {
 await step('a device with its own hero is asked, and nothing is replaced', async () => {
   const p = await device(); await p.click('[data-act=local]'); await begin(p, 'Other'); await log(p); const was = await local(p); await settings(p); await signIn(p, 'ada'); await p.getByText('Two heroes found').waitFor(); await shot(p, 'two-heroes'); await p.click('[data-act=join-no]'); await p.waitForFunction(() => !document.querySelector('dialog[open]')); const now = await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save3'))); assert.equal(now.name, 'Other'); assert.equal(now.coins, was.coins);
   await settings(p); await signIn(p, 'ada'); await p.click('[data-act=join-yes]'); await calm(p); assert.equal((await local(p)).name, 'Rhea'); assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save3')))).name, 'Other', 'the guest hero is still there'); await p.context().close();
+});
+}
+if (['all', 'beta'].includes(part)) {
+story = true; let host, two, code; const shut = async p => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.waitForTimeout(550); }, tab = (p, n) => p.locator('#nav').getByRole('link', { name: n }).click();
+const joinAs = async (p, who, name) => { await signIn(p, who); await calm(p); if (await p.locator('#hero-name').count()) await begin(p, name); await settled(p, who, s => s.onboarded); };
+await step('colors and weekly pins follow the account to another device', async () => {
+  host = await device(); await joinAs(host, 'hana', 'Hana'); await tab(host, 'Avatar'); await host.locator('.doll [data-act=slot][data-id=shirt]').click(); await host.locator('.wardrobe [data-act=view]').first().click(); await host.waitForTimeout(650); await host.locator('dialog [data-act=dye]').click(); await host.locator('[data-act=dyepick][data-id="#d83a40"]').click(); await host.click('[data-act=dyesave]'); await shut(host);
+  await tab(host, 'Home'); await host.locator('[data-act=hometab][data-id=weekly]').click(); await host.waitForTimeout(550); await host.locator('[data-act=weekpin][data-id=goal-deeds]').click(); await settled(host, 'hana', s => Object.keys(s.colors).length === 1 && s.quests.pins.ids.length === 1); const saved = await local(host);
+  two = await device({ width: 1280, height: 800 }); await signIn(two, 'hana'); await calm(two); const s = await local(two); assert.deepEqual(s.colors, saved.colors); assert.deepEqual(s.quests.pins, saved.quests.pins); assert.equal(await two.locator('.pinned li').count(), 1); await two.reload(); await calm(two); assert.deepEqual((await local(two)).colors, saved.colors);
+});
+await step('an invite link carries a new player in, and the reward opens after real play', async () => {
+  await cloud.db.query("update public.profiles set created_at = created_at - interval '9 days' where user_id = $1", [await cloud.user('hana')]); await tab(host, 'Fellowship'); await host.locator('[data-act=feltab][data-id=invite]').first().click(); await host.locator('#invite-code').waitFor(); code = await host.locator('#invite-code').textContent(); await shot(host, 'invite-host'); assert.equal(await host.locator('[data-act=inviteclaim]').count(), 0);
+  const friend = await device(); await friend.goto(`${url}?ref=${code}`); await friend.waitForSelector('.landing'); assert.equal(new URL(friend.url()).search, '', 'the code leaves the address bar'); await shot(friend, 'invite-landing'); await joinAs(friend, 'finn', 'Finn'); await friend.waitForTimeout(800); const id = await cloud.user('finn'); assert.equal((await cloud.db.query('select count(*)::int n from public.referrals where friend = $1', [id])).rows[0].n, 1);
+  for (let d = 0; d < 3; d++) { for (let k = 0; k < (d < 2 ? 2 : 1); k++) await log(friend, k); const n = [2, 4, 5][d]; await settled(friend, 'finn', s => s.history.length === n); if (d < 2) await cloud.db.query('update public.referral_deeds set day = day - 1 where friend = $1', [id]); }
+  await settled(friend, 'finn', s => s.referral.welcome); await friend.reload(); await calm(friend); assert.equal((await local(friend)).coins, (await remote('finn')).coins); assert.equal((await remote('finn')).history.reduce((n, e) => n + e.coins + e.bonus, 0) + 100, (await remote('finn')).coins); await friend.context().close();
+  await host.reload(); await calm(host); await tab(host, 'Fellowship'); await host.locator('[data-act=feltab][data-id=invite]').first().click(); await host.locator('[data-act=inviteclaim]').first().click(); await settled(host, 'hana', s => s.referral.claimed.includes(1)); await host.waitForTimeout(700); await shot(host, 'invite-claimed'); await shut(host); assert.deepEqual((await local(host)).referral.claimed, [1]); assert.equal(await host.locator('[data-act=inviteclaim]').count(), 0);
+});
+await step('feedback with a screenshot arrives, and only an admin sees the reading page', async () => {
+  await settings(host); assert.equal(await host.getByText('Read tester feedback').count(), 0); await host.locator('[data-act=feedback]').click(); await host.fill('#fb-text', 'The <b>hat</b> is wrong'); await host.setInputFiles('#fb-file', join(root, 'assets/pixel/items/hat/hat-wizard.png')); await host.locator('.shot img').waitFor(); await shot(host, 'feedback'); await host.click('#fb-send'); await host.waitForFunction(() => !document.querySelector('#fb-send'));
+  await cloud.db.query('insert into public.admins values ($1)', [await cloud.user('hana')]); await two.reload(); await calm(two); await settings(two); await two.getByText('Read tester feedback').click(); await two.getByText('The <b>hat</b> is wrong').waitFor(); await two.locator('[data-act=fbshots]').first().click(); await two.locator('.reports img').waitFor(); await shot(two, 'feedback-admin'); await two.locator('[data-act=fbmark][data-key=done]').first().click(); await two.waitForTimeout(500); assert.equal((await cloud.db.query('select status from public.feedback')).rows[0].status, 'done');
 });
 }
 await browser.close(); server.close(); await cloud.stop();

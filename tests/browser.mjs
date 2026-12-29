@@ -1,5 +1,5 @@
 // Plays the real app in Chromium. Parts run on their own, so they can run side by side:
-//   node tests/browser.mjs play | taps | rpg | journey | shop | wardrobe | paths | layout     (no argument: all of them)
+//   node tests/browser.mjs play | taps | rpg | journey | shop | wardrobe | paths | beta | layout     (no argument: all of them)
 // Needs Playwright: npm install, then npx playwright install chromium. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -298,6 +298,38 @@ if (part === 'all' || part === 'wardrobe') {
   });
 }
 
+// Weekly pins, Exceptional Effort, colors, collections and feedback, on a phone and on a wide screen.
+if (part === 'all' || part === 'beta') for (const [name, viewport, touch] of [['phone', PHONE, true], ['desktop', { width: 1280, height: 850 }, false]]) {
+  story = true; const p = await open(viewport, { hasTouch: touch, isMobile: touch }), press = l => touch ? l.tap() : l.click(), act = (a, id) => p.locator(`[data-act=${a}]${id === undefined ? '' : `[data-id="${id}"]`}`), late = () => p.waitForTimeout(650);
+  const shut = async () => { if (await p.locator('dialog[open]').count()) await p.evaluate(() => document.querySelector('dialog[open] [data-act=close]').click()); await calm(p); };
+  await step(`${name}: the Weekly tab pins quests to Home, and pins survive a refresh`, async () => {
+    await p.getByRole('button', { name: 'Begin the journey' }).click(); await calm(p); assert.equal(await p.locator('.pinned').count(), 0); await press(act('hometab', 'weekly')); await calm(p); const pins = act('weekpin'); assert.ok(await pins.count() >= 5); await shot(p, name + '-weekly');
+    const ids = [await pins.nth(0).getAttribute('data-id'), await pins.nth(1).getAttribute('data-id'), 'goal-deeds']; for (const id of ids) { await press(p.locator(`.page [data-act=weekpin][data-id="${id}"]`).last()); await calm(p); }
+    assert.deepEqual((await save(p)).quests.pins.ids, ids); await p.reload(); await press(act('hometab', 'daily')); assert.equal(await p.locator('.pinned li').count(), 3); assert.match(await p.locator('.pinned').innerText(), /left/); await shot(p, name + '-pinned'); await calm(p);
+    await press(p.locator('.pinned [data-act=weekpin]').first()); assert.equal(await p.locator('.pinned li').count(), 2); await calm(p); const done = p.locator('.pinned [data-act=complete]').first(), id = await done.getAttribute('data-id'), few = /each time/.test(await p.locator(`.pinned [data-row="${id}"]`).innerText()); await press(done); await p.mouse.move(2, 2); await p.waitForTimeout(3400); assert.equal(await p.locator(`.pinned [data-row="${id}"]`).count(), few ? 1 : 0, `a finished quest leaves: ${id}, ${(await save(p)).history.length} deeds`);
+  });
+  await step(`${name}: a deed can be marked as exceptional once, from the message or from Progress`, async () => {
+    await press(p.locator('button[data-act=log]:visible').first()); await p.fill('#log-q', 'Scrubbed the entire garage'); await press(p.locator('#log-free [data-act=freecat][data-id=home]')); await press(p.locator('#log-free [data-act=freeeffort][data-id=heroic]')); await press(p.locator('#log-free [data-act=free]')); const a = await save(p); await shot(p, name + '-boost-toast');
+    await late(); await press(p.locator('.toast button', { hasText: 'Went all out?' }).last()); await p.fill('#boost-note', 'Every shelf'); await calm(p); await shot(p, name + '-boost'); await press(act('boost-yes')); const b = await save(p); assert.equal(b.coins - a.coins, 5); assert.equal(b.history.at(-1).boost.note, 'Every shelf'); await shut(); await nav(p, 'Progress'); assert.equal(await p.getByText('Exceptional effort').count() > 0, true); await shot(p, name + '-boost-done');
+  });
+  await step(`${name}: colors change the picture live, save per item, and reset`, async () => {
+    await nav(p, 'Avatar'); const s = await save(p); await patch(p, { purchased: ['jacket-druid', 'back-cape', 'hat-wizard', 'shirt-stripe'], look: { ...s.look, horns: 'ram' }, equipped: { ...s.equipped, jacket: 'jacket-druid', back: 'back-cape' }, coins: 40 }); await nav(p, 'Avatar'); await shot(p, name + '-avatar');
+    await press(p.locator('.doll [data-act=slot][data-id=jacket]')); await press(p.locator('.wardrobe [data-act=view][data-id=jacket-druid]').first()); await late(); await shot(p, name + '-item'); await press(p.locator('dialog [data-act=dye]')); await drawn(p, 'dialog canvas.hero'); await calm(p); const pic = () => p.evaluate(() => document.querySelector('dialog canvas.hero').toDataURL()), was = await pic();
+    assert.ok(await act('dyepick').count() >= 33); for (const [i, hex] of [[0, '#1b1a22'], [1, '#f2b32e'], [2, '#d83a40']]) { await press(act('dyepart', i)); const sw = p.locator(`dialog [data-act=dyepick][data-id="${hex}"]`); if (await sw.count()) await press(sw); else await p.locator('#dye-any').fill(hex); await calm(p); }
+    await drawn(p, 'dialog canvas.hero'); assert.notEqual(await pic(), was); await shot(p, name + '-dye'); assert.deepEqual((await save(p)).colors, {}, 'nothing is kept before Save'); await press(act('dyesave')); const got = await save(p); assert.equal(got.colors['jacket-druid'].filter(Boolean).length, 3); assert.equal(got.coins, 40); await shut(); await p.reload(); assert.deepEqual((await save(p)).colors, got.colors); await nav(p, 'Avatar'); await drawn(p); await shot(p, name + '-dyed');
+    await press(p.getByRole('button', { name: 'Color my horns' })); await calm(p); await p.locator('#dye-any').fill('#12ab9f'); await press(act('dyesave')); assert.deepEqual(Object.keys((await save(p)).colors).sort(), ['horns-ram', 'jacket-druid']); await shut();
+    await press(p.locator('.doll [data-act=slot][data-id=jacket]')); await press(p.locator('.wardrobe [data-act=view][data-id=jacket-druid]').first()); await late(); await press(p.locator('dialog [data-act=dye]')); await calm(p); await press(act('dyereset')); await calm(p); await drawn(p, 'dialog canvas.hero'); await press(act('dyesave')); assert.equal((await save(p)).colors['jacket-druid'], undefined); await shut();
+  });
+  await step(`${name}: collections count what is owned, and lead to the item`, async () => {
+    await nav(p, 'Avatar'); await press(p.locator('a[href="#collections"]').first()); await p.getByRole('heading', { name: 'Collections' }).waitFor(); assert.match(await p.locator('.whole').innerText(), /4 of \d{3} items/); await shot(p, name + '-collections'); await press(act('group', 'friends')); await calm(p); assert.equal(await p.locator('#group .item').count(), 5); await shot(p, name + '-collection-friends');
+    const lit = await p.evaluate(() => getComputedStyle(document.querySelector('#group .miss canvas')).filter); assert.notEqual(lit, 'none'); await press(p.locator('#group [data-act=view]').first()); await late(); assert.equal(await p.locator('dialog [data-act=buy]').count(), 0); await shut(); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  });
+  await step(`${name}: guests see friend rewards, and can copy feedback`, async () => {
+    await nav(p, 'Fellowship'); await press(p.getByRole('button', { name: 'Invite' }).or(p.locator('[data-act=circle][data-id=invite]')).first()); await p.getByRole('heading', { name: 'Friend rewards' }).waitFor(); assert.equal(await p.locator('.ladder2 li').count(), 5); await shot(p, name + '-invite');
+    await press(p.locator('[data-act=settings]:visible').first()); await calm(p); await shot(p, name + '-settings'); await press(act('feedback')); await calm(p); await press(act('fbkind', 'art')); await p.fill('#fb-text', 'The boots are too shiny'); assert.equal(await p.locator('#fb-send').count(), 0); await shot(p, name + '-feedback'); await shut();
+  });
+  await p.context().close();
+}
 if (part === 'all' || part === 'layout') {
   story = true;
   await Promise.all([[320, 640], [390, 844], [844, 390], [768, 1024], [1280, 800], [1920, 1080]].map(async ([width, height]) => {
