@@ -24,6 +24,7 @@ const cape=(ramp,y,o={},inner)=>{const B=blob([[56,116],[80,112],[104,116],[128,
 const mantle=(ramp,o={})=>both((m,s)=>{draw(m(blob([[34,127],[47,117],[60,113],[70,119],[78,130],[62,136],[44,143],[36,137]])),ramp,{r:9,soft:5,folds:[[m([[42,130],[56,124],[68,121]]),2.4,1],[m([[46,137],[60,131],[73,128]]),2,.9]],...o})});
 const flame=(x,y,h,w,lean,cols=[['red',2.6,1],['red',5,.84],['orange',4.6,.7],['orange',6.6,.54],['gold',7,.38],['gold',9,.2]])=>{for(const[r,t,m]of cols){const H=h*(.35+.65*m),W=w*m;fill(blob([[x-W,y],[x-W*1.06,y-H*.2],[x-W*.52+lean*.18,y-H*.5],[x+lean*.55,y-H*.8],[x+lean,y-H],[x+W*.5+lean*.42,y-H*.62],[x+W*.72+lean*.1,y-H*.4],[x+W*1.02,y-H*.18],[x+W,y]]),r,t)}};
 const chain=(p,ramp='gold')=>{const q=spline(p,true,40);let run=0;line(p,['ink',0],5,{free:true});for(let i=1;i<q.length;i++){run+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1])*2;fill(oval(q[i][0],q[i][1],1.1),ramp,run%7<3.4?8.4:run%7<5?5.4:2.6)}};
+export const cut4={LEG,legs,band,torso,folds,sleeve,boot,sole,grain,weave};
 export const items={
 // ================= everyday clothes
 'shirt/shirt-hoodie'(){const o={hi:8.4,tex:weave};

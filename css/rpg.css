@@ -148,3 +148,8 @@
 }
 @media(max-width:379px){.making .makertabs{gap:3px;padding:8px 2px;grid-template-columns:3.4fr 3.4fr 3.4fr 3.4fr 4.6fr 4.6fr}.makertabs button{padding:0}.making .makerstage{grid-template-columns:minmax(0,1fr) 104px}.making .makerstage .acts .btn{font-size:15px;padding:4px;gap:4px}.makertabs button{font-size:13px}.makerhead .btn{white-space:normal}}
 @media(min-width:1200px){.making #maker .picks.presets .hero{height:150px}.making #maker .picks.presets{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:899px){
+ .page:has(.making)>.head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .makerhead h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .parts{position:relative;flex-wrap:nowrap;overflow-x:auto;margin:0 -14px;padding:2px 14px;scrollbar-width:none;overscroll-behavior-x:contain}.parts .chip{flex:none;padding:0 13px}
+}

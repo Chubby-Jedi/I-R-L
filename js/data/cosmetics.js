@@ -49,6 +49,8 @@ export const COSMETICS = [
   won('hat', 'hat-laurel', 'Laurel of Thirty Suns', { achievement: 'days30' }),
 
   free('shirt', 'shirt-linen', 'Homespun Tunic'), free('shirt', 'shirt-fern', 'Fern Tunic'),
+  free('shirt', 'shirt-ringer', 'Sunrise Ringer Tee'), free('shirt', 'shirt-henley', 'Faded Henley'), free('shirt', 'shirt-vneck', 'Pocket V-Neck'), free('shirt', 'shirt-track', 'Zip-Up Track Top'), free('shirt', 'shirt-camp', 'Checked Camp Shirt'),
+  free('shirt', 'shirt-muscle', 'Summit Sleeveless'), free('shirt', 'shirt-layered', 'Moonlit Layered Tee'), free('shirt', 'shirt-wrap', "Novice's Wrap"), free('shirt', 'shirt-vest', "Innkeeper's Vest"), free('shirt', 'shirt-hooded', "Scout's Hooded Jerkin"),
   i('shirt', 'shirt-blue', "Dyer's Blue Tunic", 'common', 25),
   i('shirt', 'shirt-stripe', 'Harbor Stripes', 'common', 35),
   i('shirt', 'shirt-guild', 'Guild Doublet', 'uncommon', 150),
@@ -62,12 +64,15 @@ export const COSMETICS = [
   i('jacket', 'jacket-star', 'Starlit Greatcoat', 'legendary', 950, { level: 8 }),
 
   free('pants', 'pants-brown', 'Trail Breeches'), free('pants', 'pants-slate', 'Slate Trousers'),
+  free('pants', 'pants-chinos', 'Sandy Chinos'), free('pants', 'pants-joggers', 'Red-Stripe Joggers'), free('pants', 'pants-widecut', 'Wide-Leg Denims'), free('pants', 'pants-court', 'Court Shorts'),
+  free('pants', 'pants-madras', 'Checked Shorts'), free('pants', 'pants-wrapped', 'Wrapped Leggings'), free('pants', 'pants-scout', "Scout's Kneepads"), free('pants', 'pants-forager', "Forager's Shorts"),
   i('pants', 'pants-moss', 'Moss Leggings', 'common', 25),
   i('pants', 'pants-skirt', "Wayfarer's Skirt", 'common', 45),
   i('pants', 'pants-squire', "Squire's Greaves", 'uncommon', 140),
   i('pants', 'pants-moon', 'Moonsilver Greaves', 'rare', 280, { level: 3 }),
 
   free('shoes', 'shoes-worn', 'Worn Boots'), free('shoes', 'shoes-sandal', 'Pilgrim Sandals'),
+  free('shoes', 'shoes-canvas', 'Canvas Sneakers'), free('shoes', 'shoes-slipon', 'Checkered Slip-Ons'), free('shoes', 'shoes-chelsea', 'City Ankle Boots'), free('shoes', 'shoes-slides', 'Weekend Slides'), free('shoes', 'shoes-moccasin', 'Beaded Moccasins'), free('shoes', 'shoes-footwrap', "Monk's Footwraps"),
   i('shoes', 'shoes-felt', 'Felt Slippers', 'common', 25),
   i('shoes', 'shoes-red', 'Red Riding Boots', 'common', 50),
   i('shoes', 'shoes-fur', 'Fur-lined Boots', 'uncommon', 120),

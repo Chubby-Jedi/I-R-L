@@ -5,7 +5,7 @@ import { CATEGORIES } from '../data/activities.js';
 import { CATALOG_BY_ID } from '../data/catalog.js';
 import { ACHIEVEMENTS, TITLES } from '../data/progression.js';
 import { COSMETICS, DEFAULT_EQUIP, SLOTS, RARITIES, BY_ID } from '../data/cosmetics.js';
-import { TRAITS, SECTIONS, PRESETS } from '../data/character.js';
+import { TRAITS, SECTIONS, PARTS, NEEDS, PRESETS } from '../data/character.js';
 import { status, indexToday, summarize, weeklyGoals, levelOf, titleOf, owns, undoable, recentFree, freeActivity, justLogged, lookalikes, everyActivity, findActivity } from '../core/game.js';
 import { suggested, search, recentlyDone } from '../core/quests.js';
 import { dayKey, weekKey, weekDays, clock, duration } from '../core/time.js';
@@ -131,7 +131,9 @@ const STARTER = { shirt: 'shirt-linen', pants: 'pants-brown', shoes: 'shoes-worn
 const starters = slot => COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter');
 // Plain clothes only: earned gear, pets, held items and effects are out of the way. Nothing is taken off for real.
 const plain = m => Object.fromEntries(Object.entries(STARTER).map(([slot, id]) => [slot, starters(slot).some(c => c.id === m.wear[slot]) ? m.wear[slot] : id]));
-const VIEW = { frame: 'figure', height: 'figure', build: 'figure', texture: 'hide', shape: 'skull', hair: 'hairdo', beard: 'hairdo', ears: 'crest', horns: 'crest', marks: 'skull', tail: 'hips' };
+const VIEW = { frame: 'figure', height: 'figure', build: 'figure', texture: 'hide', shape: 'skull', hair: 'hairdo', beard: 'hairdo', ears: 'crest', horns: 'crest', marks: 'mug', tail: 'hips',
+  jaw: 'mug', cheeks: 'features', mouth: 'chops', teeth: 'chops', age: 'mug', freckles: 'features', scar: 'mug', makeup: 'features', paint: 'mug', hairMix: 'hairdo', detail: 'mug' };
+const BALD = { hair: 'hair-none', horns: 'none' }; // hair would hide the very thing being chosen
 const lockButton = (key, name, m) => `<button type="button" class="lock" data-act="lock" data-id="${key}" ${pressed(!!m.locks[key])} aria-label="Lock ${name}" title="${m.locks[key] ? 'Locked: Randomize will not change it' : 'Lock it against Randomize'}">${icon(m.locks[key] ? 'lock' : 'unlock')}</button>`;
 const group = (key, name, m, body) => `<div class="trait" role="group" aria-label="${name}"><div class="traithead"><h3>${name}</h3>${lockButton(key, name, m)}</div>${body}</div>`;
 const option = (key, id, on, art, label) => `<button type="button" data-act="trait" data-key="${key}" data-id="${id}" ${pressed(on)}>${art}<span>${label}</span></button>`;
@@ -140,18 +142,18 @@ function trait(key, m) {
   if (t.color) return group(key, t.name, m, `<div class="swatches">${t.choices.map(c => `<button type="button" class="sw${c.id === 'same' ? ' same' : ''}" ${c.id === 'same' ? '' : `style="--s:${c.id}"`} data-act="trait" data-key="${key}" data-id="${c.id}" ${pressed(cur === c.id)} aria-label="${t.name}: ${c.label}" title="${c.label}">${c.id === 'same' ? icon('link') : ''}</button>`).join('')}</div>`);
   const view = VIEW[key] ?? 'features', eq = plain(m);
   if (key === 'texture') eq.shirt = null;
-  // Hair would hide the very thing being chosen.
-  const seen = { shape: { hair: 'hair-none', horns: 'none', ears: 'none' }, marks: { hair: 'hair-none', horns: 'none' }, ears: { hair: 'hair-none', horns: 'none' }, hair: { horns: 'none' } }[key];
+  const seen = { shape: { hair: 'hair-none', horns: 'none', ears: 'none' }, marks: BALD, ears: BALD, jaw: { ...BALD, beard: 'none' }, cheeks: { ...BALD, beard: 'none' }, age: BALD, freckles: BALD, scar: BALD, makeup: BALD, paint: { ...BALD, beard: 'none' }, detail: { ...BALD, beard: 'none' }, mouth: { beard: 'none' }, teeth: { beard: 'none' }, hair: { horns: 'none' }, hairMix: { horns: 'none' } }[key];
   return group(key, t.name, m, `<div class="picks ${view}">${t.choices.map(c => option(key, c.id, cur === c.id, hero({ ...m.look, ...seen, [key]: c.id }, eq, { view: CROPS[view] }), c.label)).join('')}</div>`);
 }
 const TABS = { ...SECTIONS, wear: 'Starter clothes' }, SHORT = { extra: 'Fantasy', wear: 'Clothes' };
+const partOf = m => m.parts[m.section] ?? Object.keys(PARTS[m.section])[0];
 const same = (a, b) => Object.keys(TRAITS).every(k => a[k] === b[k]);
 export const makerStage = m => figure({ name: 'Your', look: m.look, equipped: m.bare ? { background: m.wear.background, ...plain(m) } : m.wear }, 'Your hero, live preview');
 export const makerControls = m => `<div class="makertabs" role="group" aria-label="What to change">${Object.entries(TABS).map(([k, n]) => `<button type="button" data-act="section" data-id="${k}" ${pressed(m.section === k)} aria-label="${n}">${SHORT[k] ?? n}</button>`).join('')}</div>
   <div class="makerhead"><h2>${TABS[m.section]}</h2><div class="acts"><button type="button" class="btn" data-act="reroll" data-id="${m.section}">${icon('dice')}Randomize ${(SHORT[m.section] ?? TABS[m.section]).toLowerCase()}</button><button type="button" class="btn" data-act="randomize">${icon('dice')}Randomize all</button></div></div>
   ${m.section === 'race' ? `<p class="soft">A race is a starting point. Mix any feature with any other afterwards. No race is stronger than another.</p><div class="picks presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" data-act="preset" data-id="${k}" ${pressed(same(m.look, p.look))}>${hero(p.look, plain(m), { view: CROPS.crest })}<span>${p.name}</span></button>`).join('')}</div>`
     : m.section === 'wear' ? Object.keys(STARTER).map(slot => group(slot, SLOTS[slot].name, m, `<div class="picks">${starters(slot).map(c => option(slot, c.id, m.wear[slot] === c.id, hero(m.look, { ...plain(m), [slot]: c.id }, { view: CROPS[slot] }), c.name)).join('')}</div>`)).join('')
-    : Object.keys(TRAITS).filter(k => TRAITS[k].section === m.section).map(k => trait(k, m)).join('')}`;
+    : `${PARTS[m.section] ? `<div class="chips parts" role="group" aria-label="Part of ${TABS[m.section].toLowerCase()}">${Object.entries(PARTS[m.section]).map(([k, n]) => `<button type="button" class="chip" data-act="part" data-id="${k}" ${pressed(partOf(m) === k)}>${n}</button>`).join('')}</div>` : ''}${Object.keys(TRAITS).filter(k => TRAITS[k].section === m.section && (!PARTS[m.section] || TRAITS[k].part === partOf(m)) && (!NEEDS[k] || m.look[NEEDS[k]] !== 'none')).map(k => trait(k, m)).join('')}`}`;
 const bareSwitch = m => `<button type="button" class="btn" data-act="bare" ${pressed(m.bare)}>${icon(m.bare ? 'eye' : 'eyeoff')}${m.bare ? 'Show gear' : 'Hide gear'}</button>`;
 const resetButton = `<button type="button" class="btn" data-act="resetlook">${icon('undo')}Reset</button>`;
 

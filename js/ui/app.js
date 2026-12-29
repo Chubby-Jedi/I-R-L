@@ -131,7 +131,7 @@ function logFreely(rect) {
   $('#log-q').value = ''; ui.free.picked = false; ui.free.effort = 'easy'; ui.free.sure = ''; refreshLog(); scroller().scrollTop = 0;
 }
 // ---- character creator. The draft is only written to the save by Save or Begin.
-const newDraft = s => ({ look: { ...s.look }, wear: { ...s.equipped }, section: 'race', bare: true, locks: {} });
+const newDraft = s => ({ look: { ...s.look }, wear: { ...s.equipped }, section: 'race', parts: {}, bare: true, locks: {} });
 function redrawMaker(d) {
   if ($('#hero-name')) {
     const y = scroller().scrollTop;
@@ -139,6 +139,8 @@ function redrawMaker(d) {
     scroller().scrollTop = y;
     if (d) $(`#maker [data-act="${d.act}"][data-id="${CSS.escape(d.id)}"]${d.key ? `[data-key="${d.key}"]` : ''}`)?.focus({ preventScroll: true });
   } else render();
+  // The row of parts can be wider than a phone: keep the chosen one in view.
+  const on = $('#maker .parts [aria-pressed=true]'); if (on) on.parentElement.scrollLeft = on.offsetLeft - (on.parentElement.clientWidth - on.offsetWidth) / 2;
 }
 function rollMaker(section) {
   const m = ui.make, free = slot => COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter');
@@ -219,6 +221,7 @@ const actions = {
     if ($('#hero-name')) return; // a new tab starts at its top, right under the preview
     const tabs = $('.makertabs'), top = $('#maker').getBoundingClientRect().top - parseFloat(getComputedStyle(tabs).top); if (top < 0) scrollBy(0, top);
   },
+  part: d => { ui.make.parts[ui.make.section] = d.id; redrawMaker(d); },
   lock: d => { ui.make.locks[d.id] = !ui.make.locks[d.id]; redrawMaker(d); },
   bare: d => { ui.make.bare = !ui.make.bare; render(); $('[data-act=bare]')?.focus({ preventScroll: true }); },
   preset: d => { if (Object.hasOwn(PRESETS, d.id)) ui.make.look = keep(ui.make.look, PRESETS[d.id].look, ui.make.locks); redrawMaker(d); },

@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { readPng } from './png.mjs';
-import { createComposer, layersOf, rampFor } from '../js/core/avatar.js';
+import { createComposer, layersOf, filesOf, rampFor } from '../js/core/avatar.js';
 import { ART, CANVAS, FRONTS, OVER_SHOES, PIXEL_SCENES, frameWidth } from '../js/data/artwork.js';
-import { TRAITS, PRESETS, DEFAULT_LOOK } from '../js/data/character.js';
+import { TRAITS, PRESETS, DEFAULT_LOOK, PARTS, NEEDS, SECTIONS, cleanLook, reroll } from '../js/data/character.js';
 import { COSMETICS, BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../js/data/cosmetics.js';
 import { buy, equip, wear, owns, priceOf, wearing, saveOutfit, wearOutfit } from '../js/core/game.js';
 import { newSave, validate, parseSave } from '../js/core/save.js';
@@ -34,7 +34,47 @@ test('every item has its own transparent, crisp picture file at the shared size'
   for (const folder of readdirSync(new URL(ART + 'items', root))) for (const f of readdirSync(new URL(`${ART}items/${folder}`, root))) assert.equal(BY_ID[f.replace(/(\.front)?\.png$/, '')]?.slot, folder, 'stray file ' + f);
 });
 test('every creator option has artwork', () => {
-  for (const [k, t] of Object.entries(TRAITS)) for (const { id } of t.choices) for (const l of layersOf({ ...DEFAULT_LOOK, [k]: id }, DEFAULT_EQUIP)) if (l.slot !== 'background') assert.ok(existsSync(new URL(ART + l.path, root)), l.path);
+  for (const [k, t] of Object.entries(TRAITS)) for (const { id } of t.choices) for (const f of filesOf(layersOf({ ...DEFAULT_LOOK, [k]: id }, DEFAULT_EQUIP))) assert.ok(existsSync(new URL(ART + f, root)), f);
+});
+test('every creator option changes the picture, and no two options look the same', () => {
+  const COLOR_OF = { makeupColor: { makeup: 'glam' }, paintColor: { paint: 'mask' }, hairColor2: { hairMix: 'split' }, hornColor: { horns: 'bull' }, markColor: { marks: 'star' }, detailColor: { detail: 'scales' }, beardColor: { beard: 'beard' } };
+  for (const [k, t] of Object.entries(TRAITS)) {
+    const seen = new Map();
+    for (const { id } of t.choices) { const h = createHash('sha1').update(Buffer.from(draw({ ...DEFAULT_LOOK, hair: ['hairColor', 'hairColor2', 'hairMix'].includes(k) ? 'hair-crop' : 'hair-none', ...COLOR_OF[k], [k]: id }, {}, { rows: ['head', 'eyes'].includes(k) || TRAITS[k].section === 'body' || k === 'tail' ? [0, H] : [0, 420] }).buffer)).digest('hex'); assert.ok(!seen.has(h) || ['same'].includes(id) || seen.get(h) === 'same', `${k}: ${id} looks like ${seen.get(h)}`); seen.set(h, id); }
+  }
+});
+test('the creator offers everything it promised, and every optional extra can be off', () => {
+  const n = k => TRAITS[k].choices.length, on = k => TRAITS[k].choices.filter(c => c.id !== 'none' && c.id !== 'same').length;
+  assert.equal(Object.keys(PRESETS).length, 16);
+  for (const [k, least] of Object.entries({ frame: 3, build: 8, height: 3, skin: 32, shape: 10, eyes: 15, eyeColor: 24, eyeColor2: 24, brows: 12, nose: 10, mouth: 12, hair: 40, hairColor: 32, beard: 20, beardColor: 32, ears: 12, horns: 15, marks: 25, tail: 5, texture: 5 })) assert.ok(on(k) >= least, `${k} has ${on(k)}`);
+  for (const k of ['texture', 'jaw', 'cheeks', 'brows', 'teeth', 'age', 'freckles', 'scar', 'makeup', 'paint', 'hairMix', 'beard', 'ears', 'horns', 'marks', 'detail', 'tail']) assert.ok(TRAITS[k].choices.some(c => c.id === 'none'), k);
+  for (const [slot, count] of [['shirt', 12], ['pants', 10], ['shoes', 8]]) assert.equal(COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter').length, count);
+  for (const [k, t] of Object.entries(TRAITS)) { assert.ok(SECTIONS[t.section], k); if (PARTS[t.section]) assert.ok(PARTS[t.section][t.part], `${k} sits in no part of its tab`); }
+  for (const [k, by] of Object.entries(NEEDS)) assert.ok(TRAITS[k].color && TRAITS[by], k);
+});
+test('a character saved before the big creator looks exactly the same', () => {
+  const old = { frame: 'feminine', build: 'curvy', skin: '#7fb4ea', shape: 'heart', eyes: 'lashed', eyeColor: '#8a5cd0', brows: 'raised', nose: 'button', mouth: 'grin', hair: 'hair-waves', hairColor: '#ee7ab4', beard: 'none', ears: 'elf', horns: 'ram', marks: 'freckles' };
+  const now = cleanLook(old); for (const k in old) assert.equal(now[k], old[k]); assert.deepEqual(draw(now, FULL), draw(old, FULL));
+  assert.equal(layersOf(now, FULL).some(l => l.mix || l.within || ['paint', 'makeup', 'teeth', 'detail'].includes(l.slot)), false);
+});
+test('paint, makeup and new markings stay on the skin of every face', () => {
+  for (const shape of TRAITS.shape.choices) for (const [k, ids] of Object.entries({ paint: ['half', 'mask', 'chin', 'band'], makeup: ['glam', 'rouge'], marks: ['vines', 'tribal'], detail: ['scales', 'jawplate'] })) for (const id of ids) {
+    const look = { ...DEFAULT_LOOK, shape: shape.id, [k]: id }, head = draw(look, {}, only('head')), px = draw(look, {}, only(k)); let n = 0;
+    for (let i = 0; i < px.length; i++) if (px[i]) { n++; if (!head[i] || head[i] === INK) assert.fail(`${id} leaves the ${shape.id} face`); } assert.ok(n > 40, `${id} on ${shape.id}`);
+  }
+});
+test('two-tone hair uses both colors on every hairstyle that has hair', () => {
+  const two = { hairColor: '#3f78d1', hairColor2: '#ee7ab4' }, tones = hex => new Set(rampFor('hair', hex).map(([r, g, b]) => (255 << 24 | b << 16 | g << 8 | r) >>> 0)), a = tones(two.hairColor), b = tones(two.hairColor2);
+  for (const { id } of TRAITS.hair.choices) if (!['hair-none', 'hair-flame'].includes(id)) for (const mix of ['tips', 'roots', 'highlights', 'split']) {
+    const px = draw({ ...DEFAULT_LOOK, ...two, hair: id, hairMix: mix }, {}, only('hair')); let x = 0, y = 0; for (const v of px) { if (a.has(v)) x++; if (b.has(v)) y++; } assert.ok(x > 30 && y > 30, `${id} ${mix}: ${x} and ${y}`);
+  }
+});
+test('tall horns and tall hair stay out of hats that close over the head', () => {
+  for (const { id } of TRAITS.horns.choices) for (const hat of ['hat-wizard', 'hat-knight']) { const bare = draw({ ...DEFAULT_LOOK, hair: 'hair-none' }, { hat }), worn = draw({ ...DEFAULT_LOOK, hair: 'hair-none', horns: id }, { hat }); for (let y = 0; y < 40; y++) for (let x = MID - 60; x < MID + 60; x++) assert.equal(worn[y * W + x], bare[y * W + x], `${id} pokes through ${hat}`); }
+  for (const { id } of TRAITS.hair.choices) { const px = draw({ ...DEFAULT_LOOK, hair: id }, { hat: 'hat-wool' }, only('hair')); for (let i = 0; i < 124 * W; i++) if (px[i]) assert.fail(`${id} grows through the hat`); }
+});
+test('randomize leaves locked traits alone and always gives a valid character', () => {
+  for (let i = 0; i < 300; i++) { const l = reroll(DEFAULT_LOOK, { locks: { skin: true, hair: true } }); assert.deepEqual(cleanLook(l), l); assert.equal(l.skin, DEFAULT_LOOK.skin); assert.equal(l.hair, DEFAULT_LOOK.hair); const f = reroll(l, { section: 'face' }); for (const k in TRAITS) if (TRAITS[k].section !== 'face') assert.equal(f[k], l[k]); }
 });
 test('every approved preview layer is in the game, pixel for pixel', () => {
   const base = new URL('art-tests/hd-preview/layers/', root), list = readdirSync(base, { recursive: true }).filter(f => f.endsWith('.png')); assert.ok(list.length > 40);
@@ -84,7 +124,7 @@ test('tall boots cover the lower legs and leave the trousers on', () => {
   }
 });
 test('every closed shoe covers the bare foot', () => {
-  for (const look of Object.values(PEOPLE)) for (const c of wearable.filter(c => c.slot === 'shoes' && !['shoes-sandal', 'shoes-flipflop', 'shoes-socks'].includes(c.id))) {
+  for (const look of Object.values(PEOPLE)) for (const c of wearable.filter(c => c.slot === 'shoes' && !['shoes-sandal', 'shoes-flipflop', 'shoes-socks', 'shoes-slides'].includes(c.id))) {
     const eq = { ...DEFAULT_EQUIP, pants: 'pants-shorts', shoes: c.id }, foot = draw(look, eq, only('body')), shoe = draw(look, eq, only('shoes'));
     for (let i = 560 * W; i < W * H; i++) if (foot[i] && foot[i] !== INK) assert.ok(shoe[i], `${c.id} leaves a toe out at ${i % W},${Math.floor(i / W)}`);
   }

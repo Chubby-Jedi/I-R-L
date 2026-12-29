@@ -28,15 +28,18 @@ export const COVERS = {
 export const NO_HORNS = ['hat-horned',
   'hat-knight', 'hat-frog', 'hat-antlers', 'hat-kraken', 'hat-mushroom', 'hat-jester', 'hat-storm'];            // this helm has horns of its own
 export const OVER_SHOES = ['pants-skirt',
-  'pants-bell', 'pants-hakama', 'pants-gown', 'pants-harem'];         // hems that fall over tall boots
+  'pants-bell', 'pants-hakama', 'pants-gown', 'pants-harem', 'pants-widecut'];         // hems that fall over tall boots
 // Legwear with spikes at the shin loses them inside a tall boot: nothing is drawn below the line.
-export const TUCKS = { 'pants-frost': 500, 'pants-demon': 500 }, TALL = ['shoes-tall', 'shoes-cowboy', 'shoes-frost', 'shoes-knight', 'shoes-pirate', 'shoes-rain', 'journey-boots', 'journey-cavalier'];
+export const TUCKS = { 'pants-frost': 500, 'pants-demon': 500, 'pants-wrapped': 500 }, TALL = ['shoes-tall', 'shoes-cowboy', 'shoes-frost', 'shoes-knight', 'shoes-pirate', 'shoes-rain', 'journey-boots', 'journey-cavalier'];
 export const OVER_SLEEVES = ['gloves-gauntlet',
   'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
 export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
   'acc-balloon', 'acc-umbrella', 'acc-fishing', 'acc-pan', 'acc-axe', 'acc-bow', 'acc-frost', 'acc-scythe', 'acc-trident', 'acc-hammer', 'acc-world', 'journey-wand', 'journey-inferno',
   ...['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community'].map(k => 'relic-' + k)]; // the hand closes over these
-export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane'];
+export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane',
+  'hair-locs', 'hair-twintails', 'hair-hime', 'hair-curtain', 'hair-ringlets', 'hair-mullet', 'hair-tendrils'];
+// Hair that points up is dyed from the top when it has colored tips.
+export const UPWARD = ['hair-topknot', 'hair-swept', 'hair-mohawk', 'hair-tuft', 'hair-spines', 'hair-crest', 'hair-spiky', 'hair-quiff', 'hair-flattop', 'hair-shortlocs', 'hair-spacebuns', 'hair-bun', 'hair-puffs', 'hair-leaves', 'hair-afro'];
 
 // Color ramps, ten steps, dark to light. Parts are painted in the first ramp of their kind and recolored to match the player.
 export const RAMPS = {
@@ -64,7 +67,12 @@ export const PIXEL_SCENES = ['bg-meadow', 'bg-village', 'bg-pines', 'bg-tavern',
 export const TOP_EARS = ['cat', 'wolf'];                             // these stand on top of the head, so they go over the hair
 export const SNOUTS = ['bulb', 'hooked', 'droop', 'cat', 'wolf', 'dragon', 'plate']; // big enough to share the skin's texture
 export const BIG_HORNS = ['devil', 'halo'];                          // these come off while any hat is on
-export const HORNS_TINTED = ['devil', 'dragon'], MARKS_TINTED = ['stripes', 'runes', 'constellation', 'circuits', 'gills'];
+export const TALL_HORNS = ['antlers', 'crystal', 'broken', 'unicorn', 'ridge', 'thorn', 'moth', 'bolt']; // these come off under a hat that closes over the head
+export const HORNS_TINTED = ['devil', 'dragon', 'antlers', 'crystal', 'broken', 'unicorn', 'curled', 'ridge', 'bull', 'thorn', 'swept', 'moth'];
+export const MARKS_ON_SKIN = ['tribal', 'swirls', 'tears', 'star', 'crescent', 'bolt', 'vines', 'rosettes', 'dots', 'visor', 'sunburst', 'hearts', 'brand', 'phases', 'barcode', 'claws', 'petals']; // kept inside the edge of the face
+export const MARKS_TINTED = ['stripes', 'runes', 'constellation', 'circuits', 'gills', ...MARKS_ON_SKIN];
+export const DETAILS_ON_TOP = ['monocle', 'piercings'];             // over the eyes and mouth. The rest go under them
+export const FACE_TONES = ['jaw', 'cheeks', 'age', 'freckles', 'scar']; // gray pictures that shade the head itself: look/tone-<trait>-<choice>.png
 // Height: pixel rows taken out of, or added to, the chest and the legs. Head, hands and feet keep their drawing.
 export const HEIGHTS = { short: [-22, -34], standard: null, tall: [16, 24] };
 export const CHEST = [276, 372], LEGS = [432, 540], HEADROOM = 40;
