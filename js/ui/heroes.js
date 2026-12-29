@@ -1,6 +1,6 @@
 // Paints every <canvas data-hero> on the page, and keeps large ones alive.
-import { ART, CANVAS, WIDE, frameWidth } from '../data/artwork.js';
-import { createComposer, layersOf, trim } from '../core/avatar.js';
+import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
+import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 const { w: W, h: H } = CANVAS, TICK = 120, FX_TICK = 80, FX_FRAMES = 16, ROOM = 40e6; // ROOM: bytes of artwork kept ready
 const files = new Map(), waiting = new Map(), live = new Set(), compose = createComposer();
 // The preview build can hand over the files directly instead of fetching them.
@@ -47,10 +47,10 @@ const zoomFor = fit => fit < 1 ? Math.max(1 / 8, Math.ceil(fit * 16 - .05) / 16)
 const pen = (c, z) => { const g = c.getContext('2d'); g.imageSmoothingEnabled = z < 1; g.imageSmoothingQuality = 'high'; return g; };
 let scratch, sheet; // one shared hero at true size
 function stamp(who, eq, options, v, z) {
-  scratch ??= new ImageData(W, H); sheet ??= surface(W, H);
-  compose(who, eq, p => read(p), { ...options, rows: [v[1], v[1] + v[3]], into: new Uint32Array(scratch.data.buffer) });
-  sheet.getContext('2d').putImageData(scratch, 0, 0, v[0], v[1], v[2], v[3]);
-  const c = surface(Math.round(v[2] * z), Math.round(v[3] * z)); pen(c, z).drawImage(sheet, v[0], v[1], v[2], v[3], 0, 0, c.width, c.height);
+  scratch ??= new ImageData(W, H + HEADROOM); sheet ??= surface(W, H + HEADROOM);
+  compose(who, eq, p => read(p), { ...options, room: HEADROOM, rows: [v[1] + HEADROOM, v[1] + v[3] + HEADROOM], into: new Uint32Array(scratch.data.buffer) });
+  sheet.getContext('2d').putImageData(scratch, 0, 0, v[0], v[1] + HEADROOM, v[2], v[3]);
+  const c = surface(Math.round(v[2] * z), Math.round(v[3] * z)); pen(c, z).drawImage(sheet, v[0], v[1] + HEADROOM, v[2], v[3], 0, 0, c.width, c.height);
   return c;
 }
 function strip(g, path, frame, v, z) {
@@ -65,7 +65,7 @@ const blinking = age => BLINKS.some(at => age % ROUND >= at && age % ROUND < at 
 // The same hero with closed eyes. Only the eye layer differs, so hats, hair and glasses stay exactly where they are.
 function shutEyes(c, spec, still) {
   if (c.shut) return true;
-  const who = { ...spec.who, eyes: 'closed' }, paths = layersOf(who, spec.eq).filter(still).map(l => l.path);
+  const who = { ...spec.who, eyes: 'closed' }, paths = filesOf(layersOf(who, spec.eq).filter(still));
   if (!paths.map(p => read(p, c)).every(Boolean) && !paths.every(loaded)) return false;
   c.shut = stamp(who, spec.eq, { pick: still }, spec.view, c.zoom);
   return true;
@@ -76,7 +76,7 @@ function paint(c) {
   const z = zoomFor((Math.min(box.width / v[2], box.height / v[3]) || .5) * devicePixelRatio), held = spec.eq.held && `items/held/${spec.eq.held}.png`, aura = spec.eq.aura && `items/aura/${spec.eq.aura}.png`;
   const alone = l => !spec.solo || (l.slot === spec.solo && !l.tint), fresh = !c.body || c.zoom !== z;
   // A dressed hero is already painted, so only a new or resized one needs its files. The whole hero appears at once, never half dressed.
-  if (fresh) { const paths = layersOf(spec.who, spec.eq).filter(alone).map(l => l.path); for (const p of paths) read(p, c); if (!paths.every(loaded)) return; }
+  if (fresh) { const paths = filesOf(layersOf(spec.who, spec.eq).filter(alone)); for (const p of paths) read(p, c); if (!paths.every(loaded)) return; }
   if (aura && !loaded(aura)) read(aura, c); if (spec.fx) for (const p of FX) read(p, c);
   const now = performance.now(), arm = held && files.get(held); if (arm) c.spin = Math.max(1, Math.floor(arm.w / WIDE)); const spin = held ? c.spin ?? 1 : 1;
   const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1);
@@ -89,7 +89,7 @@ function paint(c) {
   }
   const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const beat = spec.rich && !calm ? Math.floor(now / TICK) : 0, breath = spec.rich && !calm && Math.floor(now / 900) % 2 ? 1 : 0;
-  const wink = spec.rich && !calm && spec.who.eyes !== 'closed' && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
+  const wink = spec.rich && !calm && !UNBLINKING.includes(spec.who.eyes) && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
   const fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
   const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
   const key = `${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;

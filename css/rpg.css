@@ -126,3 +126,25 @@
 :is(.preview,.stage):has(canvas.hero:not([data-ready])){background:#18214f}
 :is(.preview,.stage):has(canvas.hero:not([data-ready]))::after{content:"Your hero is getting dressed\2026";position:absolute;z-index:4;left:0;right:0;top:50%;text-align:center;font:700 20px/1.2 var(--serif);color:var(--cream);text-shadow:0 2px 4px #0b0e20;animation:appear .2s .25s backwards}
 @keyframes waiting{from{background-position:100% 0}to{background-position:-60% 0}}
+
+/* ---- character creator. The preview, its buttons and the tabs stay put while the choices scroll. */
+.making{--mk:clamp(210px,34svh,340px)}
+.making .makerstage{grid-template-columns:minmax(0,1fr) 118px;gap:8px;padding-bottom:8px;margin-bottom:-12px}
+.making .stage{height:var(--mk)}.making .makerstage .acts{flex-direction:column;flex-wrap:nowrap;justify-content:space-between}.making .makerstage .acts .btn{flex:1 1 0;min-height:44px;width:100%;font-size:16px;justify-content:center;white-space:nowrap}
+.makertabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;background:var(--panel);padding:8px 0;border-bottom:1px solid var(--hair)}
+.making .makertabs{position:sticky;top:calc(80px + var(--st) + var(--mk));z-index:4;margin:-14px -14px 0;padding:8px 8px}
+.makertabs button{min-height:44px;padding:2px;border:1px solid #4b4f86;border-radius:10px;background:var(--raise);color:var(--cream);font-size:15px;font-weight:700;letter-spacing:-.01em}
+.makertabs [aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#20163a}
+.makerhead{display:grid;gap:10px}.makerhead h2{margin:0}.makerhead .acts{gap:8px;flex-wrap:nowrap}.makerhead .btn{flex:1 1 auto;padding:8px;gap:6px;font-size:15px;white-space:nowrap}
+.trait{display:grid;gap:9px}.traithead{display:flex;align-items:center;justify-content:space-between}.traithead h3{margin:0;font:800 19px/1.2 var(--serif);color:var(--cream)}
+.lock{width:44px;height:44px;display:grid;place-items:center;border:1px solid transparent;border-radius:10px;background:none;color:#a9a6cf}.lock svg{width:20px;height:20px}.lock[aria-pressed=true]{color:#20163a;background:var(--gold)}
+#maker .picks{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}#maker .picks .hero{height:92px}#maker .picks.figure .hero{height:176px}#maker .picks.presets{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+.sw.same{background:var(--raise);display:grid;place-items:center;color:var(--cream)}.sw.same svg{width:20px;height:20px}
+@media(min-width:900px){
+ .making .makerstage{grid-template-columns:minmax(0,1fr);margin:0;gap:12px}.making .makerstage .acts{flex-direction:row;flex-wrap:wrap}.making .makerstage .acts .btn{flex:1 1 40%}
+ .making .makertabs{top:73px;margin:-18px -18px 0;padding:12px 18px;gap:8px;border-radius:var(--r) var(--r) 0 0}.makertabs button{font-size:17px}
+ .makerhead{grid-template-columns:1fr auto;align-items:center}
+ .making #maker .picks{grid-template-columns:repeat(auto-fill,minmax(124px,1fr))}.making #maker .picks .hero{height:120px}.making #maker .picks.figure .hero{height:230px}
+}
+@media(max-width:379px){.making .makertabs{gap:3px;padding:8px 2px;grid-template-columns:3.4fr 3.4fr 3.4fr 3.4fr 4.6fr 4.6fr}.makertabs button{padding:0}.making .makerstage{grid-template-columns:minmax(0,1fr) 104px}.making .makerstage .acts .btn{font-size:15px;padding:4px;gap:4px}.makertabs button{font-size:13px}.makerhead .btn{white-space:normal}}
+@media(min-width:1200px){.making #maker .picks.presets .hero{height:150px}.making #maker .picks.presets{grid-template-columns:repeat(4,1fr)}}

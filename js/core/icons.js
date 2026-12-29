@@ -56,6 +56,9 @@ export const ICONS = {
   edit: f('M22 4L28 10L12 26L4 28L6 20ZM20 8.500L8.500 20L12 23.500L23.500 12Z'),
   pin: f('M11 3H21V6L19.500 7V14C23 15 24 17 24 20H17.500V28L16 30L14.500 28V20H8C8 17 9 15 12.500 14V7L11 6Z'),
   eye: f('M16 6C24 6 29 12 31 16C29 20 24 26 16 26S3 20 1 16C3 12 8 6 16 6ZM16 10.500A5.500 5.500 0 1 0 16 21.500A5.500 5.500 0 1 0 16 10.500ZM16 13.500A2.500 2.500 0 1 1 16 18.500A2.500 2.500 0 1 1 16 13.500Z'),
+  eyeoff: f('M16 6C24 6 29 12 31 16C29 20 24 26 16 26S3 20 1 16C3 12 8 6 16 6ZM16 10.500A5.500 5.500 0 1 0 16 21.500A5.500 5.500 0 1 0 16 10.500Z') + s('M5 28L27 4', 3.4),
+  unlock: f('M8 14V10A8 8 0 0 1 23 6L19.500 8A4 4 0 0 0 12 10V14H26V28H6V14Z'),
+  link: s('M8 12H24M8 20H24', 4),
   undo: s('M11 6L5 12L11 18M5 12H19A7.500 7.500 0 0 1 19 27H12', 3.6),
 };
 export const ACTIVITY_ICONS = ['plate', 'broom', 'shirt', 'bed', 'hearth', 'drop', 'boot', 'sword', 'bow', 'book', 'quill', 'lute', 'scroll', 'hammer', 'map', 'brush', 'rain', 'cup', 'leaf', 'moon', 'hand', 'horn', 'heart', 'paw', 'crown', 'star', 'shield', 'sun', 'chest', 'compass', 'users', 'tree', 'palette', 'bag'];

@@ -41,7 +41,7 @@ const PHONE = { width: 390, height: 844 };
 if (part === 'all' || part === 'play') {
   const p = await open(PHONE, { hasTouch: true, acceptDownloads: true });
   await step('create a human', async () => {
-    await drawn(p); await p.locator('dialog [data-act=preset][data-id=human]').click(); await p.fill('#hero-name', '<b>Rhea</b>'); await p.click('dialog .sw[data-key=skin] >> nth=4'); assert.equal(await p.inputValue('#hero-name'), '<b>Rhea</b>');
+    await drawn(p); await p.locator('dialog [data-act=preset][data-id=human]').click(); await p.fill('#hero-name', '<b>Rhea</b>'); await p.click('dialog [data-act=section][data-id=body]'); await p.click('dialog .sw[data-key=skin] >> nth=4'); assert.equal(await p.inputValue('#hero-name'), '<b>Rhea</b>');
     await shot(p, 'create'); await p.getByRole('button', { name: 'Begin the journey' }).click(); await calm(p); const s = await save(p); assert.equal(s.name, '<b>Rhea</b>'); assert.equal(s.look.skin, '#8f5736'); assert.ok(await p.getByText('<b>Rhea</b>').first().isVisible());
   });
   await step('check in with no quest, in three taps', async () => {
@@ -71,6 +71,16 @@ if (part === 'all' || part === 'play') {
   });
   await step('cancel, reset and randomize in the creator', async () => {
     const a = await save(p); await p.locator('[data-act=make]').click(); await p.locator('[data-act=randomize]').click(); await p.locator('[data-act=resetlook]').click(); await p.locator('[data-act=randomize]').click(); await p.locator('[data-act=leavemaker]').click(); assert.deepEqual((await save(p)).look, a.look);
+  });
+  await step('all 16 races, locks, one-tab randomize and hiding gear', async () => {
+    const a = await save(p); await p.locator('[data-act=make]').click(); assert.equal(await p.locator('[data-act=preset]').count(), 16);
+    const spec = () => p.evaluate(() => JSON.parse(document.querySelector('.making .stage canvas.hero').dataset.hero)), tab = id => p.locator(`[data-act=section][data-id=${id}]`).click();
+    assert.equal((await spec()).eq.hat, undefined); await p.locator('[data-act=bare]').click(); assert.equal((await spec()).eq.hat, a.equipped.hat ?? undefined); await p.locator('[data-act=bare]').click();
+    await p.locator('[data-act=preset][data-id=wolf]').click(); const wolf = (await spec()).who; assert.equal(wolf.ears, 'wolf');
+    await tab('wear'); for (const slot of ['shirt', 'pants', 'shoes']) await p.locator(`[data-act=lock][data-id=${slot}]`).click(); await tab('extra'); await p.locator('[data-act=lock][data-id=ears]').click(); for (let i = 0; i < 6; i++) await p.locator('[data-act=randomize]').click(); const mixed = (await spec()).who; assert.equal(mixed.ears, 'wolf'); assert.notDeepEqual(mixed, wolf);
+    await tab('hair'); await p.locator('[data-act=reroll]').click(); const rolled = (await spec()).who; for (const k of ['skin', 'eyes', 'mouth', 'tail', 'build']) assert.equal(rolled[k], mixed[k]);
+    await tab('race'); await p.locator('[data-act=preset][data-id=dragon]').click(); assert.deepEqual([(await spec()).who.ears, (await spec()).who.nose], ['wolf', 'dragon']);
+    await p.locator('[data-act=savelook]').click(); await p.reload(); await drawn(p); const b = await save(p); assert.deepEqual([b.look.tail, b.look.texture, b.look.height, b.look.ears], ['dragon', 'scales', 'tall', 'wolf']); assert.deepEqual([b.equipped, b.coins, b.xp, b.purchased], [a.equipped, a.coins, a.xp, a.purchased]); await shot(p, 'hybrid');
   });
   await step('save several outfits and switch between them', async () => {
     const outfit = async name => { await p.locator('.doll [data-act=slot][data-id=outfits]').click(); await p.locator('[data-act=outfit][data-id=""]').click(); await p.fill('#outfit-name', name); await p.locator('#outfit-form button.gold').click(); };

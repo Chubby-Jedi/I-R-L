@@ -2,9 +2,9 @@
 //   node tools/hero-art/draw.mjs                  every picture, into assets/pixel (about a minute)
 //   node tools/hero-art/draw.mjs hat-wizard       only the pictures whose path matches
 //   OUT=folder node tools/hero-art/draw.mjs       somewhere else, to compare first
-// look.mjs and items.mjs hold drawings made by hand for this size. Everything else comes from src/, the shapes behind the
+// races.mjs holds the features and skin textures of the wider set of races. look.mjs and items.mjs hold drawings made by hand for this size. Everything else comes from src/, the shapes behind the
 // first set: port.mjs works each shape out again at this size and gives it cloth, leather, metal, stitching and engraving.
-import {begin,end,raw,nudge} from './kit.mjs';import {port,compile,SRC} from './port.mjs';import {look} from './look.mjs';import {items} from './items.mjs';import {CFG,AFTER} from './cfg.mjs';import {fx} from './fx.mjs';
+import {begin,end,raw,nudge} from './kit.mjs';import {port,compile,SRC} from './port.mjs';import {look} from './look.mjs';import {items} from './items.mjs';import {CFG,AFTER} from './cfg.mjs';import {fx} from './fx.mjs';import {races,textures,muscle} from './races.mjs';
 import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';import {readPng,packPng} from '../../tests/png.mjs';import {COSMETICS} from '../../js/data/cosmetics.js';import {OVER_SHOES,frameWidth} from '../../js/data/artwork.js';
 const map=JSON.parse(readFileSync(new URL('map.json',import.meta.url))),PIX=new URL('../../assets/pixel/',import.meta.url).pathname,OUT=(process.env.OUT??PIX).replace(/\/?$/,'/'),F=new RegExp(process.argv[2]??'.');
 const RK={starter:0,common:0,uncommon:1,rare:2,epic:3,legendary:4,mythic:5},rk=Object.fromEntries(COSMETICS.map(c=>[c.id,RK[c.rarity]])),cc={},INK=0xff38162a,W=320,H=608;
@@ -24,4 +24,7 @@ let body,legs;function seal(f,s){if(!/items\/shoes/.test(f)||/sandal|flipflop|so
 const FRAMES=JSON.parse(readFileSync(new URL('frames.json',import.meta.url))),JOB=Object.fromEntries(Object.keys(map).map(f=>[f,FRAMES[f]??1]));
 let done=0;for(const f in map)if(F.test(f)){try{const s=seal(f,drawing(f));save(f,s.w,s.px);done++}catch(e){console.log('FAIL',f,e.message);process.exitCode=1}}
 for(const f in fx)if(F.test(f)){save(f,W*16,fx[f]());done++}
+for(const k in races)if(F.test(`look/${k}.png`)){begin(false);races[k]();save(`look/${k}.png`,W,end().px);done++}
+// Skin textures are gray pictures: 128 is no change, and every 12 is one tone lighter or darker.
+for(const[k,f]of Object.entries({...textures,athletic:muscle(.7),muscular:muscle(1.25)}))if(F.test(`look/tone-${k}.png`)){const px=new Uint32Array(W*H);for(let y=70;y<600;y++)for(let x=0;x<W;x++){const d=Math.round(f(x,y));if(d){const v=128+12*d;px[y*W+x]=(255<<24|v<<16|v<<8|v)>>>0}}save(`look/tone-${k}.png`,W,px);done++}
 console.log(done,'pictures drawn into',OUT);

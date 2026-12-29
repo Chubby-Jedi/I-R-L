@@ -126,25 +126,38 @@ export function activities(s, ui, now) {
   <section id="act-list">${actList(s, ui, now)}</section></div>`;
 }
 
-// ---- character creation. `m` is the draft: { look, wear, section, hats }.
-const STARTER = ['shirt', 'pants', 'shoes'];
+// ---- character creation. `m` is the draft: { look, wear, section, bare, locks }.
+const STARTER = { shirt: 'shirt-linen', pants: 'pants-brown', shoes: 'shoes-worn' };
+const starters = slot => COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter');
+// Plain clothes only: earned gear, pets, held items and effects are out of the way. Nothing is taken off for real.
+const plain = m => Object.fromEntries(Object.entries(STARTER).map(([slot, id]) => [slot, starters(slot).some(c => c.id === m.wear[slot]) ? m.wear[slot] : id]));
+const VIEW = { frame: 'figure', height: 'figure', build: 'figure', texture: 'hide', shape: 'skull', hair: 'hairdo', beard: 'hairdo', ears: 'crest', horns: 'crest', marks: 'skull', tail: 'hips' };
+const lockButton = (key, name, m) => `<button type="button" class="lock" data-act="lock" data-id="${key}" ${pressed(!!m.locks[key])} aria-label="Lock ${name}" title="${m.locks[key] ? 'Locked: Randomize will not change it' : 'Lock it against Randomize'}">${icon(m.locks[key] ? 'lock' : 'unlock')}</button>`;
+const group = (key, name, m, body) => `<div class="trait" role="group" aria-label="${name}"><div class="traithead"><h3>${name}</h3>${lockButton(key, name, m)}</div>${body}</div>`;
+const option = (key, id, on, art, label) => `<button type="button" data-act="trait" data-key="${key}" data-id="${id}" ${pressed(on)}>${art}<span>${label}</span></button>`;
 function trait(key, m) {
   const t = TRAITS[key], cur = m.look[key];
-  if (t.color) return `<fieldset><legend>${t.name}</legend><div class="swatches">${t.choices.map(c => `<button type="button" class="sw" style="--s:${c.id}" data-act="trait" data-key="${key}" data-id="${c.id}" ${pressed(cur === c.id)} aria-label="${t.name}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`;
-  const body = t.section === 'body', eq = without(m.wear);
-  return `<fieldset><legend>${t.name}</legend><div class="picks">${t.choices.map(c => `<button type="button" data-act="trait" data-key="${key}" data-id="${c.id}" ${pressed(cur === c.id)}>${hero({ ...m.look, [key]: c.id }, eq, { view: body ? CROPS.body : CROPS.head })}<span>${c.label}</span></button>`).join('')}</div></fieldset>`;
+  if (t.color) return group(key, t.name, m, `<div class="swatches">${t.choices.map(c => `<button type="button" class="sw${c.id === 'same' ? ' same' : ''}" ${c.id === 'same' ? '' : `style="--s:${c.id}"`} data-act="trait" data-key="${key}" data-id="${c.id}" ${pressed(cur === c.id)} aria-label="${t.name}: ${c.label}" title="${c.label}">${c.id === 'same' ? icon('link') : ''}</button>`).join('')}</div>`);
+  const view = VIEW[key] ?? 'features', eq = plain(m);
+  if (key === 'texture') eq.shirt = null;
+  // Hair would hide the very thing being chosen.
+  const seen = { shape: { hair: 'hair-none', horns: 'none', ears: 'none' }, marks: { hair: 'hair-none', horns: 'none' }, ears: { hair: 'hair-none', horns: 'none' }, hair: { horns: 'none' } }[key];
+  return group(key, t.name, m, `<div class="picks ${view}">${t.choices.map(c => option(key, c.id, cur === c.id, hero({ ...m.look, ...seen, [key]: c.id }, eq, { view: CROPS[view] }), c.label)).join('')}</div>`);
 }
-export const makerStage = m => figure({ name: 'Your', look: m.look, equipped: m.hats ? m.wear : { ...m.wear, hat: null, face: null } }, 'Your hero, live preview');
-export const makerControls = m => `<fieldset><legend>Start from</legend><div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" data-act="preset" data-id="${k}">${hero(p.look, without(m.wear), { view: CROPS.head })}<span>${p.name}</span></button>`).join('')}</div></fieldset>
-  <div class="chips tight" role="group" aria-label="What to change">${Object.entries({ ...SECTIONS, wear: 'Starter clothes' }).map(([k, n]) => `<button type="button" class="chip" data-act="section" data-id="${k}" ${pressed(m.section === k)}>${n}</button>`).join('')}</div>
-  ${m.section === 'wear' ? STARTER.map(slot => `<fieldset><legend>${SLOTS[slot].name}</legend><div class="picks">${COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter').map(c => `<button type="button" data-act="trait" data-key="${slot}" data-id="${c.id}" ${pressed(m.wear[slot] === c.id)}>${hero(m.look, { ...without(m.wear), jacket: null, [slot]: c.id }, { view: CROPS[slot] })}<span>${c.name}</span></button>`).join('')}</div></fieldset>`).join('')
+const TABS = { ...SECTIONS, wear: 'Starter clothes' }, SHORT = { extra: 'Fantasy', wear: 'Clothes' };
+const same = (a, b) => Object.keys(TRAITS).every(k => a[k] === b[k]);
+export const makerStage = m => figure({ name: 'Your', look: m.look, equipped: m.bare ? { background: m.wear.background, ...plain(m) } : m.wear }, 'Your hero, live preview');
+export const makerControls = m => `<div class="makertabs" role="group" aria-label="What to change">${Object.entries(TABS).map(([k, n]) => `<button type="button" data-act="section" data-id="${k}" ${pressed(m.section === k)} aria-label="${n}">${SHORT[k] ?? n}</button>`).join('')}</div>
+  <div class="makerhead"><h2>${TABS[m.section]}</h2><div class="acts"><button type="button" class="btn" data-act="reroll" data-id="${m.section}">${icon('dice')}Randomize ${(SHORT[m.section] ?? TABS[m.section]).toLowerCase()}</button><button type="button" class="btn" data-act="randomize">${icon('dice')}Randomize all</button></div></div>
+  ${m.section === 'race' ? `<p class="soft">A race is a starting point. Mix any feature with any other afterwards. No race is stronger than another.</p><div class="picks presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" data-act="preset" data-id="${k}" ${pressed(same(m.look, p.look))}>${hero(p.look, plain(m), { view: CROPS.crest })}<span>${p.name}</span></button>`).join('')}</div>`
+    : m.section === 'wear' ? Object.keys(STARTER).map(slot => group(slot, SLOTS[slot].name, m, `<div class="picks">${starters(slot).map(c => option(slot, c.id, m.wear[slot] === c.id, hero(m.look, { ...plain(m), [slot]: c.id }, { view: CROPS[slot] }), c.name)).join('')}</div>`)).join('')
     : Object.keys(TRAITS).filter(k => TRAITS[k].section === m.section).map(k => trait(k, m)).join('')}`;
-const makerTools = `<button type="button" class="btn" data-act="randomize">${icon('dice')}Randomize</button><button type="button" class="btn" data-act="resetlook">${icon('undo')}Reset</button>`;
-const hatSwitch = m => m.wear.hat || m.wear.face ? `<label class="switch"><input type="checkbox" id="maker-hats" ${m.hats ? 'checked' : ''}>Show headwear and glasses</label>` : '';
+const bareSwitch = m => `<button type="button" class="btn" data-act="bare" ${pressed(m.bare)}>${icon(m.bare ? 'eye' : 'eyeoff')}${m.bare ? 'Show gear' : 'Hide gear'}</button>`;
+const resetButton = `<button type="button" class="btn" data-act="resetlook">${icon('undo')}Reset</button>`;
 
 export function avatar(s, ui) {
-  if (ui.make) return `<div class="page"><div class="head"><h1>Character creator</h1><button class="btn" data-act="leavemaker">Cancel</button></div><div class="two making"><div class="makerstage"><section class="stage round" aria-label="Live preview">${makerStage(ui.make)}</section><div class="acts">${makerTools}<button class="btn gold" data-act="savelook">${icon('check')}Save</button></div></div>
-  <div class="panel">${hatSwitch(ui.make)}${makerControls(ui.make)}</div></div></div>`;
+  if (ui.make) return `<div class="page"><div class="head"><h1>Character creator</h1></div><div class="two making"><div class="makerstage"><section class="stage round" aria-label="Live preview">${makerStage(ui.make)}</section><div class="acts"><button class="btn gold" data-act="savelook">${icon('check')}Save</button>${bareSwitch(ui.make)}${resetButton}<button class="btn" data-act="leavemaker">${icon('x')}Cancel</button></div></div>
+  <div class="panel" id="maker">${makerControls(ui.make)}</div></div></div>`;
   return wardrobe(s, ui);
 }
 
@@ -216,7 +229,7 @@ export function editor(d, isNew, s) {
 
 export const welcome = (s, m, name) => `<div class="scroll" data-stay><div class="preview sticky">${makerStage(m)}</div><div><h1 id="sheet-title">Create your hero</h1><p class="soft">Look like yourself, or like nothing on earth. You can change it all later, for free.</p></div>
 <label class="f">Your name<input type="text" id="hero-name" maxlength="${LIMITS.playerNameLength}" value="${esc(name)}" placeholder="Hero" autocomplete="off"></label>
-<div class="acts">${makerTools}</div><div id="maker">${makerControls(m)}</div>
+<div class="acts">${resetButton}</div><div id="maker">${makerControls(m)}</div>
 </div><div class="sheetfoot"><button class="btn gold wide" data-act="begin">Begin the journey</button></div>`;
 
 // The large celebration is kept for titles, treasures, rare achievements and every fifth level. Smaller wins get a toast.

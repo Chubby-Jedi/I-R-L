@@ -2,9 +2,9 @@
 import { SAVE_KEY, LIMITS } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
 import { CATALOG_BY_ID } from '../data/catalog.js';
-import { BY_ID } from '../data/cosmetics.js';
+import { COSMETICS, BY_ID } from '../data/cosmetics.js';
 import { JOURNEY } from '../data/journeys.js';
-import { TRAITS, PRESETS, DEFAULT_LOOK, allows, cleanLook, randomLook } from '../data/character.js';
+import { TRAITS, PRESETS, DEFAULT_LOOK, allows, cleanLook, keep, reroll } from '../data/character.js';
 import { cloudReady, currentUser, lastAccount, openAccount, retireGuest, signIn, call } from '../cloud/account.js';
 import { createLiveSocial } from '../social/live.js';
 import { createStore, cleanActivity, parseSave, newSave } from '../core/save.js';
@@ -131,7 +131,7 @@ function logFreely(rect) {
   $('#log-q').value = ''; ui.free.picked = false; ui.free.effort = 'easy'; ui.free.sure = ''; refreshLog(); scroller().scrollTop = 0;
 }
 // ---- character creator. The draft is only written to the save by Save or Begin.
-const newDraft = s => ({ look: { ...s.look }, wear: { ...s.equipped }, section: 'body', hats: false });
+const newDraft = s => ({ look: { ...s.look }, wear: { ...s.equipped }, section: 'race', bare: true, locks: {} });
 function redrawMaker(d) {
   if ($('#hero-name')) {
     const y = scroller().scrollTop;
@@ -139,6 +139,12 @@ function redrawMaker(d) {
     scroller().scrollTop = y;
     if (d) $(`#maker [data-act="${d.act}"][data-id="${CSS.escape(d.id)}"]${d.key ? `[data-key="${d.key}"]` : ''}`)?.focus({ preventScroll: true });
   } else render();
+}
+function rollMaker(section) {
+  const m = ui.make, free = slot => COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter');
+  if (section !== 'wear') m.look = reroll(m.look, { section, locks: m.locks });
+  // Randomize all never swaps out something you earned. Only the clothes tab does that.
+  if (!section || section === 'wear') for (const slot of ['shirt', 'pants', 'shoes']) { const list = free(slot); if (!m.locks[slot] && (section || list.some(c => c.id === m.wear[slot]))) m.wear = { ...m.wear, [slot]: list[Math.floor(Math.random() * list.length)].id }; }
 }
 function commitDraft(s) { s.look = cleanLook(ui.make.look); for (const slot of ['shirt', 'pants', 'shoes']) if (ui.make.wear[slot] !== s.equipped[slot]) { const r = game.equip(s, slot, ui.make.wear[slot]); if (!r.ok) return r; } }
 const openWelcome = () => { ui.make = newDraft(store.state); openSheet(view.welcome(store.state, ui.make, store.state.name === 'Hero' ? '' : store.state.name)); };
@@ -208,10 +214,16 @@ const actions = {
   private: () => { act(s => { s.settings.private = !s.settings.private; }); refreshLog(); toast(store.state.settings.private ? 'New check-ins stay private' : 'Sharing is on', store.state.settings.private ? 'You still earn full rewards.' : account ? 'Your privacy choices for each category still apply.' : 'As a guest, shared deeds appear only in Fellowship, under My profile, on this device.', null, 3500); },
   share: d => act(s => { const e = s.history.find(x => x.id === d.id); if (e) e.shared = !e.shared; }),
   make: () => { ui.make = newDraft(store.state); render(); scrollTo(0, 0); }, leavemaker: () => { ui.make = null; render(); scrollTo(0, 0); },
-  section: d => { ui.make.section = d.id; redrawMaker(d); },
-  preset: d => { if (Object.hasOwn(PRESETS, d.id)) ui.make.look = { ...PRESETS[d.id].look }; redrawMaker(d); },
+  section: d => {
+    ui.make.section = d.id; redrawMaker(d);
+    if ($('#hero-name')) return; // a new tab starts at its top, right under the preview
+    const tabs = $('.makertabs'), top = $('#maker').getBoundingClientRect().top - parseFloat(getComputedStyle(tabs).top); if (top < 0) scrollBy(0, top);
+  },
+  lock: d => { ui.make.locks[d.id] = !ui.make.locks[d.id]; redrawMaker(d); },
+  bare: d => { ui.make.bare = !ui.make.bare; render(); $('[data-act=bare]')?.focus({ preventScroll: true }); },
+  preset: d => { if (Object.hasOwn(PRESETS, d.id)) ui.make.look = keep(ui.make.look, PRESETS[d.id].look, ui.make.locks); redrawMaker(d); },
   trait: d => { if (TRAITS[d.key]) { if (allows(d.key, d.id)) ui.make.look[d.key] = d.id; } else if (game.owns(store.state, d.id)) ui.make.wear = { ...ui.make.wear, [d.key]: d.id }; redrawMaker(d); },
-  randomize: () => { ui.make.look = randomLook(); redrawMaker(); },
+  randomize: d => { rollMaker(''); redrawMaker(d); }, reroll: d => { rollMaker(d.id); redrawMaker(d); },
   resetlook: () => { const s = store.state; ui.make.look = s.onboarded ? { ...s.look } : { ...DEFAULT_LOOK }; ui.make.wear = { ...s.equipped }; redrawMaker(); },
   savelook: () => { if (act(commitDraft)?.ok === false) return; ui.make = null; render(); scrollTo(0, 0); toast('Character saved', '', null, 2500); },
   outfit: d => openSheet(view.outfitSheet(store.state, store.state.outfits.find(o => o.id === d.id))),
@@ -316,7 +328,6 @@ async function find(text) {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'shop-aisle' || t.id === 'shop-rarity') { ui[t.id === 'shop-aisle' ? 'shop' : 'rarity'] = t.value; ui.shopMax = 48; $('#shop-list').innerHTML = view.shopList(store.state, ui); $('#' + t.id).focus(); }
-  if (t.id === 'maker-hats') { ui.make.hats = t.checked; redrawMaker(); }
   if (t.id === 'pv-all') act(s => { s.settings.private = t.checked; });
   if (t.id === 'pv-stats') act(s => { s.privacy.stats = t.checked; });
   if (t.id === 'pv-ach') act(s => { s.privacy.achievements = t.checked; });

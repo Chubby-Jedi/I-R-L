@@ -1,6 +1,6 @@
 // Builds a hero from separate pixel layers. Pure: it takes pixel arrays and returns one, so it runs in tests too.
 // Every piece is its own file. Changing one slot changes that slot's layers and nothing else.
-import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, OVER_SHOES, OVER_SLEEVES, TUCKS, TALL, GRIPPED, HAIR_BEHIND, frameWidth } from '../data/artwork.js';
+import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, BIG_HORNS, OVER_SHOES, OVER_SLEEVES, TUCKS, TALL, GRIPPED, HAIR_BEHIND, TOP_EARS, SNOUTS, HORNS_TINTED, MARKS_TINTED, HEIGHTS, CHEST, LEGS, frameWidth } from '../data/artwork.js';
 import { DEFAULT_LOOK } from '../data/character.js';
 const { w: W, h: H, center: MID } = CANVAS;
 
@@ -18,7 +18,8 @@ export function rampFor(kind, hex) {
 // Body type and build. Each number is how many pairs of pixels a side moves out at that height; heads never change,
 // so every hat fits everyone. Clothes go through the same table as the body, so every piece fits every body.
 const ROWS = [244, 270, 330, 370, 398, 430, 478, 556, 592];
-const BUILD = { slender: [0, -2, -3, -3, -2, -2, -2, -1, 0], average: null, sturdy: [0, 4, 4, 3, 3, 3, 2, 2, 2], stout: [0, 3, 8, 11, 9, 7, 4, 2, 2] };
+const BUILD = { slender: [0, -2, -3, -3, -2, -2, -2, -1, 0], average: null, athletic: [0, 4, 3, -1, 0, 1, 1, 0, 0], muscular: [0, 8, 8, 3, 4, 5, 4, 1, 1],
+  sturdy: [0, 4, 4, 3, 3, 3, 2, 2, 2], curvy: [0, -1, 1, -3, 5, 7, 3, 0, 0], stocky: [0, 7, 8, 7, 7, 6, 5, 3, 3], stout: [0, 3, 8, 11, 9, 7, 4, 2, 2] };
 const FRAME = { feminine: [0, -3, -3, -2, 1, 1, 0, 0, 0], neutral: null, masculine: [0, 4, 2, 0, 0, 0, 0, 0, 0] };
 const spread = (look, y) => {
   let n = 0;
@@ -30,48 +31,75 @@ const spread = (look, y) => {
 };
 const INNER = 16, OUTER = 48; // the middle stays put, the band between stretches, arms and sleeves shift
 
+// Height works on rows, the way build works on columns. rowsOf lists which drawn row each finished row shows, from the top down.
+const stretched = {};
+export const lift = look => { const t = HEIGHTS[look.height]; return t ? t[0] + t[1] : 0; }; // how far the head rises
+const legLift = look => HEIGHTS[look.height]?.[1] ?? 0;                                       // and the hands and hips
+function rowsOf(look) {
+  return stretched[look.height] ??= (([chest, legs]) => {
+    const out = [];
+    const zone = (a, b, more) => { const n = b - a, m = n + more; for (let i = 0; i < m; i++) out.push(a + Math.floor((i + .5) * n / m)); };
+    zone(0, CHEST[0], 0); zone(...CHEST, chest); zone(CHEST[1], LEGS[0], 0); zone(...LEGS, legs); zone(LEGS[1], H, 0);
+    return out;
+  })(HEIGHTS[look.height]);
+}
+
 // The layers for one hero, back to front. This list is the only place that decides order.
 export function layersOf(who, eq) {
   const look = { ...DEFAULT_LOOK, ...who }, out = [], hat = eq.hat, cover = COVERS[hat] ?? 0;
-  const item = (slot, fit, x = {}) => { if (eq[slot]) out.push({ slot, path: `items/${slot}/${eq[slot]}.png`, fit, ...x }); };
-  const trait = (slot, file, tint, x = {}) => out.push({ slot, path: `look/${file}.png`, tint, ...x });
+  const UP = { hat: 'head', face: 'head', held: 'hips', pet: null, aura: null };
+  const item = (slot, fit, x = {}) => { if (eq[slot]) out.push({ slot, path: `items/${slot}/${eq[slot]}.png`, fit, up: slot in UP ? UP[slot] : 'rows', ...x }); };
+  const trait = (slot, file, tint, x = {}) => out.push({ slot, path: `look/${file}.png`, tint, up: 'head', ...x });
+  // Texture and muscle nudge the tones of whatever skin they cross, so they follow any face, ear or build.
+  const skinny = [look.texture !== 'none' && `look/tone-${look.texture}.png`].filter(Boolean), bodily = [...skinny, ...(['athletic', 'muscular'].includes(look.build) ? [`look/tone-${look.build}.png`] : [])];
   const hair = suffix => { if (look.hair !== 'hair-none') trait('hair', look.hair + suffix, 'hair', { from: cover }); };
-  const pants = () => item('pants', 'body', TALL.includes(eq.shoes) && TUCKS[eq.pants] ? { to: TUCKS[eq.pants] } : {}), gloves = () => item('gloves', 'body'), horns = look.horns !== 'none' && !NO_HORNS.includes(hat);
+  const pants = () => item('pants', 'body', TALL.includes(eq.shoes) && TUCKS[eq.pants] ? { to: TUCKS[eq.pants] } : {}), gloves = () => item('gloves', 'body'), horns = (look.horns !== 'none' && !NO_HORNS.includes(hat)) && !(hat && BIG_HORNS.includes(look.horns));
   item('aura');
   item('back', 'shoulders');
   if (HAIR_BEHIND.includes(look.hair)) hair('.behind');
   if (horns && look.horns === 'antennae' && !cover) trait('horns', 'horns-antennae', 'skin');
-  trait('body', 'body', 'skin', { fit: 'body' });
+  if (look.tail !== 'none') trait('tail', 'tail-' + look.tail, 'skin', { fit: 'beside', up: 'hips', tones: skinny });
+  trait('body', 'body', 'skin', { fit: 'body', up: 'rows', tones: bodily });
   if (!OVER_SLEEVES.includes(eq.gloves)) gloves();
   if (!OVER_SHOES.includes(eq.pants)) pants();
   item('shoes', 'body');
   if (OVER_SHOES.includes(eq.pants)) pants();
   item('shirt', 'body'); item('jacket', 'body');
   if (OVER_SLEEVES.includes(eq.gloves)) gloves();
-  if (FRONTS.includes(eq.back)) out.push({ slot: 'back', path: `items/back/${eq.back}.front.png`, fit: 'body' });
+  if (FRONTS.includes(eq.back)) out.push({ slot: 'back', path: `items/back/${eq.back}.front.png`, fit: 'body', up: 'rows' });
   item('neck', 'body');
-  if (look.ears !== 'none') trait('ears', 'ears-' + look.ears, 'skin');
-  trait('head', 'head-' + look.shape, 'skin');
+  const top = TOP_EARS.includes(look.ears), ears = () => { if (look.ears !== 'none') trait('ears', 'ears-' + look.ears, 'skin', { tones: skinny }); };
+  if (!top) ears();
+  trait('head', 'head-' + look.shape, 'skin', { tones: skinny });
   if (BLUSHES.includes(look.skin)) trait('head', 'blush', 'skin');
-  if (look.marks !== 'none') trait('marks', 'marks-' + look.marks, 'skin');
-  trait('nose', 'nose-' + look.nose, 'skin');
-  if (look.beard !== 'none') trait('beard', 'beard-' + look.beard, 'brow');
+  if (look.marks !== 'none') trait('marks', 'marks-' + look.marks, MARKS_TINTED.includes(look.marks) ? 'mark' : 'skin');
+  trait('nose', 'nose-' + look.nose, 'skin', SNOUTS.includes(look.nose) ? { tones: skinny } : {});
+  if (look.beard !== 'none') trait('beard', 'beard-' + look.beard, 'beard');
   trait('mouth', 'mouth-' + look.mouth, 'skin');
-  trait('eyes', 'eyes-' + look.eyes, 'eye');
+  if (look.eyeColor2 === 'same') trait('eyes', 'eyes-' + look.eyes, 'eye');
+  else for (const half of [-1, 1]) trait('eyes', 'eyes-' + look.eyes, half < 0 ? 'eye' : 'eye2', { half });
   if (look.brows !== 'none') trait('brows', 'brows-' + look.brows, 'brow');
   hair('');
-  if (horns && look.horns !== 'antennae') trait('horns', 'horns-' + look.horns, null);
+  if (top && !cover) ears();
+  if (horns && look.horns !== 'antennae') trait('horns', 'horns-' + look.horns, HORNS_TINTED.includes(look.horns) ? 'horn' : null);
   item('face'); item('hat');
   item('pet', 'beside'); item('held', 'hand');
   if (GRIPPED.includes(eq.held)) {
-    trait('held', 'body', 'skin', { fit: 'body', only: 'hand' });
-    if (eq.gloves) item('gloves', 'body', { slot: 'held', only: 'hand' });
+    trait('held', 'body', 'skin', { fit: 'body', up: 'rows', only: 'hand', tones: bodily });
+    if (eq.gloves) item('gloves', 'body', { slot: 'held', up: 'rows', only: 'hand' });
   }
   return out;
 }
+// Every file a layer needs.
+export const filesOf = layers => layers.flatMap(l => [l.path, ...(l.tones ?? [])]);
 const inHand = (x, y) => y >= 378 && ((x - 252.5) / 25.2) ** 2 + ((y - 399.5) / 26) ** 2 <= 1; // right hand, in body pixels
 
-const colorOf = (tint, look) => tint === 'skin' ? ['skin', look.skin] : tint === 'eye' ? ['eye', look.eyeColor] : ['hair', tint === 'brow' && look.hair === 'hair-flame' ? '#96552e' : look.hairColor];
+const colorOf = (tint, look) => ({
+  skin: () => ['skin', look.skin], eye: () => ['eye', look.eyeColor], eye2: () => ['eye', look.eyeColor2],
+  horn: () => ['horn', look.hornColor], mark: () => ['mark', look.markColor], hair: () => ['hair', look.hairColor],
+  brow: () => ['hair', look.hair === 'hair-flame' ? '#96552e' : look.hairColor],
+  beard: () => ['hair', look.beardColor !== 'same' ? look.beardColor : look.hair === 'hair-flame' ? '#96552e' : look.hairColor],
+})[tint]();
 
 // Artwork is mostly air. A frame keeps only the box that has pixels in it, one byte per pixel, and its few colors.
 //   { x, y, w, h, idx, pal }   idx 0 is clear; anything else is a place in pal
@@ -94,15 +122,42 @@ const frameOf = (file, fw, n) => {
 };
 
 // Places one layer on the canvas. A layer that is not stretched or cut keeps its pixels and only gains a position.
-function place(layer, look, file, frame) {
-  const fw = frameWidth(layer.path), left = MID - fw / 2, f = frameOf(file, fw, frame % Math.max(1, Math.floor(file.w / fw)));
+function place(layer, look, file, frame, tones) {
+  const flat = spreadOut(layer, look, file, frame, tones);
+  if (!HEIGHTS[look.height] || !layer.up) return flat;
+  if (layer.up !== 'rows') {
+    if (layer.slot === 'held' && flat.y + flat.h > 570) return flat; // a broom or staff stands on the ground, so the hand slides along it instead
+    return { ...flat, y: flat.y - (layer.up === 'head' ? lift : legLift)(look) };
+  }
+  const rows = rowsOf(look), first = H - rows.length, { x, y, w, h, pal } = flat, show = []; let top = null;
+  rows.forEach((from, i) => { if (from >= y && from < y + h) { top ??= i + first; show.push(from - y); } });
+  const idx = new flat.idx.constructor(w * show.length); show.forEach((r, i) => idx.set(flat.idx.subarray(r * w, r * w + w), i * w));
+  return { x, y: top ?? 0, w, h: show.length, idx, pal };
+}
+// Moves the skin's tones up or down where the tone pictures say so. A tone picture is gray: 128 is no change, 12 is one step.
+function textured(f, tones) {
+  const ramp = RAMPS.skin.map(c => pack(rgb(c))), at = Array.from(f.pal, v => ramp.indexOf(v)), base = f.pal.length, pal = Uint32Array.from([...f.pal, ...ramp]), idx = f.idx.slice();
+  for (let r = 0, o = 0; r < f.h; r++) for (let c = 0; c < f.w; c++, o++) {
+    const n = at[idx[o]]; if (!(n >= 0) || !idx[o]) continue; let to = n;
+    for (const t of tones) { const x = f.x + c - t.x, y = f.y + r - t.y; if (x >= 0 && y >= 0 && x < t.w && y < t.h) { const v = t.idx[y * t.w + x]; if (v) to += ((t.pal[v] & 255) - 128) / 12; } }
+    if (to !== n) idx[o] = base + Math.max(0, Math.min(ramp.length - 1, to));
+  }
+  return { ...f, idx, pal };
+}
+function spreadOut(layer, look, file, frame, tones) {
+  const fw = frameWidth(layer.path), left = MID - fw / 2; let f = frameOf(file, fw, frame % Math.max(1, Math.floor(file.w / fw)));
+  if (tones.length) f = textured(f, tones.map(t => frameOf(t, fw, 0)));
   let pal = f.pal;
-  if (layer.tint) { const [kind, hex] = colorOf(layer.tint, look), to = rampFor(kind, hex), swap = new Map(RAMPS[kind].map((c, i) => [pack(rgb(c)), pack(to[i])])); pal = pal.map(v => swap.get(v) ?? v); }
+  if (layer.tint) {
+    const swap = new Map(); // skin around an eye or a gill follows the skin, and a lit gauge follows the eyes
+    for (const tint of [...(layer.slot === 'held' ? [] : ['skin']), ...(layer.slot === 'ears' ? ['eye'] : []), layer.tint]) { const [kind, hex] = colorOf(tint, look), to = rampFor(kind, hex); RAMPS[kind].forEach((c, i) => swap.set(pack(rgb(c)), pack(to[i]))); }
+    pal = pal.map(v => swap.get(v) ?? v);
+  }
   const rigid = layer.fit === 'hand' ? spread(look, 398) : layer.fit === 'beside' ? (f.x + f.w / 2 < fw / 2 ? -1 : 1) * Math.max(0, spread(look, 370)) : 0;
   const move = layer.fit === 'body' ? y => spread(look, y) : layer.fit === 'shoulders' ? () => spread(look, 270) : null;
   const top = Math.max(f.y, layer.from ?? 0), end = Math.min(H, f.y + f.h, layer.to ?? H), rows = Math.max(0, end - top), by = [];
   let most = 0; if (move) for (let y = top; y < end; y++) { by.push(move(y)); most = Math.max(most, Math.abs(by.at(-1))); }
-  if (!most && !layer.only) return { x: f.x + left + rigid, y: top, w: f.w, h: rows, idx: top === f.y ? f.idx : f.idx.subarray((top - f.y) * f.w), pal };
+  if (!most && !layer.only && !layer.half) return { x: f.x + left + rigid, y: top, w: f.w, h: rows, idx: top === f.y ? f.idx : f.idx.subarray((top - f.y) * f.w), pal };
   const x0 = Math.max(0, f.x + left + rigid - most), w = Math.min(W, f.x + left + rigid + f.w + most) - x0, idx = new f.idx.constructor(w * rows);
   for (let y = top, o = 0; y < end; y++) {
     const s = move ? by[y - top] : 0, line = (y - f.y) * f.w - f.x - left;
@@ -113,7 +168,7 @@ function place(layer, look, file, frame) {
         if (a >= OUTER + s) sx = x - Math.sign(d) * s;
         else if (a > INNER) sx = Math.floor(MID + Math.sign(d) * (INNER + (a - INNER) * (OUTER - INNER) / (OUTER + s - INNER)));
       }
-      const fx = sx - left - f.x; if (fx < 0 || fx >= f.w || (layer.only && !inHand(sx - (MID - 160), y))) continue;
+      const fx = sx - left - f.x; if (fx < 0 || fx >= f.w || (layer.only && !inHand(sx - (MID - 160), y)) || (layer.half && (sx < MID) !== (layer.half < 0))) continue;
       idx[o] = f.idx[line + sx];
     }
   }
@@ -123,20 +178,21 @@ function place(layer, look, file, frame) {
 // Remembers placed layers, so trying on a hat redraws a hat and not a whole hero.
 export function createComposer(limit = 120) {
   const kept = new Map();
-  const placed = (layer, look, file, frame) => {
-    const key = JSON.stringify([layer.path, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? colorOf(layer.tint, look) : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, frame]);
+  const placed = (layer, look, file, frame, tones) => {
+    const key = JSON.stringify([layer.path, layer.up ? look.height : 0, layer.half ?? 0, tones.length ? layer.tones : 0, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? [look.skin, look.eyeColor, colorOf(layer.tint, look)] : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, frame]);
     let hit = kept.get(key); if (hit) { kept.delete(key); kept.set(key, hit); return hit; }
-    hit = place(layer, look, file, frame); kept.set(key, hit);
+    hit = place(layer, look, file, frame, tones); kept.set(key, hit);
     if (kept.size > limit) kept.delete(kept.keys().next().value);
     return hit;
   };
   // read(path) returns a file, or nothing if it has not arrived. pick(layer) can limit what is drawn. into: a canvas to reuse.
+  // room: empty rows above the usual top edge, for tall heroes and tall hats.
   // rows: only fill in from one height to another, for a close-up.
-  return function compose(who, eq, read, { frame = 0, pick = () => true, into, rows: [top, end] = [0, H] } = {}) {
-    const look = { ...DEFAULT_LOOK, ...who }, out = into ? into.fill(0, top * W, end * W) : new Uint32Array(W * H);
+  return function compose(who, eq, read, { frame = 0, pick = () => true, into, room = 0, rows: [top, end] = [0, H + room] } = {}) {
+    const look = { ...DEFAULT_LOOK, ...who }, out = into ? into.fill(0, top * W, end * W) : new Uint32Array(W * (H + room));
     for (const layer of layersOf(look, eq)) {
       const file = pick(layer) && read(layer.path); if (!file) continue;
-      const { x, y, w, h, idx, pal } = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0), a = Math.max(0, -x), b = Math.min(w, W - x);
+      const at = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0, (layer.tones ?? []).map(read).filter(Boolean)), { x, w, h, idx, pal } = at, y = at.y + room, a = Math.max(0, -x), b = Math.min(w, W - x);
       for (let r = Math.max(0, top - y), last = Math.min(h, end - y); r < last; r++) { const to = (y + r) * W + x, from = r * w; for (let c = a; c < b; c++) { const v = idx[from + c]; if (v) out[to + c] = pal[v]; } }
     }
     return out;

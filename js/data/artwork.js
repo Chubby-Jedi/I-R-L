@@ -43,15 +43,29 @@ export const RAMPS = {
   skin: ['#7a3a3e', '#994f46', '#b5664f', '#cf7f5a', '#e0966b', '#edac7e', '#f6bf92', '#fccea5', '#ffdcb8', '#ffe9cc'],
   hair: ['#2c1420', '#3e1d27', '#52292c', '#673630', '#7e4534', '#965539', '#ad6840', '#c4804b', '#d99b5c', '#edb873'],
   eye: ['#1a1f5c', '#212f7c', '#284299', '#2f57b4', '#3a70cd', '#4b89e0', '#62a3ec', '#81bdf5', '#a3d3fb', '#c9e6ff'],
+  horn: ['#5d4660', '#7c6475', '#9a8186', '#b59c92', '#cdb8a3', '#dfceb3', '#ecdfc4', '#f4ead3', '#faf4e3', '#fffdf4'],
+  mark: ['#430c2a', '#641335', '#851c3c', '#a82840', '#c83c45', '#e0534f', '#f06e5c', '#f78d74', '#fcb095', '#ffd8c0'],
 };
 // Hand-picked ramps. Every other color in the creator is worked out from its swatch.
 export const EXACT = {
   skin: { '#f6c7a0': RAMPS.skin, '#7fbf5a': ['#1f5a4a', '#2a734b', '#388b4b', '#4aa448', '#61b949', '#79ca4f', '#93d95a', '#afe671', '#caf08d', '#e4f9b0'] },
   hair: { '#5a3524': RAMPS.hair },
   eye: { '#2f6fb5': RAMPS.eye, '#8a5cd0': ['#25124a', '#351b69', '#472686', '#5a34a2', '#6f43be', '#8557d4', '#9c70e4', '#b48cf0', '#cbabf9', '#e2ceff'] },
+  horn: { '#ecdfc4': RAMPS.horn },
+  mark: { '#d84648': RAMPS.mark },
 };
 export const BLUSHES = ['#ffe0c7', '#f6c7a0', '#dfa274', '#f59ac4']; // skin the pink cheeks suit
 
 // Backgrounds that are pictures: assets/pixel/scenes/<id>.png, 480 x 300, painted by tools/paint-backgrounds.mjs.
 // The hero stands on the ground at y = 264. Keep the middle calm, because the hero and pet cover it.
 export const PIXEL_SCENES = ['bg-meadow', 'bg-village', 'bg-pines', 'bg-tavern', 'bg-library', 'bg-cavern', 'bg-peak', 'bg-citadel', 'bg-sea', 'bg-bedroom', 'bg-beach', 'bg-city', 'bg-frost', 'bg-sunken', 'bg-stars', 'journey-garden'];
+
+// ---- features that sit in an unusual place
+export const TOP_EARS = ['cat', 'wolf'];                             // these stand on top of the head, so they go over the hair
+export const SNOUTS = ['bulb', 'hooked', 'droop', 'cat', 'wolf', 'dragon', 'plate']; // big enough to share the skin's texture
+export const BIG_HORNS = ['devil', 'halo'];                          // these come off while any hat is on
+export const HORNS_TINTED = ['devil', 'dragon'], MARKS_TINTED = ['stripes', 'runes', 'constellation', 'circuits', 'gills'];
+// Height: pixel rows taken out of, or added to, the chest and the legs. Head, hands and feet keep their drawing.
+export const HEIGHTS = { short: [-22, -34], standard: null, tall: [16, 24] };
+export const CHEST = [276, 372], LEGS = [432, 540], HEADROOM = 40;
+export const UNBLINKING = ['closed', 'hollow', 'starry', 'lens']; // eyes with no lids to shut
