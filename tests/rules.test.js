@@ -26,9 +26,10 @@ test('daily pays once and resets at local midnight; weekly resets on Monday', ()
 });
 test('repeatable has a cooldown, then a paid limit that still records', () => {
   const s = newSave(); let t = at(1, 7);
-  assert.ok(complete(s, 'dishes', t).paid); assert.equal(complete(s, 'dishes', t + 119 * MIN).ok, false);
-  for (let i = 0; i < 2; i++) assert.ok(complete(s, 'dishes', t += 120 * MIN).paid);
-  const extra = complete(s, 'dishes', t += 120 * MIN); assert.equal(extra.ok, true); assert.equal(extra.entry.coins + extra.entry.xp, 0); assert.equal(s.history.length, 4);
+  const { cooldown, max } = s.activities.find(a => a.id === 'water');
+  assert.ok(complete(s, 'water', t).paid); assert.equal(complete(s, 'water', t + (cooldown - 1) * MIN).ok, false);
+  for (let i = 1; i < max; i++) assert.ok(complete(s, 'water', t += cooldown * MIN).paid);
+  const extra = complete(s, 'water', t += cooldown * MIN); assert.equal(extra.ok, true); assert.equal(extra.entry.coins + extra.entry.xp, 0); assert.equal(s.history.length, max + 1);
 });
 test('each category stops paying at its daily limit, other categories do not', () => {
   const s = newSave(); let last; for (let i = 0; i < 20; i++) last = complete(s, add(s, {}), at(1));
@@ -37,7 +38,7 @@ test('each category stops paying at its daily limit, other categories do not', (
 });
 test('a free check-in pays at once, and never twice with the quest it matches', () => {
   const s = newSave(), known = freeActivity(s, 'washed the dishes', 'home', 'easy'); assert.equal(known.activity.id, 'dishes');
-  assert.ok(complete(s, known.activity, at(1), { again: true }).paid); assert.equal(status(s, s.activities.find(a => a.id === 'dishes'), at(1, 9, 5)).state, 'cooldown');
+  assert.ok(complete(s, known.activity, at(1), { again: true }).paid); assert.equal(status(s, s.activities.find(a => a.id === 'dishes'), at(1, 9, 5)).state, 'done');
   assert.equal(complete(s, known.activity, at(1, 9, 5), { again: true }).entry.coins, 0);
   const own = freeActivity(s, 'Untangled the fairy lights', 'home', 'moderate'); assert.equal(own.known, false); const r = complete(s, own.activity, at(1), { again: true }); assert.equal(r.entry.coins, 10); assert.equal(s.history.at(-1).name, 'Untangled the fairy lights');
 });
@@ -66,7 +67,7 @@ test('near misses are suggested, and different deeds are left alone', () => {
   for (const said of ['Untangled the fairy lights', 'Painted a tiny goblin', 'Taught the parrot to swear']) { assert.equal(freeActivity(s, said, 'creative', 'easy').known, false, said); assert.deepEqual(lookalikes(s, said), [], said); }
 });
 test('every stat has ten titles up to level 100, all different, rarer as they go', () => {
-  const order = Object.keys(RARITIES), names = TITLES.map(t => t.name); assert.equal(new Set(names).size, names.length);
+  const order = Object.keys(RARITIES), names = TITLES.filter(t => !t.retired).map(t => t.name); assert.equal(new Set(names).size, names.length);
   for (const stat in CATEGORIES) { const l = TITLES.filter(t => t.stat === stat && !t.retired); assert.deepEqual(l.map(t => t.level), [5, 10, 20, 30, 40, 50, 60, 75, 90, 100]); assert.deepEqual(l.map(t => t.rarity), MILESTONES.map(m => m[1])); assert.ok(l.every((t, i) => !i || order.indexOf(t.rarity) >= order.indexOf(l[i - 1].rarity)));
     const top = COSMETICS.filter(c => c.reward?.stat === stat && c.reward.level === 100); assert.deepEqual(top.map(c => [c.rarity, c.price]), [['mythic', 0]], stat); }
 });

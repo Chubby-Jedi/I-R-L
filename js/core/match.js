@@ -2,7 +2,7 @@
 //   sameAs(name)  the one activity it certainly is, or null. Used by every reward rule, and by the server (irl.same_as).
 //   similar(...)  activities it might be. These are only ever offered as suggestions.
 import { STARTER_ACTIVITIES } from '../data/activities.js';
-import { CATALOG } from '../data/catalog.js';
+import { CATALOG, RETIRED, MERGED } from '../data/catalog.js';
 import { ALIASES } from '../data/aliases.js';
 
 // Words that carry no meaning here, and words that never make a deed a different deed.
@@ -25,7 +25,8 @@ export function meaning(name) {
 }
 const BASE = [...STARTER_ACTIVITIES, ...CATALOG], KNOWN = new Set(BASE.map(a => a.id));
 const exact = new Map(BASE.map(a => [meaning(a.name).join(' '), a.id]));
-export const PHRASES = ALIASES.map(([id, phrase]) => ({ id, words: meaning(phrase) }));
+// The name of an activity that was folded into another is one more way to say the other.
+export const PHRASES = [...ALIASES, ...RETIRED.map(a => [MERGED[a.id], a.name])].map(([id, phrase]) => ({ id, words: meaning(phrase) }));
 for (const { id, words } of PHRASES) if (!exact.has(words.join(' '))) exact.set(words.join(' '), id);
 const LONG = PHRASES.filter(p => p.words.length > 1), heavy = words => words.filter(w => !light.has(w));
 
@@ -40,7 +41,7 @@ export function sameAs(name) {
   if (settled.size > 6000) settled.clear(); settled.set(name, id); return id;
 }
 // The deed an entry stands for, so a custom "post office" and the catalog's own share one cooldown.
-export const deedKey = (aid, name) => KNOWN.has(aid) ? aid : sameAs(name) ?? aid;
+export const deedKey = (aid, name) => KNOWN.has(aid) ? aid : Object.hasOwn(MERGED, aid) ? MERGED[aid] : sameAs(name) ?? aid;
 
 // ---- suggestions. Forgives typing slips.
 const slip = (a, b) => { // one letter wrong, missing, extra or swapped

@@ -41,6 +41,15 @@ export const ICONS = {
   dragon: f('M3 7C9 3 17 4 21 8L29 6L26 11C29 14 30 18 29 21L24 19L20 22C22 24 22 27 20 29H8C12 27 13 24 11 22C6 21 3 17 4 12L9 14C8 11 6 9 3 7ZM19 11.500A1.800 1.800 0 1 0 19 15.100A1.800 1.800 0 1 0 19 11.500Z'),
   mountain: f('M12 6L18 17L21 12L31 28H1ZM12 11L9 17L11.500 16L13 18.500L15 17Z'),
   scales: s('M16 4V27M9 28H23M5 9H27', 3) + f('M5 10L10 20C9 23 1 23 0.500 20ZM27 10L31.500 20C31 23 23 23 22 20Z'),
+  pad: f('M9 8H23C28 8 30.500 14 30.500 20C30.500 25 28 27 25.500 25.500L21 21H11L6.500 25.500C4 27 1.500 25 1.500 20C1.500 14 4 8 9 8ZM9 11.500V13.500H7V16.500H9V18.500H12V16.500H14V13.500H12V11.500ZM22 11.500A1.800 1.800 0 1 0 22 15.100A1.800 1.800 0 1 0 22 11.500ZM25 15A1.800 1.800 0 1 0 25 18.600A1.800 1.800 0 1 0 25 15Z'),
+  reel: f('M4 12H28V28H4ZM13 16V24L20.500 20ZM3 5.500L27 2L28 8L4 11.500ZM8 5.900L11 9.400L14 8.900L11 5.400ZM16 4.700L19 8.200L22 7.800L19 4.300Z'),
+  note: f('M12 5L27 2V22A4.500 4 0 1 1 23.500 18V9L15.500 10.600V25A4.500 4 0 1 1 12 21Z'),
+  puzzle: f('M5 9H11.500C9.500 4 18.500 4 16.500 9H23V15.500C28 13.500 28 22.500 23 20.500V28H16.500C18.500 23 9.500 23 11.500 28H5V20.500C10 22.500 10 13.500 5 15.500Z'),
+  masks: f('M2 6C7 8 12 8 17 6V15C17 20 13 23 9.500 24C6 23 2 20 2 15ZM5.500 12V14H8V12ZM11.500 12V14H14V12ZM6 16.500C8 19.500 11.500 19.500 13.500 16.500ZM19 10.500C23 11.500 27 11 30 9.500V18.500C30 23.500 26.500 27 23 28C20 27 17.500 25 16.500 22.500C18.500 20.500 19 18 19 15ZM21 15V17H23.500V15ZM26 15V17H28.500V15ZM20.500 23.500H27.500C26 19.500 22 19.500 20.500 23.500Z'),
+  pennant: f('M5 2H8.500V5L30 12L8.500 19V30H5Z'),
+  ticket: f('M2 8H30V13A3 3 0 0 0 30 19V24H2V19A3 3 0 0 0 2 13ZM11 10V13H13V10ZM11 14.500V17.500H13V14.500ZM11 19V22H13V19ZM21 11.500L22.500 14.500L25.500 15L23.300 17L24 20L21 18.500L18 20L18.700 17L16.500 15L19.500 14.500Z'),
+  peak: f('M3 28V23H10V18H16V13H22V8H29V28ZM4 14L10 8H7V5H15V13H12V10L6 16Z'),
+  flag: f('M6 2H9.500V4.500C14 2.500 18 7 27 4V18C18 21 14 16.500 9.500 18.500V30H6Z'),
   // interface
   chevron: s('M7 12L16 21L25 12', 4),
   home: f('M16 3L30 15L27.500 17.500L26 16V28H19V20H13V28H6V16L4.500 17.500L2 15Z'),
@@ -61,6 +70,6 @@ export const ICONS = {
   link: s('M8 12H24M8 20H24', 4),
   undo: s('M11 6L5 12L11 18M5 12H19A7.500 7.500 0 0 1 19 27H12', 3.6),
 };
-export const ACTIVITY_ICONS = ['plate', 'broom', 'shirt', 'bed', 'hearth', 'drop', 'boot', 'sword', 'bow', 'book', 'quill', 'lute', 'scroll', 'hammer', 'map', 'brush', 'rain', 'cup', 'leaf', 'moon', 'hand', 'horn', 'heart', 'paw', 'crown', 'star', 'shield', 'sun', 'chest', 'compass', 'users', 'tree', 'palette', 'bag'];
+export const ACTIVITY_ICONS = ['plate', 'broom', 'shirt', 'bed', 'hearth', 'drop', 'boot', 'sword', 'bow', 'book', 'quill', 'lute', 'scroll', 'hammer', 'map', 'brush', 'rain', 'cup', 'leaf', 'moon', 'hand', 'horn', 'heart', 'paw', 'crown', 'star', 'shield', 'sun', 'chest', 'compass', 'users', 'tree', 'palette', 'bag', 'masks', 'pad', 'reel', 'note', 'puzzle', 'dice', 'pennant', 'ticket'];
 export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 32 32" aria-hidden="true">${ICONS[name] ?? ICONS.star}</svg>`;
 export const coin = `<svg class="coin" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="14" fill="#a96a12"/><circle cx="16" cy="15" r="14" fill="#ffc83d"/><circle cx="16" cy="15" r="10" fill="#f2a91f"/><path d="M16 7L18.500 12.500L24 15L18.500 17.500L16 23L13.500 17.500L8 15L13.500 12.500Z" fill="#fff0b0"/></svg>`;

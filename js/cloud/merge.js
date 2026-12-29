@@ -1,14 +1,15 @@
 // Joins two versions of one player's save that both grew from `base`: `mine` on this device, `theirs` in the cloud.
 // The cloud copy is the starting point. New deeds from this device are played onto it by the normal rules, so a daily
 // done on two devices pays once. Choices, such as the outfit, come from this device only if they were changed here.
-import { complete, findActivity } from '../core/game.js';
+import { complete, findActivity, takeBack } from '../core/game.js';
+import { samePeriod, paid } from '../core/rhythm.js';
 import { deedKey } from '../core/match.js';
 import { validate } from '../core/save.js';
 
 // Text with keys in one fixed order. The database returns object keys in its own order, which means nothing.
 export const text = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 const same = (a, b) => text(a) === text(b);
-const CHOICES = ['name', 'onboarded', 'look', 'equipped', 'outfits', 'title', 'interests', 'favorites', 'quests', 'settings', 'privacy', 'activities', 'seeded'];
+const CHOICES = ['name', 'onboarded', 'look', 'equipped', 'outfits', 'title', 'interests', 'favorites', 'quests', 'paths', 'settings', 'privacy', 'activities', 'seeded'];
 
 export function merge(base, mine, theirs) {
   const s = structuredClone(theirs), old = new Set(base.history.map(e => e.id)), have = new Set(s.history.map(e => e.id));
@@ -23,22 +24,26 @@ export function merge(base, mine, theirs) {
   // A deed undone here is undone there too.
   const left = new Set(mine.history.map(e => e.id));
   for (const e of [...s.history].reverse()) if (old.has(e.id) && !left.has(e.id)) {
-    s.history = s.history.filter(x => x.id !== e.id); s.coins = Math.max(0, s.coins - e.coins - e.bonus); s.xp = Math.max(0, s.xp - e.xp); s.catXp[e.cat] = Math.max(0, s.catXp[e.cat] - e.xp);
-    for (const id of e.ach) delete s.achievements[id]; if (s.goals[e.week]) s.goals[e.week] = s.goals[e.week].filter(g => !e.goals.includes(g)); s.titles = s.titles.filter(t => !e.titles.includes(t));
+    s.history = s.history.filter(x => x.id !== e.id); s.coins = Math.max(0, s.coins - e.coins - e.bonus); takeBack(s, e);
   }
   const fresh = mine.history.filter(e => !old.has(e.id) && !have.has(e.id)).sort((a, b) => a.t - b.t);
   for (const e of fresh) {
     const a = findActivity(s, e.aid) ?? findActivity(mine, e.aid) ?? { id: e.aid, cat: e.cat, name: e.name, effort: e.effort, schedule: e.effort === 'grand' ? 'once' : 'repeat', cooldown: 60, max: 3 };
     const later = s.history.filter(x => x.t > e.t); s.history = s.history.filter(x => x.t <= e.t); // judged by what had happened by then
     const key = deedKey(e.aid, e.name), rule = findActivity(s, key) ?? a, twins = later.filter(x => deedKey(x.aid, x.name) === key && x.coins + x.xp > 0), repeat = rule.schedule === 'repeat';
-    const clash = !repeat && twins.some(x => rule.schedule === 'once' || (rule.schedule === 'weekly' ? x.week === e.week : x.day === e.day));
+    // Deeds from later on that already paid in the same day, week or month.
+    const near = twins.filter(x => samePeriod(rule.schedule, x, e)), clash = !repeat && (rule.schedule === 'few' ? near.some(x => x.day === e.day) || near.length + s.history.filter(x => deedKey(x.aid, x.name) === key && paid(x) && x.week === e.week).length >= rule.max : near.length > 0);
     const spent = repeat && (twins.some(x => x.t - e.t < rule.cooldown * 60000) || [...s.history.filter(x => deedKey(x.aid, x.name) === key && x.coins + x.xp > 0), ...twins].filter(x => x.day === e.day).length >= rule.max);
-    const r = clash ? { ok: false } : complete(s, { ...a, effort: e.effort }, e.t, { shared: e.shared, again: a.schedule === 'repeat' });
-    if (r.ok) Object.assign(r.entry, { id: e.id, name: e.name, day: e.day, week: e.week, ...(e.coins + e.xp && !spent ? {} : strip(s, r.entry)) });
+    // A repeat of what another device already did is dropped, unless it was logged as an extra or was a step on a path.
+    const extra = !paid(e) || e.steps.length > 0, on = [...new Set(e.steps.map(k => k.slice(0, k.lastIndexOf('.'))))].filter(id => !later.some(x => x.day === e.day && x.steps.some(k => k.startsWith(id + '.'))));
+    const r = clash && !extra ? { ok: false } : play(s, { ...a, effort: e.effort }, e, on, repeat || extra);
+    if (r.ok) Object.assign(r.entry, { id: e.id, name: e.name, day: e.day, week: e.week, ...(paid(e) && !spent && !clash ? {} : strip(s, r.entry)) });
     s.history.push(...later);
   }
   for (const e of s.history) { const m = mine.history.find(x => x.id === e.id), b = base.history.find(x => x.id === e.id); if (m && b && m.shared !== b.shared) e.shared = m.shared; }
   return validate(s);
 }
+// The step on a path may already have been taken elsewhere that day. The deed still counts.
+function play(s, a, e, on, again) { const o = { shared: e.shared, again }; const r = on.length ? complete(s, a, e.t, { ...o, on }) : { ok: false }; return r.ok ? r : complete(s, a, e.t, o); }
 // Recorded without a reward: this device never paid it, or another device already did.
 function strip(s, e) { s.coins -= e.coins; s.xp -= e.xp; s.catXp[e.cat] -= e.xp; return { coins: 0, xp: 0 }; }

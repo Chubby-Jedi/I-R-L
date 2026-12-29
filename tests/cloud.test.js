@@ -12,7 +12,11 @@ import { COSMETICS } from '../js/data/cosmetics.js';
 import { dayKey } from '../js/core/time.js';
 import { sameAs, PHRASES } from '../js/core/match.js';
 import { ALIASES } from '../js/data/aliases.js';
-import { CATALOG } from '../js/data/catalog.js';
+import { CATALOG, RETIRED } from '../js/data/catalog.js';
+import { PATHS } from '../js/data/paths.js';
+import { currentTier } from '../js/core/tiers.js';
+import { questBoard } from '../js/core/quests.js';
+import { readFileSync } from 'node:fs';
 
 let c, n = 0; const DAY = 864e5, J = JOURNEYS[0].id, clone = structuredClone;
 // With no database at hand these tests say so and step aside. If PGURL is set, a missing database is a failure.
@@ -130,4 +134,33 @@ test('milestones reach friends only when a player turns them on, and never revea
   const on = clone(a.r.state); on.privacy.milestones = true; await c.rpc(a.uid, 'push_save', { p_state: on, p_base: a.r.revision }); const seen = await news(); assert.ok(seen.includes('home-lv5')); assert.ok(!seen.some(x => /finance|self/.test(x)), seen.join());
   const e = (await c.rpc(b.uid, 'fellowship')).friends[0].events.find(e => e.kind === 'title'); await c.rpc(b.uid, 'react', { p_owner: a.uid, p_event: e.id, p_kind: 'cheers' }); assert.equal((await c.rpc(b.uid, 'fellowship')).friends[0].events.find(x => x.id === e.id).reactions.cheers.count, 1);
   assert.deepEqual((await c.rpc(b.uid, 'find_player', { p_username: a.r.username }))[0].events, []);
+});
+// ---- realistic frequency and tiers
+const climb = (s, days, now = Date.now()) => { for (let d = days; d > 0; d--) for (const [i, p] of PATHS.slice(0, 20).entries()) { const t = currentTier(s, p); if (t && (d + i) % 3) complete(s, t.logs, now - d * DAY + i * 1000, { again: true, on: [p.id] }); } return s; };
+test('every schedule pays on the server exactly as in the game, over half a year', async () => {
+  const start = Date.now() - 190 * DAY, s = newSave(start); s.onboarded = true; const { uid, r } = await player(s), mine = validate(r.state), pool = [...everyActivity(mine), ...RETIRED].filter(a => a.effort !== 'grand'); let k = 0;
+  for (let d = 185; d > 0; d--) for (let i = 0; i < 6; i++) complete(mine, pool[(d * 5 + i * 37 + ++k % 4) % 90 * 6 % pool.length], Date.now() - d * DAY + i * 6e5, { again: true });
+  assert.ok(mine.history.some(e => !e.coins) && mine.history.filter(e => e.coins).length > 300); const p = await c.rpc(uid, 'push_save', { p_state: mine, p_base: r.revision });
+  const off = p.state.history.map((e, i) => [e.aid, e.day, e.coins, mine.history[i].coins]).filter(x => x[2] !== x[3]); assert.deepEqual(off, []); assert.deepEqual([p.state.coins, p.state.xp, p.state.catXp], [mine.coins, mine.xp, mine.catXp]);
+});
+test('tier prizes are paid once by the server, and made-up tiers are not', async () => {
+  const s = climb(Object.assign(newSave(Date.now() - 40 * DAY), { onboarded: true }), 30); assert.ok(Object.keys(s.tiers).length > 20); const { uid, r } = await player(s); assert.deepEqual([r.state.coins, r.state.xp, r.state.catXp, r.state.tiers], [s.coins, s.xp, s.catXp, s.tiers]);
+  const next = climb(validate(clone(r.state)), 1), p = await c.rpc(uid, 'push_save', { p_state: next, p_base: r.revision }); assert.deepEqual([p.state.coins, p.state.xp], [next.coins, next.xp]); assert.deepEqual(validate(p.state), next);
+  const t = Object.fromEntries(PATHS.flatMap(x => x.tiers).map(x => [x.key, 5])), fresh = await player(), lie = await c.rpc(fresh.uid, 'push_save', { p_state: { ...clone(fresh.r.state), tiers: t, coins: 8200, xp: 8200 }, p_base: fresh.r.revision }); assert.deepEqual([lie.state.coins, lie.state.xp], [0, 0]);
+  for (const q of ['update public.tier_prizes set prize = 9', 'delete from public.tier_prizes']) await denied(c.as(uid, q)); assert.equal((await c.db.query('select sum(prize)::int as n from public.tier_prizes')).rows[0].n, PATHS.flatMap(x => x.tiers).reduce((a, x) => a + x.prize, 0));
+});
+test('playing the quests and paths on Home for 100 days agrees with the server to the coin', async () => {
+  const s = Object.assign(newSave(Date.now() - 101 * DAY), { onboarded: true, interests: ['fun', 'home'] }); let { uid, r } = await player(s), mine = validate(r.state), base = r.revision;
+  for (let d = 100; d > 0; d--) { const t = Date.now() - d * DAY, b = questBoard(mine, t); [...b.daily, ...(d % 3 ? [] : [...b.weekly, ...b.monthly])].forEach((x, i) => complete(mine, x.a, t + i * 1000)); for (const x of b.paths) { const w = currentTier(mine, x.p); if (w) complete(mine, w.logs, t + 9000, { again: true, on: [x.p.id] }); }
+    if (d % 10 === 1) { const p = await c.rpc(uid, 'push_save', { p_state: mine, p_base: base }); assert.deepEqual([p.state.coins, p.state.xp], [mine.coins, mine.xp], `${d} days ago`); mine = validate(p.state); base = p.revision; } }
+  assert.ok(mine.history.flatMap(e => e.goals).some(g => g.startsWith('m-')) && Object.keys(mine.tiers).length > 30);
+});
+test('an account from the release before moves up with everything, and a stale tab cannot push it back', async () => {
+  const old = JSON.parse(readFileSync(new URL('fixtures/save-v2.json', import.meta.url), 'utf8')), uid = await c.user('p' + n++), r = await c.rpc(uid, 'create_save', { p_state: old, p_timezone: 'UTC' }); assert.equal(r.state.coins, old.coins);
+  const up = validate(clone(r.state)); complete(up, 'video-game', Date.now()); const p = await c.rpc(uid, 'push_save', { p_state: up, p_base: r.revision }); assert.deepEqual([p.state.version, p.state.coins, p.state.xp, p.state.history.length], [3, up.coins, up.xp, old.history.length + 1]); assert.ok(p.state.catXp.fun > 0);
+  await assert.rejects(c.rpc(uid, 'push_save', { p_state: r.state, p_base: p.revision }), /Reload the page/); assert.equal((await c.rpc(uid, 'my_account')).state.catXp.fun, p.state.catXp.fun);
+});
+test('a tier reaches friends only from a category that is shared', async () => {
+  const s = Object.assign(newSave(Date.now() - 20 * DAY), { onboarded: true }); s.privacy.milestones = true; const walk = PATHS.find(p => p.cat === 'home'), money = PATHS.find(p => p.cat === 'finance'); for (let d = 12; d > 0; d--) for (const p of [walk, money]) if (currentTier(s, p)) complete(s, currentTier(s, p).logs, Date.now() - d * DAY, { again: true, on: [p.id] });
+  const a = await player(s), b = await player(); await c.rpc(b.uid, 'friend_request', { p_user: a.uid }); await c.rpc(a.uid, 'friend_respond', { p_user: b.uid, p_accept: true }); const refs = (await c.rpc(b.uid, 'fellowship')).friends[0].events.filter(e => e.kind === 'tier').map(e => e.ref); assert.ok(refs.some(x => x.startsWith(walk.id + '.'))); assert.ok(!refs.some(x => x.startsWith(money.id + '.')), refs.join());
 });

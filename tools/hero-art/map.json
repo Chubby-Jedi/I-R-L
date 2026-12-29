@@ -402,5 +402,9 @@
  "look/nose-button.png": {"s": "01582_7a477308.js", "fr": 11},
  "look/nose-pointed.png": {"s": "01582_7a477308.js", "fr": 13},
  "look/nose-slits.png": {"s": "01582_7a477308.js", "fr": 14},
- "look/nose-small.png": {"s": "01582_7a477308.js", "fr": 10}
+ "look/nose-small.png": {"s": "01582_7a477308.js", "fr": 10},
+ "items/aura/ascend-fun.png": {"s": "", "fr": 0},
+ "items/face/face-revel.png": {"s": "", "fr": 0},
+ "items/held/relic-fun.png": {"s": "", "fr": 0},
+ "items/neck/neck-bells.png": {"s": "", "fr": 0}
 }

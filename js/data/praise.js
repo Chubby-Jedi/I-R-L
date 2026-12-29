@@ -11,6 +11,7 @@ const LINES = {
   finance: ['A well-kept vault weathers any winter.', 'The coins feel seen.', 'A dragon would be proud.', 'Your ledger sleeps well tonight.', 'Boring today, brilliant later.'],
   explore: ['The map grows wider.', 'You were somewhere else for a while. Good.', 'The horizon backed up a step.', 'New dust on the boots.', 'Fog of war: reduced.'],
   community: ['Kindness travels farther than you will see.', 'Someone\'s day got lighter.', 'The village remembers.', 'Good deed. No witness required.', 'One more lantern lit.'],
+  fun: ['Joy counts. Write it down.', 'The bards have a new verse.', 'Fun was had. Witnesses exist.', 'Your spirit is a size larger.', 'Somewhere, a goblin applauds.'],
 };
 // Walks through the lines instead of rolling dice, so the same one never comes twice in a row.
 export const praise = (cat, n) => { const lines = [...LINES[cat], ...ANY]; return lines[(n * 5) % lines.length]; };

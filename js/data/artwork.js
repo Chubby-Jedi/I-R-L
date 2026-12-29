@@ -35,7 +35,7 @@ export const OVER_SLEEVES = ['gloves-gauntlet',
   'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
 export const GRIPPED = ['acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
   'acc-balloon', 'acc-umbrella', 'acc-fishing', 'acc-pan', 'acc-axe', 'acc-bow', 'acc-frost', 'acc-scythe', 'acc-trident', 'acc-hammer', 'acc-world', 'journey-wand', 'journey-inferno',
-  ...['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community'].map(k => 'relic-' + k)]; // the hand closes over these
+  ...['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community', 'fun'].map(k => 'relic-' + k)]; // the hand closes over these
 export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane',
   'hair-locs', 'hair-twintails', 'hair-hime', 'hair-curtain', 'hair-ringlets', 'hair-mullet', 'hair-tendrils'];
 // Hair that points up is dyed from the top when it has colored tips.

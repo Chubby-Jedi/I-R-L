@@ -22,7 +22,8 @@ Then open http://localhost:8080.
 - **Undo:** the latest activity can be undone for 10 minutes, unless its coins are spent.
 - **Stats and titles:** each category trains a stat from level 1 to 100. Levels 5, 10, 20, 30, 40, 50, 60, 75, 90 and 100 each give a title. Levels 3, 7, 14, 50 and 100 give items that are never sold.
 - **Same deed, other words:** typing "post office" counts as the catalog activity, with its cooldown and limits. Near misses are suggested first. The database applies the same rule to accounts.
-- **Quests** are suggested each day and week from a catalog of 500 activities, leaning toward the interests a player picks. Any catalog activity can be logged at any time.
+- **Quests** are suggested each day, week and month from a catalog of 551 activities, leaning toward the interests a player picks and matched to how often each deed happens in real life.
+- **Paths** are 56 chains of three to five tiers. Each takes one step a day at most, waits as long as it has to, and pays a prize for every finished tier. Health paths use a goal the player sets. Any catalog activity can be logged at any time.
 - **Adventurer's Journey** gives one reward on each day a player shows up. Missed days change nothing.
 - **Days off** cost nothing. There are no streaks to break.
 
@@ -32,7 +33,9 @@ Then open http://localhost:8080.
 | --- | --- |
 | `js/data/config.js` | Rewards, limits, XP curve, weekly goals |
 | `js/data/activities.js` | Categories and starter activities |
-| `js/data/catalog.js` | The 500 activity catalog |
+| `js/data/catalog.js` | The 551 activity catalog, and the ids that were folded into others |
+| `js/data/paths.js` | Paths and their tiers |
+| `js/data/legacy.js` | The frequencies from before version 3, to recognize activities nobody edited |
 | `js/data/cosmetics.js`, `collection.js` | Shop items, prices, rarities |
 | `js/data/journeys.js` | Login reward collections. Add an entry to start another |
 | `js/data/cloud.js` | Public address and key for cloud saves. Empty means device only |
@@ -82,7 +85,7 @@ npm install && npx playwright install chromium
 npm run test:browser
 ```
 
-They split into `play`, `taps`, `rpg`, `journey`, `shop`, `wardrobe` and `layout`, for example `node tests/browser.mjs wardrobe`.
+They split into `play`, `taps`, `rpg`, `journey`, `shop`, `wardrobe`, `paths` and `layout`, for example `node tests/browser.mjs wardrobe`.
 
 `npm test` also checks the database rules when it finds a disposable Postgres on port 5544, and marks them as skipped when it does not. Never point it at the real project. One way to start such a database:
 

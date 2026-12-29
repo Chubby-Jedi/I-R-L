@@ -13,6 +13,7 @@ const LADDERS = {
   finance: ['Penny Squire', 'Counter of Copper', 'Ledger-Knight', 'Bane of Hidden Fees', 'Warden of the Strongbox', 'Merchant Prince of Patience', 'Dragon of Modest Hoard', 'Goldtongue', 'High Exchequer', 'The Unborrowing'],
   explore: ['Gate-Leaver', 'Trail-Whisperer', 'Drinker of Strange Rivers', 'Reader of Wind and Moss', 'Lantern of the Lost Road', 'Cartographer of the Unseen', 'Stormroad Rider', 'Walker Between Maps', 'Discoverer of the Ninth Sea', 'Where the World Ends'],
   community: ['Door-Holder', 'Bringer of Soup', 'Hands of the Village', 'Shield of the Small', 'Planter of Shade Trees', 'Voice for the Voiceless', 'Keeper of the Common Flame', 'Patron of Forgotten Folk', 'Saint of the Seven Villages', 'Light Upon Every Road'],
+  fun: ['Wanderer', 'Reveler', 'Bard', 'Dreamweaver', 'Storykeeper', 'Festival Champion', 'Master of Revels', 'Legendary Bard', 'Keeper of Joy', 'Eternal Muse'],
 };
 // The first ladder: four short titles per stat, by level 14. Whoever earned one keeps it for good. No longer earned.
 const FIRST = {
@@ -48,6 +49,8 @@ export const TITLE = Object.fromEntries(TITLES.map(t => [t.id, t]));
 // rarity and icon choose the medal each achievement is drawn as: see ui/badges.js.
 // value(summary) reads the totals built by summarize() in core/game.js.
 const cat = (key, name, label) => ({ id: 'c-' + key, rarity: 'uncommon', icon: CATEGORIES[key].icon, name, text: `Complete 10 ${label} activities`, target: 10, coins: 25, value: s => s.byCat[key] });
+// Entertainment came later. "A Whole Life" still asks for the ten categories it always did, so nobody's progress went backwards.
+const FOUNDING = ['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community'];
 export const ACHIEVEMENTS = [
   { id: 'first', rarity: 'common', icon: 'boot', name: 'The First Step', text: 'Complete your first activity', target: 1, coins: 10, value: s => s.deeds },
   { id: 'ten', rarity: 'uncommon', icon: 'sword', name: 'Sworn to the Road', text: 'Complete 10 activities', target: 10, coins: 0, value: s => s.deeds },
@@ -57,7 +60,7 @@ export const ACHIEVEMENTS = [
   { id: 'six', rarity: 'rare', icon: 'star', name: 'The Six Virtues', text: 'Train any six stats in one week', target: 6, coins: 0, value: s => s.bestWeekCats },
   { id: 'days100', rarity: 'legendary', icon: 'sun', name: 'A Hundred Dawns', text: 'Be active on 100 days, in any order', target: 100, coins: 0, value: s => s.activeDays },
   { id: 'grand10', rarity: 'legendary', icon: 'dragon', name: 'Ten Dragons Down', text: 'Complete 10 grand goals', target: 10, coins: 0, value: s => s.grand },
-  { id: 'allround', rarity: 'mythic', icon: 'tree', name: 'A Whole Life', text: 'Complete 25 activities in every one of the ten categories', target: 25, coins: 0, value: s => Math.min(...Object.values(s.byCat)) },
+  { id: 'allround', rarity: 'mythic', icon: 'tree', name: 'A Whole Life', text: 'Complete 25 activities in each of the ten founding categories', target: 25, coins: 0, value: s => Math.min(...FOUNDING.map(c => s.byCat[c])) },
   { id: 'days7', rarity: 'uncommon', icon: 'sun', name: 'Seven Sunrises', text: 'Be active on 7 days, in any order', target: 7, coins: 30, value: s => s.activeDays },
   { id: 'days30', rarity: 'epic', icon: 'sun', name: 'Thirty Sunrises', text: 'Be active on 30 days, in any order', target: 30, coins: 0, value: s => s.activeDays },
   { id: 'dragon', rarity: 'rare', icon: 'dragon', name: 'The Dragon Falls', text: 'Complete a grand goal', target: 1, coins: 0, value: s => s.grand },
@@ -66,4 +69,11 @@ export const ACHIEVEMENTS = [
   cat('home', 'Embers Never Die', 'Home'), cat('health', 'Trained in the Yard', 'Health'), cat('growth', 'Reader of Runes', 'Personal growth'),
   cat('work', 'A Promise Kept', 'Productivity'), cat('self', 'At Peace', 'Self-care'), cat('social', 'Friend to Many', 'Social'),
   cat('creative', 'Sparks from the Anvil', 'Creativity'), cat('finance', 'Vault in Order', 'Finances'), cat('explore', 'Dust on Your Boots', 'Exploration'), cat('community', 'Lights in the Window', 'Community'),
+  cat('fun', 'The Night Is Young', 'Entertainment'),
+  { id: 'c-fun-ten', rarity: 'rare', icon: 'dice', name: 'A Taste of Everything', text: 'Try 10 different Entertainment activities', target: 10, coins: 50, value: s => s.funKinds },
+  { id: 'c-fun-live', rarity: 'epic', icon: 'masks', name: 'You Had to Be There', text: 'See 5 things live: a show, a game, a gig or a street musician', target: 5, coins: 75, value: s => s.live },
+  { id: 'tier', rarity: 'common', icon: 'peak', name: 'One Step Up', text: 'Finish your first tier on any path', target: 1, coins: 10, value: s => s.tiers },
+  { id: 'tiers25', rarity: 'epic', icon: 'peak', name: 'The Long Climb', text: 'Finish 25 tiers', target: 25, coins: 100, value: s => s.tiers },
+  { id: 'path', rarity: 'rare', icon: 'flag', name: "Road's End", text: 'Finish every tier of a path', target: 1, coins: 50, value: s => s.paths },
+  { id: 'paths10', rarity: 'legendary', icon: 'flag', name: 'Ten Roads Walked', text: 'Finish 10 whole paths', target: 10, coins: 250, value: s => s.paths },
 ];

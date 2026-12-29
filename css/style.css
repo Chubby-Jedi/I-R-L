@@ -176,7 +176,7 @@ dialog #toasts{position:static;flex:none;padding-bottom:calc(10px + var(--sb))}
  .homegrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
  .homegrid .stage{height:calc(100vh - 73px);position:sticky;top:73px;border-right:1px solid var(--hair)}.homegrid .stage .hero{margin-bottom:max(12%,90px);height:80%}
  .two{grid-template-columns:minmax(300px,5fr) minmax(0,7fr);align-items:start}.makerstage,.making .makerstage{position:sticky;top:96px;padding:0}.two .stage{height:min(600px,calc(100vh - 210px))!important}.two.making .stage{height:min(600px,calc(100vh - 280px))!important}
- .cats{grid-template-columns:repeat(10,minmax(0,1fr))}
+ .cats{grid-template-columns:repeat(11,minmax(0,1fr))}
  dialog{border-radius:18px;margin:auto}body>#toasts{left:214px;display:flex;justify-content:center;gap:12px;padding:10px 28px}body>#toasts .toast{flex:0 1 520px}
  .items{grid-template-columns:repeat(auto-fill,minmax(172px,1fr))}
 }

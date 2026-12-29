@@ -119,6 +119,8 @@ export const COSMETICS = [
   trained('jacket', 'jacket-titan', 'Titanborn Armor', 'health', 2, { armor: true }), trained('jacket', 'jacket-oracle', "Oracle's Ceremonial Robes", 'growth', 2, { armor: true }),
   trained('hat', 'hat-keeper', 'Crown of the Keeper', 'home', 2), trained('aura', 'aura-dreams', 'Architect of Dreams', 'creative', 2),
 
+  trained('face', 'face-revel', "Reveler's Half Mask", 'fun', 0), trained('neck', 'neck-bells', 'Collar of Small Bells', 'fun', 1),
+
   // Relics at level 50 and ascensions at level 100: one of each per stat. Never sold.
   trained('held', 'relic-home', 'Everburning Hearthbrand', 'home', 3, { desc: 'It has never gone out. Nobody has dared to ask what it burns.' }), trained('aura', 'ascend-home', 'Ascension of the Homefire', 'home', 4, { desc: 'Every meal cooked and floor swept, burning at your back.' }),
   trained('held', 'relic-health', 'Maul of the Mighty Heart', 'health', 3, { desc: 'Swings to the beat of whoever lifts it.' }), trained('aura', 'ascend-health', 'Ascension of the Undying Pulse', 'health', 4, { desc: 'A heartbeat loud enough to have its own armor.' }),
@@ -130,6 +132,7 @@ export const COSMETICS = [
   trained('held', 'relic-finance', 'Key to the Patient Vault', 'finance', 3, { desc: 'Opens everything except your wallet.' }), trained('aura', 'ascend-finance', 'Ascension of the Golden Hoard', 'finance', 4, { desc: 'A dragon would call this a sensible emergency fund.' }),
   trained('held', 'relic-explore', 'Astrolabe of Elsewhere', 'explore', 3, { desc: 'Points firmly at wherever you are not.' }), trained('aura', 'ascend-explore', "Ascension of the World's Edge", 'explore', 4, { desc: 'You reached the end of the map. The map apologized.' }),
   trained('held', 'relic-community', 'Bough of the Seven Villages', 'community', 3, { desc: 'Planted by someone who never sat in its shade.' }), trained('aura', 'ascend-community', 'Ascension of a Thousand Lanterns', 'community', 4, { desc: 'One light for every person you showed up for.' }),
+  trained('held', 'relic-fun', 'Sceptre of Two Faces', 'fun', 3, { desc: 'One side laughs, the other cries. Both had a wonderful evening.' }), trained('aura', 'ascend-fun', 'Ascension of the Eternal Muse', 'fun', 4, { desc: 'The curtain rises wherever you stand, and the music already knows your name.' }),
 
   i('costume', 'costume-tux', 'Midnight Tuxedo', 'uncommon', 150, { pieces: ['jacket-tux', 'pants-tux'] }),
   i('jacket', 'jacket-tux', 'Midnight Tailcoat', 'uncommon', 100), i('pants', 'pants-tux', 'Midnight Trousers', 'common', 50),

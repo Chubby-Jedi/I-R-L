@@ -11,6 +11,8 @@ import { publicProfile } from '../social/privacy.js';
 import { esc, plural, sheetHead } from './dom.js';
 import { ACH, bar, confirmSheet, emblem, figure, pressed, preview } from './parts.js';
 import { badge } from './badges.js';
+import { TIER_RANK, tierBadge } from './climb.js';
+import { TIER } from '../data/paths.js';
 
 const face = (p, cls = '') => `<span class="face ${cls}">${hero(p.look, p.equipped, { view: CROPS.bust })}</span>`;
 const titleRarity = p => TITLE[p.title]?.rarity ?? 'common';
@@ -24,17 +26,18 @@ function when(t, now) {
   const text = min < 1 ? 'Just now' : min < 60 ? `${plural(min, 'minute')} ago` : day(t) === day(now) ? `${plural(Math.round(min / 60), 'hour')} ago, ${clock}` : day(t) === day(now - 86400000) ? `Yesterday, ${clock}` : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${clock}`;
   return `<time datetime="${d.toISOString()}" title="${esc(d.toLocaleString())}">${text}</time>`;
 }
-const rarityOf = e => e.kind === 'title' ? TITLE[e.ref].rarity : e.kind === 'achievement' ? ACH[e.ref].rarity : e.kind === 'item' ? BY_ID[e.ref].rarity : e.kind === 'level' ? (e.ref % 10 ? 'uncommon' : 'rare') : null;
+const rarityOf = e => e.kind === 'title' ? TITLE[e.ref].rarity : e.kind === 'achievement' ? ACH[e.ref].rarity : e.kind === 'item' ? BY_ID[e.ref].rarity : e.kind === 'tier' ? TIER_RANK[TIER[e.ref].n - 1] : e.kind === 'level' ? (e.ref % 10 ? 'uncommon' : 'rare') : null;
 const RARE = ['epic', 'legendary', 'mythic'];
 function says(p, e) {
   const who = `<b>${esc(p.name)}</b> `;
   if (e.kind === 'activity') return `${who}completed ${e.name ? `"${esc(e.name)}"` : `a ${CATEGORIES[e.cat].stat} deed`}`;
   if (e.kind === 'title') return `${who}earned the title <b>${esc(TITLE[e.ref].name)}</b>`;
+  if (e.kind === 'tier') return `${who}finished tier ${TIER[e.ref].n} of <b>${esc(TIER[e.ref].path.name)}</b>`;
   if (e.kind === 'level') return `${who}reached <b>level ${esc(e.ref)}</b>`;
   if (e.kind === 'achievement') return `${who}earned <b>${esc(ACH[e.ref].name)}</b>`;
   return `${who}claimed <b>${esc(BY_ID[e.ref].name)}</b>`;
 }
-const pictureOf = (p, e) => e.kind === 'item' ? `<span class="thumb k-${rarityOf(e)}">${preview(p, BY_ID[e.ref])}</span>` : badge(e.kind === 'title' ? TITLE[e.ref].level ?? 'crown' : e.kind === 'level' ? Number(e.ref) : ACH[e.ref].icon, rarityOf(e));
+const pictureOf = (p, e) => e.kind === 'item' ? `<span class="thumb k-${rarityOf(e)}">${preview(p, BY_ID[e.ref])}</span>` : e.kind === 'tier' ? tierBadge(TIER[e.ref]) : badge(e.kind === 'title' ? TITLE[e.ref].level ?? 'crown' : e.kind === 'level' ? Number(e.ref) : ACH[e.ref].icon, rarityOf(e), { stat: e.kind === 'title' ? TITLE[e.ref].stat : '' });
 const gains = e => e.kind !== 'activity' ? '' : `<p class="gains">${e.coins ? `<span class="gain">${coin}+${e.coins}<span class="sr"> coins</span></span><span class="gain xp"><i class="xpgem">XP</i>+${e.xp}<span class="sr"> XP</span></span><span class="gain" style="color:${CATEGORIES[e.cat].color}">${emblem(e.cat)}+${e.xp} ${CATEGORIES[e.cat].stat}</span>` : 'Recorded'}</p>`;
 function post(p, e, now) {
   const r = rarityOf(e), loud = RARE.includes(r);

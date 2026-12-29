@@ -1,5 +1,5 @@
 // Wires the page together: routing, clicks, and what happens after each action.
-import { SAVE_KEY, LIMITS } from '../data/config.js';
+import { SAVE_KEY, OLD_SAVE_KEY, LIMITS } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
 import { CATALOG_BY_ID } from '../data/catalog.js';
 import { COSMETICS, BY_ID } from '../data/cosmetics.js';
@@ -10,6 +10,8 @@ import { createLiveSocial } from '../social/live.js';
 import { createStore, cleanActivity, parseSave, newSave } from '../core/save.js';
 import * as game from '../core/game.js';
 import * as quests from '../core/quests.js';
+import * as tiers from '../core/tiers.js';
+import { PATH, TIER } from '../data/paths.js';
 import { claim, journeyStatus } from '../core/journey.js';
 import { icon, ACTIVITY_ICONS } from '../core/icons.js';
 import { dayKey } from '../core/time.js';
@@ -29,23 +31,25 @@ try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storag
 // A guest's save lives on this device. A signed-in player's store is the account's copy, kept in step by cloud/account.js.
 let guest = createStore(storage), store = guest, account = null;
 const demo = createDemoSocial(storage), live = createLiveSocial(call); let social = demo;
-const ui = { cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', counts: false, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, fel: 'feed', query: '', results: [] };
+const ui = { cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', counts: false, shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, fel: 'feed', query: '', results: [] };
 let fellows = null; // latest social snapshot
 const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
-const ROUTES = [...TABS.map(t => t[0]), 'journey']; // journey opens from Home
+const ROUTES = [...TABS.map(t => t[0]), 'journey', 'paths']; // these two open from Home
 const tab = () => ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
 let draft = null, pending = null, shown = { coins: store.state.coins }, today = dayKey(Date.now());
 
 const landing = () => !account && !store.state.onboarded && !ui.local && !lastAccount(storage);
+let navShown = '';
 function render() {
   const s = store.state, now = Date.now(), t = tab(), f = document.activeElement, main = $('#main');
   const inMain = main.contains(f), key = inMain && f.dataset.act ? `[data-act="${f.dataset.act}"][data-id="${CSS.escape(f.dataset.id ?? '')}"]${f.dataset.key ? `[data-key="${f.dataset.key}"]` : ''}` : inMain && f.id ? `#${f.id}` : null;
   document.body.dataset.tab = landing() ? 'landing' : t;
   document.documentElement.classList.toggle('calm', s.settings.calm);
-  if (landing()) { if (!$('.landing', main)) main.innerHTML = view.landing(cloudReady()); $('#nav').innerHTML = $('#top').innerHTML = ''; return; }
+  if (landing()) { if (!$('.landing', main)) main.innerHTML = view.landing(cloudReady()); $('#nav').innerHTML = $('#top').innerHTML = navShown = ''; return; }
   main.innerHTML = t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username) : view[t](...(t === 'home' ? [s, now, !!account] : t === 'avatar' || t === 'shop' ? [s, ui] : [s, ui, now]));
   if (inMain) ((key && $(key, main)) || main).focus({ preventScroll: true });
-  $('#nav').innerHTML = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + TABS.map(([id, n, i]) => `<a href="#${id}" ${id === t || (id === 'home' && t === 'journey') ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${id === 'fellowship' && fellows?.incoming.length ? `<i class="dot ${fellows.demo ? 'demo' : ''}">${fellows.incoming.length}${fellows.demo ? ' demo' : ''}<span class="sr"> friend requests</span></i>` : ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}Check In</button>` + view.sideArt;
+  const nav = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + TABS.map(([id, n, i]) => `<a href="#${id}" ${id === t || (id === 'home' && ['journey', 'paths'].includes(t)) ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${id === 'fellowship' && fellows?.incoming.length ? `<i class="dot ${fellows.demo ? 'demo' : ''}">${fellows.incoming.length}${fellows.demo ? ' demo' : ''}<span class="sr"> friend requests</span></i>` : ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}Check In</button>` + view.sideArt;
+  if (nav !== navShown) $('#nav').innerHTML = navShown = nav; // left alone when nothing changed, so an open dialog can hand focus back to its button
   drawTop();
 }
 function drawTop() {
@@ -66,30 +70,33 @@ function act(fn) {
 }
 
 // `what` is an activity id or a free check-in. The rules make sure one deed pays once.
-function finish(what, from, again = false) {
+// `on` names the paths whose own card was pressed.
+function finish(what, from, again = false, on = []) {
   const inSheet = sheetOpen(), find = s => typeof what === 'string' ? game.findActivity(s, what) ?? game.recentFree(s, 20).find(a => a.id === what) : what;
   const cat = find(store.state)?.cat, was = cat && game.statOf(store.state.catXp[cat]);
   settleSoon();
-  const r = act(s => { const a = find(s); return game.complete(s, a ?? what, Date.now(), { shared: !!a && shares(s, a), again }); });
+  const r = act(s => { const a = find(s); return game.complete(s, a ?? what, Date.now(), { shared: !!a && shares(s, a), again, on }); });
   if (!r.ok) { if (inSheet) refreshLog(); return false; }
   if (inSheet) refreshLog();
-  const { entry } = r, total = entry.coins + entry.bonus, c = CATEGORIES[entry.cat], stat = game.statOf(store.state.catXp[entry.cat]);
+  const { entry } = r, total = entry.coins + entry.bonus, climbed = cat => r.tiers.reduce((n, t) => n + (!cat || t.path.cat === cat ? t.prize : 0), 0), gained = entry.xp + climbed(), trained = entry.xp + climbed(entry.cat), c = CATEGORIES[entry.cat], stat = game.statOf(store.state.catXp[entry.cat]);
   stampCheck(from, c.color);
-  if (entry.xp) coinBurst(from, total, [[`+${entry.xp} ${c.stat}`, c.color], [`+${entry.xp} XP`, '#9fd0ff']]);
+  if (gained) coinBurst(from, total, r.tiers.length ? [] : [[`+${trained} ${c.stat}`, c.color], [`+${gained} XP`, '#9fd0ff']]);
   $('.stage .hero')?.classList.add('cheer');
   for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) el.classList.add('just');
   const start = r.statUp ? 0 : was.into / was.need * 100, end = stat.into / stat.need * 100;
-  const meter = entry.xp ? `<span class="meter"><span>${c.stat} ${stat.level}</span><span class="bar" style="--c:${c.color};--from:${start}%"><i class="grow-in" style="width:${end}%"></i></span></span>` : '';
+  const meter = gained ? `<span class="meter"><span>${c.stat} ${stat.level}</span><span class="bar" style="--c:${c.color};--from:${start}%"><i class="grow-in" style="width:${end}%"></i></span></span>` : '';
   dropToasts(d => d.kind === 'deed'); // only the latest deed can be undone, so older Undo buttons go
-  const paid = entry.xp ? [`${entry.xp} hero XP`, `${entry.xp} ${c.stat} XP`] : [], from2 = entry.bonus ? ` (${coinSources(entry)})` : '';
-  toast(entry.xp ? praise(entry.cat, store.state.history.length) : 'Written in your history', total || paid.length ? `+${[...(total ? [`${total} coins${from2}`] : []), ...paid].join(', +')}` : c.praise, { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }, 7000, meter, 'deed', entry.id);
-  const extra = [...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Weekly goal met: ${g.name}, +${g.coins} coins`)];
+  const paid = gained ? [`${gained} hero XP`, `${trained} ${c.stat} XP`] : [], from2 = entry.bonus ? ` (${coinSources(entry)})` : '';
+  toast(gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', total || paid.length ? `+${[...(total ? [`${total} coins${from2}`] : []), ...paid].join(', +')}` : c.praise, { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }, 7000, meter, 'deed', entry.id);
+  const extra = [...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`)];
+  extra.unshift(...r.steps.filter(t => !r.tiers.some(x => x.key === t.key)).map(t => { const x = tiers.pathState(store.state, PATH[t.key.split('.')[0]], entry); return `${x.p.name}: ${x.value} of ${t.need} toward tier ${t.n}`; }));
+  if (r.tiers.length) view.tierUp(store.state, r.tiers);
   const milestone = view.isMilestone(r), fresh = r.levelUp ? view.shopNews(store.state, r.levelUp) : [];
   if (r.levelUp && !milestone) toast(`Level ${r.levelUp}!`, [fresh.length ? `New in the shop: ${fresh.slice(0, 2).map(x => x.name).join(', ')}${fresh.length > 2 ? ' and more' : ''}` : 'Stronger than this morning.', ...extra].join('. '), null, 7000, '', 'win', entry.id);
   else if (extra.length) toast(extra[0], extra.slice(1).join('. '), null, 7000, '', r.ach.length ? 'win' : '', entry.id);
   if (milestone) setTimeout(() => {
     if (store.state.history.some(e => e.id === entry.id)) { dropToasts(d => d.kind !== 'deed'); openSheet(view.celebrate(store.state, ui.party = r)); }
-  }, 1500);
+  }, r.tiers.length ? 2500 : 1500);
   return true;
 }
 function undo(id) {
@@ -100,7 +107,7 @@ function undo(id) {
     if ($('#sheet .levelup') && ui.party?.entry?.id === id) closeSheet();
   }
   if (sheetOpen()) refreshLog();
-  if (r.ok) { const { coins, bonus, xp, name } = r.entry; toast('Undone', `${name} is back on your list.${xp || coins + bonus ? ` Its ${coins + bonus} coins and ${xp} XP were returned.` : ''}`, null, 5000); }
+  if (r.ok) { const { coins, bonus, name } = r.entry, xp = r.entry.xp + r.entry.tiers.reduce((n, k) => n + TIER[k].prize, 0); toast('Undone', `${name} is back on your list.${xp || coins + bonus ? ` Its ${coins + bonus} coins and ${xp} XP were returned.` : ''}`, null, 5000); }
 }
 // Lists keep their order while someone is tapping, then settle once the taps stop and the pointer has left the rows.
 let settling = 0, pressing = false;
@@ -123,6 +130,7 @@ function refreshLog() {
 const refreshActs = () => { const box = $('#act-list'); if (box) box.innerHTML = view.actList(store.state, ui, Date.now()); };
 // Changes a quest setting while its sheet stays open.
 function retune(fn, d) { act(fn); const y = scroller().scrollTop; openSheet(view.questSheet(store.state)); scroller().scrollTop = y; $(`#sheet [data-act="${d.act}"][data-id="${d.id}"]${d.key ? `[data-key="${d.key}"]` : ''}`)?.focus({ preventScroll: true }); }
+function repath(fn, d) { act(fn); const y = scroller().scrollTop; openSheet(view.pathSheet(store.state, d.id, Date.now())); scroller().scrollTop = y; ($(`#sheet [data-act="${d.act}"]${d.key ? `[data-key="${d.key}"]` : ''}:not(:disabled)`) ?? $('#sheet .stepper button:not(:disabled)'))?.focus({ preventScroll: true }); }
 const pickFree = (d, key) => { ui.free[key] = d.id; if (key === 'cat') ui.free.picked = true; const y = scroller().scrollTop; refreshLog(); scroller().scrollTop = y; $(`#log-free [data-act="${d.act}"][data-id="${d.id}"]`)?.focus({ preventScroll: true }); };
 function logFreely(rect) {
   const q = $('#log-q').value; if (q.trim().length < 2) return;
@@ -172,6 +180,7 @@ function openEditor(id, start = {}) {
 }
 function readDraft() {
   draft.name = $('#ed-name').value; draft.pinned = $('#ed-pin').checked; draft.private = $('#ed-private').checked;
+  if ($('#ed-week')) draft.max = $('#ed-week').valueAsNumber;
   if ($('#ed-cool')) { draft.cooldown = $('#ed-cool').valueAsNumber; draft.max = $('#ed-max').valueAsNumber; }
 }
 function saveDraft() {
@@ -182,6 +191,7 @@ function saveDraft() {
     if (!(draft.cooldown >= LIMITS.minCooldown && draft.cooldown <= LIMITS.maxCooldown)) return err(`Cooldown must be ${LIMITS.minCooldown} to ${LIMITS.maxCooldown} minutes.`);
     if (!(draft.max >= 1 && draft.max <= LIMITS.maxPerDay)) return err(`Rewards per day must be 1 to ${LIMITS.maxPerDay}.`);
   }
+  if (draft.schedule === 'few' && draft.effort !== 'grand' && !(draft.max >= 1 && draft.max <= LIMITS.perWeek)) return err(`Rewarded days per week must be 1 to ${LIMITS.perWeek}.`);
   const clean = cleanActivity(draft), isNew = draft.isNew;
   if (isNew) { // shares its id with a matching check-in, so making it a quest cannot pay for it again
     const same = game.freeActivity(store.state, clean.name, clean.cat, clean.effort);
@@ -247,7 +257,12 @@ const actions = {
   unfriend: d => openSheet(fel.removeSheet(someone(d.id))), block: d => openSheet(fel.blockSheet(someone(d.id))),
   'unfriend-yes': d => { closeSheet(); sync(social.remove(d.id)); }, 'block-yes': d => { closeSheet(); sync(social.block(d.id)); }, unblock: d => sync(social.unblock(d.id)),
   pick: d => { let full = false; act(s => { const p = s.privacy.picks; if (p.includes(d.id)) s.privacy.picks = p.filter(x => x !== d.id); else if (p.length < LIMITS.showcase) p.push(d.id); else full = true; }); if (full) toast(`You can feature ${LIMITS.showcase}`, 'Take one off first.'); },
-  complete: d => finish(d.id, d.rect), undo: d => undo(d.id),
+  complete: d => finish(d.id, d.rect), again: d => finish(d.id, d.rect, true),
+  step: d => { const t = PATH[d.id] && tiers.currentTier(store.state, PATH[d.id]); if (!t) return; if ($('#sheet .ladder')) closeSheet(); finish(t.logs, d.rect, false, [d.id]); },
+  path: d => { if (PATH[d.id]) openSheet(view.pathSheet(store.state, d.id, Date.now())); }, pathcat: d => { ui.pathCat = d.id; render(); },
+  goal: d => repath(s => tiers.setGoal(s, d.id, tiers.goalOf(s, PATH[d.id]) + Number(d.key) * PATH[d.id].goal.step), d),
+  follow: d => repath(s => tiers.followPath(s, d.id, !s.paths.follow.includes(d.id), LIMITS.follow), d), hidepath: d => repath(s => tiers.hidePath(s, d.id, !s.paths.hidden.includes(d.id)), d),
+  undo: d => undo(d.id),
   cat: d => { ui.cat = d.id; ui.actQ = ''; ui.actMax = 20; render(); }, slot: d => { ui.slot = d.id; ui.shopMax = 48; render(); if (innerWidth < 900) $('.wardrobe')?.scrollIntoView({ block: 'start', behavior: store.state.settings.calm ? 'auto' : 'smooth' }); }, shopslot: d => { ui.shop = d.id; ui.shopMax = 48; render(); }, rarity: d => { ui.rarity = d.id; ui.shopMax = 48; render(); },
   afford: () => { ui.afford = !ui.afford; ui.shopMax = 48; render(); }, shopclear: () => { ui.shopQ = ''; ui.afford = false; ui.rarity = 'all'; ui.shopMax = 48; render(); },
   shopmore: () => { ui.shopMax += 48; render(); }, actmore: () => { ui.actMax += 40; refreshActs(); }, logmore: () => { ui.logMax += 40; const y = scroller().scrollTop; refreshLog(); scroller().scrollTop = y; },
@@ -260,7 +275,7 @@ const actions = {
   signin: async () => { if (!cloudReady()) return toast('Google sign-in is not switched on yet', 'You can play right now. Your progress is saved on this device and can move to an account later.', null, 6000); try { await signIn(); } catch { toast('Could not reach Google sign-in', 'Check your connection and try again. Your progress is safe.'); } },
   local: () => { ui.local = true; render(); openWelcome(); },
   cast: d => { ui.cast = Number(d.id); castHero(); },
-  'move-yes': () => settle(async () => { await joining.start(guest.state); retireGuest(storage, SAVE_KEY); guest = createStore(storage); toast('Your progress now follows you', 'Sign in on any device to continue.'); }),
+  'move-yes': () => settle(async () => { await joining.start(guest.state); retireGuest(storage, SAVE_KEY, OLD_SAVE_KEY); guest = createStore(storage); toast('Your progress now follows you', 'Sign in on any device to continue.'); }),
   'move-no': () => settle(async () => { await joining.start(newSave()); }),
   'join-yes': () => settle(async () => {}), 'join-no': async () => { const a = joining; joining = null; await a?.signOut(); closeSheet(); render(); },
   signout: async () => { const a = account; if (!a) return; const clean = await a.sync() && !a.dirty(); if (!clean && !ui.sure) { ui.sure = true; return openSheet(view.confirmSheet('Sign out while offline?', 'Your latest changes have not reached your account. They stay on this device and will upload the next time you sign in here.', 'Sign out', 'signout')); } ui.sure = false; await a.signOut(); closeSheet(); leave(); toast('Signed out', 'Your progress is safe in your account.'); },
@@ -315,7 +330,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const { act: name, id = '', key = '' } = el.dataset;
-  if (stray(e, `${name}|${id}|${key}`, name === 'complete' || name === 'free')) return;
+  if (stray(e, `${name}|${id}|${key}`, ['complete', 'free', 'step', 'again'].includes(name))) return;
   actions[name]?.({ ...el.dataset, rect: el.getBoundingClientRect() });
 });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'edit-form') saveDraft(); if (e.target.id === 'outfit-form') saveOutfitForm(e.target); });

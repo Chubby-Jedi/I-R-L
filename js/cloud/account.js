@@ -6,7 +6,7 @@ import { merge, text } from './merge.js';
 
 export const cloudReady = () => /^https?:\/\//.test(CLOUD.url) && !!CLOUD.key;
 const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'UTC'; } };
-const LAST = 'irl.account', keyOf = uid => `irl.save.${uid}`, baseOf = uid => `irl.base.${uid}`;
+const LAST = 'irl.account', keyOf = uid => `irl.save3.${uid}`, baseOf = uid => `irl.base3.${uid}`, oldKeyOf = uid => `irl.save.${uid}`, oldBaseOf = uid => `irl.base.${uid}`; // see SAVE_KEY in data/config.js
 export class Offline extends Error {}
 
 let client;
@@ -38,9 +38,9 @@ const storageHas = (storage, k) => { try { return storage.getItem(k) !== null; }
 // One signed-in player. `onChange(status)` runs when the save or the connection changes:
 // status is 'saved' | 'saving' | 'offline'.
 export function openAccount(storage, uid, onChange) {
-  const store = createStore(storage, keyOf(uid)); let status = 'saving', timer = null, wait = 2000, running = null, info = {}, closed = false;
+  const store = createStore(storage, keyOf(uid), oldKeyOf(uid)); let status = 'saving', timer = null, wait = 2000, running = null, info = {}, closed = false;
   try { storage.setItem(LAST, uid); } catch { /* the session still works for this visit */ }
-  const base = () => { try { const b = JSON.parse(storage.getItem(baseOf(uid))); return b ? { revision: b.revision, state: validate(b.state) } : null; } catch { return null; } };
+  const base = () => { try { const b = JSON.parse(storage.getItem(baseOf(uid)) ?? storage.getItem(oldBaseOf(uid))); return b ? { revision: b.revision, state: validate(b.state) } : null; } catch { return null; } };
   const setBase = (revision, state) => { try { storage.setItem(baseOf(uid), text({ revision, state })); } catch { /* the next sync starts from the cloud */ } };
   const say = v => { status = v; if (!closed) onChange(v); };
   const learn = r => { info = { username: r.username, today: r.today }; return r; };
@@ -91,4 +91,4 @@ export function openAccount(storage, uid, onChange) {
   };
 }
 // After progress moved to an account, the guest save is set aside, so it cannot be moved a second time. It is kept, not deleted.
-export function retireGuest(storage, key) { try { const v = storage.getItem(key); if (v !== null) { storage.setItem(key + '.moved', v); storage.removeItem(key); } } catch { /* blocked storage has nothing to move */ } }
+export function retireGuest(storage, ...keys) { try { for (const key of keys) { const v = storage.getItem(key); if (v !== null) { storage.setItem(key + '.moved', v); storage.removeItem(key); } } } catch { /* blocked storage has nothing to move */ } }

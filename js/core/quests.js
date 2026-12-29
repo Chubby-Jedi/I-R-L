@@ -1,38 +1,132 @@
-// Picks each day's and each week's suggested quests. Nothing is stored: the same player and the same day always
+// Picks each day's, week's and month's suggested quests, and the paths on Home. Nothing is stored: the same player and the same day always
 // give the same list, so a refresh or a second tab cannot reroll it. Suggestions pay what the activity always pays.
 import { EFFORTS } from '../data/config.js';
-import { CATEGORIES } from '../data/activities.js';
+import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
+import { CATALOG_BY_ID, MERGED } from '../data/catalog.js';
+import { PATHS, PATH, PATHS_OF } from '../data/paths.js';
 import { everyActivity, status, indexToday } from './game.js';
-import { dayKey, weekKey } from './time.js';
+import { indexSteps, pathState, currentTier } from './tiers.js';
+import { deedKey } from './match.js';
+import { dayKey, weekKey, monthOf, daysBetween } from './time.js';
 
 const chance = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return ((h >>> 0) + 1) / 4294967297; };
 const LIKED = .75; // this much of every list comes from the player's interests, and the rest from anywhere else
-export const periodKey = (kind, now) => kind === 'daily' ? 'd' + dayKey(now) : 'w' + weekKey(now);
-const fits = { daily: a => a.schedule === 'daily' || a.schedule === 'repeat', weekly: a => a.schedule === 'weekly' };
+// Every period has a number, one higher than the period before.
+const dayNumber = day => Math.round(Date.parse(day + 'T12:00Z') / 864e5);
+const PERIODS = {
+  daily: now => ({ key: 'd' + dayKey(now), start: dayKey(now), n: dayNumber(dayKey(now)) }),
+  weekly: now => ({ key: 'w' + weekKey(now), start: weekKey(now), n: Math.floor((dayNumber(weekKey(now)) + 3) / 7) }),
+  monthly: now => { const m = monthOf(dayKey(now)); return { key: `m${m}-01`, start: m + '-01', n: Number(m.slice(0, -3)) * 12 + Number(m.slice(-2)) }; },
+};
+export const periodKey = (kind, now) => PERIODS[kind](now).key;
 
-export function suggested(s, kind, now, idx = indexToday(s, now)) {
+// The catalog's own notes about an activity. A copy in the player's list does not carry them.
+const NOTES = { ...CATALOG_BY_ID, ...Object.fromEntries(STARTER_ACTIVITIES.map(a => [a.id, a])) };
+// Which lists an activity belongs on. Something done once a month never turns up as a daily quest.
+const fits = {
+  daily: a => a.schedule === 'daily' || a.schedule === 'repeat' || (a.schedule === 'few' && a.max > 2),
+  weekly: a => a.schedule === 'weekly' || (a.schedule === 'few' && a.max <= 3),
+  monthly: a => a.schedule === 'monthly' || a.schedule === 'seasonal' || !!NOTES[a.id]?.month,
+};
+// Each activity takes turns: it may come up in one period out of so many, so two lists in a row are never alike.
+const TURNS = { daily: a => a.schedule === 'few' ? Math.max(3, Math.ceil(7 / a.max) + 1) : 3, weekly: a => a.schedule === 'few' ? 3 : 4, monthly: a => a.schedule === 'seasonal' ? 4 : 3 };
+const RENEWS = { weekly: 5, monthly: 25, seasonal: 80, yearly: 330 }; // days before something is worth suggesting again
+
+// Deeds so alike that one list should hold only one of them. Activities on one path count as alike too: see data/paths.js.
+const FAMILIES = `
+walk explore-scenic-walk health-steps health-walk-lunch social-walk-friend new-route community-walk-instead explore-no-map explore-architecture explore-mural
+exercise strength cardio stairs health-yoga health-bike health-swim health-run health-sport health-core health-pushups health-squats health-plank health-jump-rope health-seated-workout health-dance health-mobility stretch health-foam-roll health-wheel hike
+water health-no-soda finance-coffee-home
+veggies breakfast health-fruit health-protein health-snack health-new-veg health-slow-meal new-food
+cook home-lunches packed-lunch finance-leftovers home-meal-prep home-menu recipe creative-bake self-bake-treat creative-plate-art shared-meal growth-cook-technique
+room counters home-surface home-sweep home-mop vacuum home-stovetop workspace home-shelves bathroom home-toilet home-tub home-mirrors home-microwave
+laundry home-fold home-sheets home-iron
+read pages growth-chapter growth-article growth-poem fun-comics fun-audiobook social-bedtime-story growth-history growth-science
+podcast fun-listen fun-new-podcast fun-audio-drama fun-radio fun-audiobook
+video-game game-level fun-boss fun-co-op fun-side-quest fun-sandbox fun-new-game fun-retro-game social-online-game fun-good-stop
+movie show comedy fun-rewatch fun-classic-film fun-foreign-film fun-animation fun-finish-series fun-highlights growth-documentary social-movie-night fun-cinema match fun-watch-party explore-travel-doc
+album new-artist fun-new-genre fun-playlist fun-lyrics fun-old-record fun-live-set explore-world-music
+puzzle fun-crossword fun-jigsaw fun-riddle fun-solo-cards fun-trivia growth-chess
+board-game game-night fun-host-game-night fun-learn-game social-family-game fun-rpg-session
+hobby fun-hobby-hour fun-new-hobby-try new-hobby fun-collection fun-juggling fun-magic-trick
+sleep wake self-full-sleep self-wind-down self-phone-bed screens self-screen-break break self-nap
+meditate self-quiet self-body-scan self-fresh-air sunlight explore-sit-outside nature
+journal self-gratitude self-mood self-worry-list self-vision
+call message social-call-family social-video-call social-voice-note social-group-chat social-encourage social-reconnect social-ask-how listen compliment thanks kindness social-hug social-small-talk community-thank-worker
+today work-priorities plan work-calendar work-reminders growth-study-plan work-month-plan
+focus hardest work-start work-no-phone work-two-minute work-project-step delayed assignment
+inbox work-email-reply work-tabs work-unsubscribe files work-desktop work-photos
+spending accounts finance-week-money finance-expenses budget finance-statement finance-categories
+stars explore-moon explore-stargaze explore-sunrise-spot self-sunrise
+draw doodle creative-sketchbook creative-practice-drill craft creative-color-study
+write creative-short-story creative-poem-write ideas fun-story-night
+skill study lesson language growth-vocab growth-typing growth-teach-back growth-summary notes
+donate community-clothes-drive community-books-donate community-toys community-little-library
+museum explore-gallery-visit explore-historic explore-virtual-tour explore-local-tour creative-gallery`;
+const KIN = {}; for (const [i, row] of FAMILIES.trim().split('\n').entries()) for (const id of row.split(' ')) (KIN[id] ??= []).push('f' + i);
+export const kinOf = a => { const id = deedKey(a.id, a.name); return [id, ...(KIN[id] ?? []), ...(PATHS_OF[id] ?? []).map(p => 'p' + p.id)]; };
+
+// The paths on Home: the ones the player follows, then the ones under way, then new ones that suit them.
+export function homePaths(s, now, steps = indexSteps(s)) {
+  const n = s.quests.paths; if (!n) return [];
+  const at = { day: dayKey(now), week: weekKey(now) }, month = periodKey('monthly', now), out = [], open = PATHS.filter(p => !s.paths.hidden.includes(p.id) && (currentTier(s, p) || steps.get(p.id)?.at(-1)?.e.day === at.day));
+  const add = (list, spread) => { for (const p of list) if (out.length < n && !out.includes(p) && (!spread || !out.some(x => x.cat === p.cat))) out.push(p); };
+  add(s.paths.follow.map(id => PATH[id]).filter(p => open.includes(p)), false);
+  // Judged by the steps from before today, so the cards hold still while someone is playing.
+  const lately = p => steps.get(p.id)?.filter(x => x.e.day < at.day).at(-1)?.e.t ?? 0, luck = p => chance(`${s.createdAt}|${month}|${p.id}`) + (s.interests.includes(p.cat) ? 1 : 0);
+  add(open.filter(lately).sort((a, b) => lately(b) - lately(a)), true);
+  const fresh = open.filter(p => !lately(p)).sort((a, b) => luck(b) - luck(a)); add(fresh, true); add(fresh, false);
+  return out.map(p => pathState(s, p, at, steps));
+}
+
+// Before this period began: when each deed was last done, and how often it paid this week.
+function before(s, start, week) {
+  const last = new Map(), paidThisWeek = new Map();
+  for (const e of s.history) if (e.day < start) { const id = deedKey(e.aid, e.name); if (!(last.get(id) >= e.day)) last.set(id, e.day); if (e.week === week && e.coins + e.xp > 0) paidThisWeek.set(id, (paidThisWeek.get(id) ?? 0) + 1); }
+  return { last, paidThisWeek };
+}
+function pick(s, kind, now, idx, taken) {
   const n = s.quests[kind]; if (!n) return [];
-  const key = periodKey(kind, now), skip = new Set([...s.quests.hidden, ...(s.quests.skip[key] ?? [])]);
+  const { key, start, n: turn } = PERIODS[kind](now), skip = new Set([...s.quests.hidden, ...(s.quests.skip[key] ?? [])]), { last, paidThisWeek } = before(s, start, weekKey(now));
   const roll = id => chance(`${s.createdAt}|${key}|${id}`), likes = a => s.interests.includes(a.cat);
-  const pool = everyActivity(s).filter(a => fits[kind](a) && !a.pinned && !a.private && !a.some && !skip.has(a.id) && a.effort !== 'grand')
-    .map(a => ({ a, luck: roll(a.id) })).sort((x, y) => y.luck - x.luck).map(x => x.a);
+  const due = a => {
+    const id = deedKey(a.id, a.name), done = last.get(id); if (!done) return true;
+    if (a.schedule === 'few' && kind === 'daily') return (paidThisWeek.get(id) ?? 0) < a.max && daysBetween(done, start) >= Math.floor(7 / a.max);
+    return daysBetween(done, start) >= (RENEWS[a.schedule] ?? 1);
+  };
+  const turnOf = a => { const t = TURNS[kind](a); return (Math.floor(chance(`${s.createdAt}|turn|${a.id}`) * t) + turn) % t === 0; };
+  const able = everyActivity(s).filter(a => {
+    const note = NOTES[a.id] ?? a;
+    return fits[kind](a) && !a.pinned && !a.private && !note.private && !note.needed && (!note.some || last.has(deedKey(a.id, a.name))) && a.effort !== 'grand' && a.schedule !== 'once' && !Object.hasOwn(MERGED, a.id) && !skip.has(a.id) && due(a);
+  }).map(a => ({ a, luck: roll(a.id) })).sort((x, y) => y.luck - x.luck).map(x => x.a);
   // Spread them out: with several interests, or none, no category takes the whole list.
-  const most = s.interests.length === 1 ? Math.max(1, n - 1) : Math.max(1, Math.ceil(n / Math.max(2, Math.min(s.interests.length || 3, 3)))), used = {}, out = [];
-  const effort = kind === 'daily' ? { heroic: 1 } : {}, tally = {};
+  const most = s.interests.length === 1 ? Math.max(1, n - 1) : Math.max(1, Math.ceil(n / Math.max(2, Math.min(s.interests.length || 3, 3)))), used = {}, out = [], kin = new Set(taken);
+  let hard = 0; const heavy = a => a.effort === 'heroic' || a.effort === 'demanding', hardMost = kind === 'daily' ? 1 : Math.ceil(n / 2);
   const take = (list, upTo) => { for (const a of list) {
     if (out.length >= upTo) break;
-    if (out.includes(a) || (used[a.cat] ?? 0) >= most || (tally[a.effort] ?? 0) >= (effort[a.effort] ?? n)) continue;
-    used[a.cat] = (used[a.cat] ?? 0) + 1; tally[a.effort] = (tally[a.effort] ?? 0) + 1; out.push(a);
+    const mine = kinOf(a); if (out.includes(a) || (used[a.cat] ?? 0) >= most || (heavy(a) && hard >= hardMost) || mine.some(k => kin.has(k))) continue;
+    used[a.cat] = (used[a.cat] ?? 0) + 1; if (heavy(a)) hard++; for (const k of mine) kin.add(k); out.push(a);
   } };
-  // Interests get their places first, so a run of bad luck cannot crowd them out. A part place, such as the
-  // quarter in 2.25, is a full place on that share of days. Then something different, then whatever still fits.
+  // Whose turn it is comes first. Interests get their places before the rest, so a run of bad luck cannot crowd them out.
+  // A part place, such as the quarter in 2.25, is a full place on that share of days. Then whatever still fits.
+  const pool = able.filter(turnOf);
   if (s.interests.length) { take(pool.filter(likes), Math.floor(n * LIKED + roll('places'))); take(pool.filter(a => !likes(a)), n); }
-  take(pool, n);
-  return out.map(a => ({ a, st: status(s, a, now, idx) }));
+  take(pool, n); take(able, n);
+  for (const a of out) for (const k of kinOf(a)) taken.add(k);
+  return out.map(a => ({ a, st: status(s, a, now, idx), quest: kind }));
 }
-// Swap one out for the rest of the day or week.
+// Every suggested list, made together so that no two of them ask for the same thing. The longest view is chosen first,
+// because it has to hold still the longest: the month, then the week, then today around both of them and the paths on Home.
+export function questBoard(s, now, idx = indexToday(s, now), steps = indexSteps(s)) {
+  const paths = homePaths(s, now, steps), month = new Set(), monthly = pick(s, 'monthly', now, idx, month), week = new Set(month), weekly = pick(s, 'weekly', now, idx, week);
+  const day = new Set(week); for (const p of paths) { day.add('p' + p.p.id); for (const id of p.p.any) for (const k of kinOf({ id, name: '' })) day.add(k); }
+  for (const a of s.activities) if (a.pinned) for (const k of kinOf(a)) day.add(k);
+  return { paths, daily: pick(s, 'daily', now, idx, day), weekly, monthly };
+}
+export const suggested = (s, kind, now, idx = indexToday(s, now)) => questBoard(s, now, idx)[kind];
+// Swap one out for the rest of the day, week or month.
 export function skipQuest(s, kind, id, now) {
-  const key = periodKey(kind, now), old = s.quests.skip, keep = [periodKey('daily', now), periodKey('weekly', now)];
+  const key = periodKey(kind, now), old = s.quests.skip, keep = Object.keys(PERIODS).map(k => periodKey(k, now));
   s.quests.skip = Object.fromEntries(keep.map(k => [k, old[k] ?? []]).filter(([k, v]) => k === key || v.length));
   if (!s.quests.skip[key].includes(id)) s.quests.skip[key].push(id);
   return { ok: true };

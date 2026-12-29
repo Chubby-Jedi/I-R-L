@@ -1,9 +1,12 @@
 // Creates, checks, loads and stores the save. Nothing here touches the page.
-import { SAVE_KEY as GUEST_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS, QUEST_DEFAULTS } from '../data/config.js';
+import { SAVE_KEY as GUEST_KEY, OLD_SAVE_KEY, SAVE_VERSION, EFFORTS, SCHEDULES, LIMITS, QUEST_DEFAULTS } from '../data/config.js';
 import { CATEGORIES, STARTER_ACTIVITIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLE, oldTitleId } from '../data/progression.js';
 import { BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../data/cosmetics.js';
 import { JOURNEYS } from '../data/journeys.js';
+import { PATH, TIER } from '../data/paths.js';
+import { CATALOG_BY_ID, MERGED } from '../data/catalog.js';
+import { OLD_RULES } from '../data/legacy.js';
 import { DEFAULT_LOOK, cleanLook, lookFromV1 } from '../data/character.js';
 import { dayKey, weekKey } from './time.js';
 import { owns, grantTitles } from './game.js';
@@ -18,16 +21,19 @@ const okTime = v => Number.isFinite(v) && v > 0 && v < 8e15;
 const okDay = v => typeof v === 'string' && /^\d{4,6}-\d\d-\d\d$/.test(v);
 const uniq = a => [...new Set(a)];
 
+// The generator's own notes about an activity stay in the catalog and are not saved.
+const starters = () => STARTER_ACTIVITIES.map(({ some, needed, month, ...a }) => a);
 export const newSave = (now = Date.now()) => ({
   app: APP, version: SAVE_VERSION, createdAt: now, name: 'Hero', onboarded: false,
   coins: 0, spent: 0, xp: 0,
   catXp: Object.fromEntries(Object.keys(CATEGORIES).map(c => [c, 0])),
-  activities: structuredClone(STARTER_ACTIVITIES), seeded: STARTER_ACTIVITIES.map(a => a.id),
+  activities: starters(), seeded: STARTER_ACTIVITIES.map(a => a.id),
   history: [], purchased: [], achievements: {}, goals: {},
   titles: ['newcomer'], title: null,
   look: { ...DEFAULT_LOOK }, equipped: { ...DEFAULT_EQUIP }, outfits: [],
   settings: { calm: false, private: false },
   interests: [], favorites: [], quests: { ...QUEST_DEFAULTS, hidden: [], skip: {} }, journeys: {},
+  tiers: {}, paths: { goals: {}, follow: [], hidden: [] }, // finished tiers with the time they were reached, and the player's own choices about paths
   privacy: { share: Object.fromEntries(Object.entries(CATEGORIES).map(([c, v]) => [c, v.shared])), stats: false, achievements: true, milestones: false, picks: [] },
 });
 
@@ -38,7 +44,7 @@ export function cleanActivity(a) {
   return {
     id: a.id, cat: a.cat, name, flavor: text(a.flavor, 80), icon: okId(a.icon) ? a.icon : CATEGORIES[a.cat].icon,
     effort: a.effort, schedule: a.effort === 'grand' ? 'once' : has(SCHEDULES, a.schedule) ? a.schedule : 'daily',
-    cooldown: int(a.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(a.max, 1, LIMITS.maxPerDay, 3), pinned: a.pinned === true, private: a.private === true,
+    cooldown: int(a.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown, 60), max: int(a.max, 1, a.schedule === 'few' ? LIMITS.perWeek : LIMITS.maxPerDay, 3), pinned: a.pinned === true, private: a.private === true,
   };
 }
 function cleanOutfit(raw, may) {
@@ -48,13 +54,13 @@ function cleanOutfit(raw, may) {
 const cleanEntry = e => {
   if (!isObj(e) || !okId(e.id) || !okId(e.aid) || !has(CATEGORIES, e.cat) || !okTime(e.t)) return null;
   const key = v => typeof v === 'string' && /^\d{4,6}-\d\d-\d\d$/.test(v);
-  const ids = v => Array.isArray(v) ? v.filter(okId) : [];
+  const ids = v => Array.isArray(v) ? v.filter(okId) : [], keys = v => Array.isArray(v) ? uniq(v).filter(k => has(TIER, k)) : [];
   return {
     id: e.id, aid: e.aid, name: text(e.name, LIMITS.nameLength, 'Activity'), cat: e.cat, t: e.t,
     effort: has(EFFORTS, e.effort) ? e.effort : 'quick',
     day: key(e.day) ? e.day : dayKey(e.t), week: key(e.week) ? e.week : weekKey(e.t),
     coins: int(e.coins, 0, 1000), xp: int(e.xp, 0, 1000), bonus: int(e.bonus, 0, 1e4),
-    ach: ids(e.ach), goals: ids(e.goals), titles: ids(e.titles), shared: e.shared === true,
+    ach: ids(e.ach), goals: ids(e.goals), titles: ids(e.titles), steps: keys(e.steps), tiers: keys(e.tiers), shared: e.shared === true,
   };
 };
 
@@ -74,6 +80,16 @@ function fromV1(raw) {
   };
 }
 
+// The rules an activity has now, wherever it is listed.
+const RULES = { ...CATALOG_BY_ID, ...Object.fromEntries(STARTER_ACTIVITIES.map(a => [a.id, a])) };
+// Version 3 matched how often deeds pay to real life. A copy in the player's list that nobody edited takes the new rule.
+// One the player changed stays exactly as they set it. Coins, XP and history are not touched.
+function newRules(a) {
+  const old = isObj(a) && has(OLD_RULES, a.id) && OLD_RULES[a.id], now = old && RULES[a.id];
+  if (!old || a.effort !== old.effort || a.schedule !== old.schedule || (old.max && (a.max !== old.max || a.cooldown !== old.cooldown))) return a;
+  return { ...a, effort: now.effort, schedule: now.schedule, cooldown: now.cooldown ?? a.cooldown, max: now.max ?? a.max };
+}
+
 // Turns unknown data into a safe save, or throws a message fit to show the player.
 export function validate(raw) {
   if (!isObj(raw) || raw.app !== APP) throw new Error('This is not an I-R-L save.');
@@ -82,7 +98,14 @@ export function validate(raw) {
   for (const k of ['coins', 'xp']) if (!Number.isFinite(raw[k]) || raw[k] < 0) throw new Error(`This save is damaged: "${k}" is not a valid number.`);
   for (const k of ['activities', 'history', 'purchased']) if (!Array.isArray(raw[k])) throw new Error(`This save is damaged: "${k}" is missing.`);
   if (raw.version === 1) raw = fromV1(raw);
+  if (raw.version < 3) raw = { ...raw, version: 3, activities: raw.activities.map(newRules) };
   const s = newSave(okTime(raw.createdAt) ? raw.createdAt : Date.now());
+  if (isObj(raw.tiers)) for (const [k, t] of Object.entries(raw.tiers)) if (has(TIER, k) && okTime(t)) s.tiers[k] = t;
+  if (isObj(raw.paths)) {
+    if (isObj(raw.paths.goals)) for (const [id, v] of Object.entries(raw.paths.goals)) if (has(PATH, id) && PATH[id].goal && Number.isFinite(v)) s.paths.goals[id] = int(v, PATH[id].goal.min, PATH[id].goal.max);
+    for (const k of ['follow', 'hidden']) if (Array.isArray(raw.paths[k])) s.paths[k] = uniq(raw.paths[k]).filter(id => has(PATH, id));
+    s.paths.follow = s.paths.follow.slice(0, LIMITS.follow);
+  }
   s.name = text(raw.name, LIMITS.playerNameLength, 'Hero');
   s.onboarded = raw.onboarded === true;
   s.coins = int(raw.coins); s.spent = int(raw.spent); s.xp = int(raw.xp);
@@ -91,7 +114,7 @@ export function validate(raw) {
   s.activities = raw.activities.map(cleanActivity).filter(once);
   // Starters added in a later release join old saves; ones the player deleted stay deleted.
   const known = new Set([...(Array.isArray(raw.seeded) ? raw.seeded : s.seeded), ...s.activities.map(a => a.id)]);
-  for (const a of STARTER_ACTIVITIES) if (!known.has(a.id)) s.activities.push({ ...a });
+  for (const a of starters()) if (!known.has(a.id)) s.activities.push(a);
   seen.clear();
   s.history = raw.history.map(cleanEntry).filter(once);
   s.purchased = uniq(raw.purchased).filter(id => has(BY_ID, id) && BY_ID[id].price > 0);
@@ -108,17 +131,21 @@ export function validate(raw) {
     for (const c of list) if (isObj(c) && okDay(c.day) && okTime(c.t) && kept.length < items.length && !(kept.length && c.day <= kept.at(-1).day)) kept.push({ day: c.day, t: c.t });
     if (kept.length) s.journeys[id] = kept;
   }
+  // An activity folded into another is followed there, unless the player keeps a copy of their own.
+  const moved = id => has(MERGED, id) && !s.activities.some(a => a.id === id) ? MERGED[id] : id;
   if (Array.isArray(raw.interests)) s.interests = uniq(raw.interests).filter(c => has(CATEGORIES, c));
-  if (Array.isArray(raw.favorites)) s.favorites = uniq(raw.favorites).filter(okId).slice(0, LIMITS.favorites);
+  if (Array.isArray(raw.favorites)) s.favorites = uniq(raw.favorites.map(moved)).filter(okId).slice(0, LIMITS.favorites);
   if (isObj(raw.quests)) {
     for (const k in QUEST_DEFAULTS) s.quests[k] = int(raw.quests[k], 0, LIMITS.quests, QUEST_DEFAULTS[k]);
-    if (Array.isArray(raw.quests.hidden)) s.quests.hidden = uniq(raw.quests.hidden).filter(okId).slice(0, 700);
-    if (isObj(raw.quests.skip)) for (const [k, ids] of Object.entries(raw.quests.skip).slice(-4)) if (okDay(k.slice(1)) && Array.isArray(ids)) s.quests.skip[k] = uniq(ids).filter(okId).slice(0, 100);
+    if (Array.isArray(raw.quests.hidden)) s.quests.hidden = uniq(raw.quests.hidden.map(moved)).filter(okId).slice(0, 700);
+    if (isObj(raw.quests.skip)) for (const [k, ids] of Object.entries(raw.quests.skip).slice(-6)) if (okDay(k.slice(1)) && Array.isArray(ids)) s.quests.skip[k] = uniq(ids).filter(okId).slice(0, 100);
   }
   s.equipped = cleanOutfit(raw.equipped, id => owns(s, id));
   if (Array.isArray(raw.outfits)) s.outfits = raw.outfits.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.outfits).map(o => ({ id: o.id, name: text(o.name, LIMITS.outfitNameLength, 'Outfit'), equipped: cleanOutfit(o.equipped, () => true) }));
   s.settings.calm = raw.settings?.calm === true; s.settings.private = raw.settings?.private === true;
   for (const c in CATEGORIES) if (typeof raw.privacy?.share?.[c] === 'boolean') s.privacy.share[c] = raw.privacy.share[c];
+  // A category that arrived later follows the player's own habit: if they share nothing, it is not shared either.
+  const said = Object.entries(raw.privacy?.share ?? {}); if (said.length && !said.some(([, v]) => v === true)) for (const c in CATEGORIES) if (typeof raw.privacy.share[c] !== 'boolean') s.privacy.share[c] = false;
   if (typeof raw.privacy?.stats === 'boolean') s.privacy.stats = raw.privacy.stats;
   if (typeof raw.privacy?.achievements === 'boolean') s.privacy.achievements = raw.privacy.achievements;
   s.privacy.milestones = raw.privacy?.milestones === true;
@@ -133,9 +160,10 @@ export function parseSave(str) {
 }
 
 // Storage wrapper. Every change re-reads first, so two open tabs cannot pay twice.
-export function createStore(storage, SAVE_KEY = GUEST_KEY) {
+// OLD is where the release before version 3 kept the same save. It is read once, when there is no new one, and never written.
+export function createStore(storage, SAVE_KEY = GUEST_KEY, OLD = SAVE_KEY === GUEST_KEY ? OLD_SAVE_KEY : null) {
   let state, saved = true;
-  const read = () => { try { return storage.getItem(SAVE_KEY); } catch { return null; } };
+  const read = () => { try { return storage.getItem(SAVE_KEY) ?? (OLD && storage.getItem(OLD)); } catch { return null; } };
   const write = () => { try { storage.setItem(SAVE_KEY, JSON.stringify(state)); saved = true; } catch { saved = false; } return saved; };
   const load = () => {
     const str = read();

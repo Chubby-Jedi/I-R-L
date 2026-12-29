@@ -19,7 +19,7 @@ let story = true; const part = process.argv[2] ?? 'all', step = async (name, fn)
 const PHONE = { width: 390, height: 844 };
 const device = async (viewport = PHONE) => { const x = await browser.newContext({ viewport }); x.setDefaultTimeout(4000); const p = await x.newPage(); p.on('pageerror', e => problems.push('page error: ' + e.message)); await p.goto(url); return p; };
 const shot = async (p, n) => { if (shots) { await p.waitForTimeout(700); await p.screenshot({ path: `${shots}/${n}.png` }); } };
-const local = p => p.evaluate(() => { const id = localStorage.getItem('irl.account'); return JSON.parse(localStorage.getItem(id ? 'irl.save.' + id : 'irl.save')); });
+const local = p => p.evaluate(() => { const id = localStorage.getItem('irl.account'); return JSON.parse(localStorage.getItem(id ? 'irl.save3.' + id : 'irl.save3')); });
 const remote = async who => (await cloud.rpc(await cloud.user(who), 'my_account')).state;
 const signIn = async (p, who) => { cloud.state.next = who; await p.locator('.google:visible').first().click(); await p.waitForFunction(() => !location.search && document.querySelector('.google') === null || document.querySelector('dialog[open]')); };
 const calm = p => p.waitForSelector('#top .cloud.saved', { state: 'attached' });
@@ -45,7 +45,7 @@ if (part !== 'welcome') {
 await step('local progress moves into a new account once', async () => {
   a = await device(); await a.click('[data-act=local]'); await begin(a, 'Rhea'); await log(a); await log(a, 1); await a.locator('[data-act=claim]').first().click(); await a.waitForSelector('.reveal'); const was = await local(a);
   await settings(a); await signIn(a, 'ada'); await a.getByText('Bring your progress along?').waitFor(); await shot(a, 'move'); await a.click('[data-act=move-yes]'); await calm(a);
-  const now = await remote('ada'); for (const k of ['coins', 'xp', 'name']) assert.equal(now[k], was[k], k); assert.equal(now.history.length, was.history.length); assert.equal(Object.values(now.journeys)[0].length, 1); assert.equal(await a.evaluate(() => localStorage.getItem('irl.save')), null, 'the guest copy is set aside'); assert.ok(await a.evaluate(() => localStorage.getItem('irl.save.moved')));
+  const now = await remote('ada'); for (const k of ['coins', 'xp', 'name']) assert.equal(now[k], was[k], k); assert.equal(now.history.length, was.history.length); assert.equal(Object.values(now.journeys)[0].length, 1); assert.equal(await a.evaluate(() => localStorage.getItem('irl.save3')), null, 'the guest copy is set aside'); assert.ok(await a.evaluate(() => localStorage.getItem('irl.save3.moved')));
 });
 await step('a second device sees the same hero', async () => { b = await device({ width: 1280, height: 800 }); await signIn(b, 'ada'); await calm(b); const s = await local(b), r = await remote('ada'); assert.equal(s.name, 'Rhea'); assert.equal(s.coins, r.coins); assert.equal(s.history.length, r.history.length); await shot(b, 'second-device'); });
 await step('the reward claimed on one device cannot be claimed on the other', async () => {
@@ -87,8 +87,8 @@ await step('friends: request, accept, feed', async () => {
   await b.reload(); await b.locator('[data-act=feltab][data-id=friends]').click(); await b.locator('.person [data-act=profile]').last().click(); await b.waitForSelector('dialog .preview canvas.hero[data-ready=""]'); assert.equal(await b.locator('dialog').getByText('@example.test').count(), 0);
 });
 await step('a device with its own hero is asked, and nothing is replaced', async () => {
-  const p = await device(); await p.click('[data-act=local]'); await begin(p, 'Other'); await log(p); const was = await local(p); await settings(p); await signIn(p, 'ada'); await p.getByText('Two heroes found').waitFor(); await shot(p, 'two-heroes'); await p.click('[data-act=join-no]'); await p.waitForFunction(() => !document.querySelector('dialog[open]')); const now = await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save'))); assert.equal(now.name, 'Other'); assert.equal(now.coins, was.coins);
-  await settings(p); await signIn(p, 'ada'); await p.click('[data-act=join-yes]'); await calm(p); assert.equal((await local(p)).name, 'Rhea'); assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save')))).name, 'Other', 'the guest hero is still there'); await p.context().close();
+  const p = await device(); await p.click('[data-act=local]'); await begin(p, 'Other'); await log(p); const was = await local(p); await settings(p); await signIn(p, 'ada'); await p.getByText('Two heroes found').waitFor(); await shot(p, 'two-heroes'); await p.click('[data-act=join-no]'); await p.waitForFunction(() => !document.querySelector('dialog[open]')); const now = await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save3'))); assert.equal(now.name, 'Other'); assert.equal(now.coins, was.coins);
+  await settings(p); await signIn(p, 'ada'); await p.click('[data-act=join-yes]'); await calm(p); assert.equal((await local(p)).name, 'Rhea'); assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('irl.save3')))).name, 'Other', 'the guest hero is still there'); await p.context().close();
 });
 }
 await browser.close(); server.close(); await cloud.stop();

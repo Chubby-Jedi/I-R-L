@@ -2,12 +2,13 @@
 // Profiles arrive from other people's browsers, so every field is checked before it reaches the page.
 import { CATEGORIES } from '../data/activities.js';
 import { ACHIEVEMENTS, TITLE } from '../data/progression.js';
+import { TIER } from '../data/paths.js';
 import { BY_ID, SLOTS, DEFAULT_EQUIP } from '../data/cosmetics.js';
 import { cleanLook } from '../data/character.js';
 import { REACTIONS } from './demo.js';
 
 const FEATS = new Set(ACHIEVEMENTS.map(a => a.id)), num = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0, has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
-const NEWS = { title: id => has(TITLE, id), achievement: id => FEATS.has(id), item: id => has(BY_ID, id) };
+const NEWS = { title: id => has(TITLE, id), achievement: id => FEATS.has(id), item: id => has(BY_ID, id), tier: id => has(TIER, id) };
 function cleanEvent(who, e) {
   if (!e || !num(e.t)) return null;
   const base = { id: `${who}:${e.id}`, who: String(who), t: e.t, reactions: Object.keys(REACTIONS).map(k => ({ kind: k, count: num(e.reactions?.[k]?.count), mine: e.reactions?.[k]?.mine === true })) };

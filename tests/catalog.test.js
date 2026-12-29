@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COLLECTION } from '../js/data/collection.js';
 import { COSMETICS, BY_ID, RARITIES } from '../js/data/cosmetics.js';
-import { CATALOG, CATALOG_BY_ID } from '../js/data/catalog.js';
+import { CATALOG, CATALOG_BY_ID, RETIRED } from '../js/data/catalog.js';
 import { STARTER_ACTIVITIES, CATEGORIES } from '../js/data/activities.js';
 import { JOURNEYS } from '../js/data/journeys.js';
 import { EFFORTS, LIMITS, SCHEDULES } from '../js/data/config.js';
@@ -35,26 +35,26 @@ test('every new item can be bought or earned, then worn', () => {
   }
 });
 
-test('500 catalog activities, 50 per category, all complete and none a repeat', () => {
-  assert.equal(CATALOG.length, 500); assert.deepEqual(new Set(Object.values(tally(CATALOG, a => a.cat))), new Set([50])); assert.equal(Object.keys(tally(CATALOG, a => a.cat)).length, Object.keys(CATEGORIES).length);
+test('at least 45 catalog activities per category, all complete and none a repeat', () => {
+  assert.equal(CATALOG.length + RETIRED.length, 566); assert.ok(Object.values(tally(CATALOG, a => a.cat)).every(n => n >= 45)); assert.equal(Object.keys(tally(CATALOG, a => a.cat)).length, Object.keys(CATEGORIES).length);
   const all = [...STARTER_ACTIVITIES, ...CATALOG]; assert.equal(new Set(all.map(a => a.id)).size, all.length); assert.equal(new Set(all.map(a => wordsOf(a.name).join(' '))).size, all.length);
-  for (const a of CATALOG) { assert.ok(ICONS[a.icon] && EFFORTS[a.effort] && SCHEDULES[a.schedule] && a.flavor, a.id); assert.ok(a.name.length <= LIMITS.nameLength, a.id); assert.equal(a.effort === 'grand', a.schedule === 'once', a.id); }
+  for (const a of CATALOG) { assert.ok(ICONS[a.icon] && EFFORTS[a.effort] && SCHEDULES[a.schedule] && a.flavor, a.id); assert.ok(a.name.length <= LIMITS.nameLength, a.id); assert.ok(a.effort !== 'grand' || a.schedule === 'once', a.id); }
   for (const k in CATEGORIES) assert.ok(Object.keys(tally(CATALOG.filter(a => a.cat === k), a => a.effort)).length >= 5, k + ' mixes small and large');
 });
 test('every catalog activity can be logged at once and pays exactly its effort', () => {
-  for (const a of CATALOG) { const s = newSave(), r = complete(s, a.id, at(1)); assert.ok(r.ok, a.id); const e = EFFORTS[a.effort]; assert.deepEqual([r.entry.coins, s.xp, s.catXp[a.cat], s.coins], [e.coins, e.xp, e.xp, e.coins + r.entry.bonus], a.id); assert.equal(findActivity(parseSave(JSON.stringify(s)), a.id).name, a.name); }
+  for (const a of CATALOG) { const s = newSave(), r = complete(s, a.id, at(1)); assert.ok(r.ok, a.id); const e = EFFORTS[a.effort]; const up = r.tiers.reduce((n, t) => n + t.prize, 0); assert.deepEqual([r.entry.coins, r.entry.xp, s.xp, s.catXp[a.cat], s.coins], [e.coins, e.xp, e.xp + up, e.xp + up, e.coins + r.entry.bonus], a.id); assert.equal(findActivity(parseSave(JSON.stringify(s)), a.id).name, a.name); }
 });
 test('catalog cooldowns hold, and typing the same deed does not pay twice', () => {
   const s = newSave(), id = 'health-bike'; complete(s, id, at(1)); const coins = s.coins; assert.equal(complete(s, id, at(1, 10)).ok, false); assert.equal(status(s, CATALOG_BY_ID[id], at(1, 10)).state, 'done');
   const typed = freeActivity(s, 'go for a BIKE ride!', 'home', 'heroic'); assert.ok(typed.known); assert.equal(typed.activity.id, id); assert.equal(complete(s, typed.activity, at(1, 11)).ok, false); assert.equal(s.coins, coins); assert.ok(complete(s, id, at(2)).ok);
-  const r = newSave(), rep = 'home-bulb'; assert.ok(complete(r, rep, at(1)).ok); assert.equal(complete(r, rep, at(1, 9, 5)).ok, false); assert.ok(complete(r, rep, at(1, 12)).ok); const paid = r.coins; complete(r, rep, at(1, 15)); assert.equal(r.coins, paid, 'only twice a day');
+  const r = newSave(), rep = 'health-hands'; assert.ok(complete(r, rep, at(1)).ok); assert.equal(complete(r, rep, at(1, 9, 5)).ok, false); assert.ok(complete(r, rep, at(1, 12)).ok); for (let i = 2; i < CATALOG_BY_ID[rep].max; i++) assert.ok(complete(r, rep, at(1, 10 + i * 2, 30)).paid); const paid = r.coins; complete(r, rep, at(1, 23)); assert.equal(r.coins, paid, 'a few times a day and no more');
   const w = newSave(); complete(w, 'home-sheets', at(1)); assert.equal(complete(w, 'home-sheets', at(5)).ok, false); assert.ok(complete(w, 'home-sheets', at(8)).ok);
 });
 test('undo works on a catalog activity', () => { const s = newSave(); const r = complete(s, 'growth-vocab', at(1)); assert.ok(undo(s, r.entry?.id ?? s.history.at(-1).id, at(1, 9, 1)).ok); assert.deepEqual([s.coins, s.xp, s.history.length], [0, 0, 0]); });
 
 test('search finds by name, category and stem, and favorites and recents are kept', () => {
   const s = newSave(), ids = q => search(s, q).map(a => a.id);
-  assert.ok(ids('museum').length && ids('laundry').length); assert.ok(ids('yog').includes('health-yoga')); assert.ok(ids('creativity paint').includes('creative-paint')); assert.deepEqual(ids('zzzz'), []); assert.deepEqual(ids('  '), []);
+  assert.ok(ids('museum').length && ids('laundry').length); assert.ok(ids('yog').includes('health-yoga')); assert.ok(ids('creativity draw').includes('draw')); assert.deepEqual(ids('zzzz'), []); assert.deepEqual(ids('  '), []);
   for (const a of everyActivity(s)) assert.ok(ids(a.name).includes(a.id), `"${a.name}" is findable by its own name`);
   assert.ok(toggleFavorite(s, 'explore-geocache', LIMITS.favorites).on); complete(s, 'explore-geocache', at(1)); complete(s, 'health-swim', at(1, 10)); complete(s, 'explore-geocache', at(2));
   const back = parseSave(JSON.stringify(s)); assert.deepEqual(back.favorites, ['explore-geocache']); assert.deepEqual(recentlyDone(back, 5, id => findActivity(back, id)).map(a => a.id), ['explore-geocache', 'health-swim']); assert.equal(toggleFavorite(s, 'explore-geocache', 60).on, false);

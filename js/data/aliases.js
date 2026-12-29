@@ -103,8 +103,9 @@ notes: review notes, reread notes
 growth-instrument: practice piano, practice guitar, play piano, play guitar, practice violin, practice drums, guitar practice, piano practice, practice instrument, piano lesson, guitar lesson, music practice
 growth-flashcards: flashcards, anki, study flashcards
 growth-documentary: documentary
-growth-audiobook: audiobook, listen audiobook, audio book
-growth-puzzle: crossword, sudoku, wordle, puzzle, jigsaw puzzle
+fun-audiobook: audiobook, listen audiobook, audio book
+fun-crossword: crossword, sudoku, wordle, word puzzle
+puzzle: puzzle, jigsaw puzzle, finish jigsaw
 growth-chess: chess, play chess, chess game
 growth-code-lesson: coding lesson, coding tutorial, learn code, learn coding, programming lesson, learn programming, coding practice
 growth-finish-book: finish book, finish novel, finish reading book
@@ -156,7 +157,7 @@ self-therapy: therapy, therapist, counseling, therapy session, therapy appointme
 self-haircut: haircut, barber, hair salon, hairdresser, hair appointment
 self-sunrise: watch sunset, watch sunrise, sunset, sunrise
 self-social-fast: no social media, social media detox, social media break
-self-play-game: play video games, video games, play videogame, gaming, play video game
+video-game: play video games, video games, play videogame, gaming, play video game
 call: call friend, phone friend, call best friend, call buddy, phone call with friend
 family: family time, family dinner, time with family, family day, visit family, time with kids
 help: help somebody, help stranger, help friend, help a friend
@@ -173,7 +174,7 @@ social-movie-night: movie night, movie with friends, movie with family
 social-kids-play: play with kids, play with son, play with daughter, playground with kids, park with kids, play with my kid
 social-bedtime-story: bedtime story, read bedtime story, story with kids, read to kids, read to my kids
 social-online-game: play online with friend, online games with friends, gaming with friends, dnd online, raid night
-social-tabletop: board game, dnd, d d, tabletop game, card game, play cards, play board games, dungeons dragons, boardgames
+board-game: board game, tabletop game, card game, play cards, play board games, boardgames
 social-hug: hug
 social-apologize: apologize, say sorry, apology
 draw: draw, drawing, sketch, sketching, painting
@@ -184,7 +185,7 @@ photo: photography, take pictures, take photos, take picture, take photo
 recipe: new recipe, try recipe, cook new recipe
 creative-code: code, coding, programming, side project, coding project, personal project, program
 creative-wood: woodworking, wood project
-creative-sing: sing, singing, karaoke
+creative-sing: sing, singing
 creative-knit: knit, crochet, knitting, crocheting
 creative-sew: sew, sewing, sew clothes, quilt, quilting
 creative-clay: pottery, clay, ceramics, pottery class
@@ -220,8 +221,9 @@ explore-beach: beach, lake, river, beach day, day at beach, lake day
 explore-picnic: picnic, picnic in park
 explore-new-park: new park, park visit
 explore-zoo: zoo, aquarium, visit zoo, visit aquarium
-explore-theater: concert, theater, theatre, play at theater, live music, go to concert
-explore-cinema: movie theater, cinema, movies, see movie, movie at theater, go to movies
+fun-theater: theater, theatre, play at theater, musical, opera, see musical
+concert: concert, live music, go to concert, gig
+fun-cinema: movie theater, cinema, see movie, movie at theater, go to movies
 explore-restaurant: new restaurant, try new restaurant
 explore-camp: camping, camp, camping trip
 explore-day-trip: day trip, road trip
@@ -241,5 +243,33 @@ community-plant-tree: plant tree
 community-compost: compost, composting
 community-vote: vote, voting, register to vote, cast ballot, early voting
 community-bird-feeder: bird feeder, feed birds, fill bird feeder
-community-tutor: tutor, tutoring, tutor student`;
+community-tutor: tutor, tutoring, tutor student
+movie: movie, watch film, film, watch netflix movie, movie at home
+show: tv, watch tv, tv show, watch show, watch series, netflix, watch anime, anime
+album: listen music, listen to music, music listening
+fun-rewatch: rewatch movie, reread book, rewatch show
+fun-listen: funny podcast, comedy podcast
+comedy: comedy special, watch comedy, sketch show
+match: watch football, watch soccer, watch basketball, watch baseball, watch hockey, watch sports, watch the game, watch tennis
+game-level: beat level, clear level, finish level
+fun-boss: beat boss, boss fight
+fun-campaign: finish game, beat game, finish video game, beat video game
+fun-co-op: co op game, play co op
+fun-karaoke: karaoke, karaoke night
+fun-dance-night: dance club, night club, clubbing
+fun-escape-room: escape room, murder mystery
+fun-trivia: trivia, trivia night, pub quiz, quiz night
+fun-stand-up: comedy show, comedy club, improv show
+fun-sporting-event: football game, baseball game, basketball game, hockey game, soccer match
+fun-bowling: bowling, mini golf, bowl
+fun-arcade: arcade, darts, pool, pinball, billiards
+fun-theme-park: amusement park, theme park, water park
+fun-fishing: fish, fishing, fishing trip
+fun-bonfire: bonfire, campfire
+fun-comics: comic, comics, manga
+fun-new-podcast: new podcast
+fun-audio-drama: audio drama
+fun-fantasy: fantasy football, fantasy lineup, set lineup
+fun-rpg-session: dnd, d d, dungeons dragons, dnd session, tabletop rpg
+fun-playlist: playlist`;
 export const ALIASES = LIST.trim().split('\n').flatMap(row => { const i = row.indexOf(':'), id = row.slice(0, i); return row.slice(i + 1).split(',').map(p => [id, p.trim()]); });

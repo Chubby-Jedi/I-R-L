@@ -68,12 +68,16 @@ alter table public.items add column if not exists rarity text not null default '
 create table if not exists public.journey_items (id text primary key, journey text not null, day integer not null);
 -- How often each activity pays, and the other ways people word it. Together they let the server spot one deed logged twice.
 create table if not exists public.activity_rules (id text primary key, schedule text not null, cooldown integer not null, most integer not null);
+-- An activity that was folded into another keeps its id here and shares the other one's limits.
+alter table public.activity_rules add column if not exists same text;
+-- What each tier of a path pays, once. Its id is "<path>.<tier>".
+create table if not exists public.tier_prizes (id text primary key, path text not null, tier integer not null, cat text not null, prize integer not null);
 create table if not exists public.activity_phrases (phrase text primary key, id text not null, words text[] not null, alias boolean not null);
 create table if not exists public.plain_words (word text primary key, kind text not null, root text not null default '');
 
 -- ---- Row-level security
 do $$ declare t text; begin
-  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','activity_phrases','plain_words'] loop
+  foreach t in array array['profiles','saves','save_backups','journey_claims','purchases','friendships','blocks','reactions','items','achievements','weekly_goals','activity_names','journeys','journey_items','activity_rules','tier_prizes','activity_phrases','plain_words'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
@@ -114,8 +118,12 @@ create or replace function irl.earned(p_state jsonb, out coins bigint, out xp bi
   ), by_day as (select least(sum(c), 110) as c, sum(x) as x from deeds group by e ->> 'day', e ->> 'cat'),
   goals as (select sum(g.coins) as c from (select key, value from jsonb_each(case when jsonb_typeof(p_state -> 'goals') = 'object' then p_state -> 'goals' else '{}' end)) w
     cross join lateral (select distinct x from jsonb_array_elements_text(irl.list(w.value)) x) ids join public.weekly_goals g on g.id = ids.x),
-  feats as (select sum(a.coins) as c from public.achievements a where jsonb_typeof(p_state -> 'achievements') = 'object' and p_state -> 'achievements' ? a.id)
-  select (coalesce((select sum(c) from by_day), 0) + coalesce((select c from goals), 0) + coalesce((select c from feats), 0))::bigint, coalesce((select sum(x) from by_day), 0)::bigint $$;
+  feats as (select sum(a.coins) as c from public.achievements a where jsonb_typeof(p_state -> 'achievements') = 'object' and p_state -> 'achievements' ? a.id),
+  -- A path takes one step a day at most, so nobody has finished more tiers than the days they stepped on it.
+  steps as (select tp.path, count(distinct e ->> 'day') as days from deeds cross join lateral jsonb_array_elements_text(irl.list(e -> 'steps')) k join public.tier_prizes tp on tp.id = k group by tp.path),
+  climbs as (select sum(tp.prize) as c from public.tier_prizes tp join steps st on st.path = tp.path and st.days >= tp.tier where jsonb_typeof(p_state -> 'tiers') = 'object' and p_state -> 'tiers' ? tp.id)
+  select (coalesce((select sum(c) from by_day), 0) + coalesce((select c from goals), 0) + coalesce((select c from feats), 0) + coalesce((select c from climbs), 0))::bigint,
+    (coalesce((select sum(x) from by_day), 0) + coalesce((select c from climbs), 0))::bigint $$;
 
 -- The parts of a save that only the server may decide, put back over whatever the browser sent.
 create or replace function irl.settle(p_user uuid, p_state jsonb, p_extra_coins integer, p_extra_xp integer, p_old_spent bigint) returns jsonb language plpgsql stable set search_path = '' as $$
@@ -157,7 +165,11 @@ begin
   return hit;
 end $$;
 create or replace function irl.deed_key(p_aid text, p_name text) returns text language sql stable set search_path = '' as $$
-  select case when exists (select 1 from public.activity_rules where id = p_aid) then p_aid else coalesce(irl.same_as(p_name), p_aid) end $$;
+  select coalesce((select coalesce(same, id) from public.activity_rules where id = p_aid), irl.same_as(p_name), p_aid) $$;
+-- The stretch of time a schedule pays once in. The same as js/core/rhythm.js.
+create or replace function irl.period(p_schedule text, p_day text, p_week text) returns text language sql immutable set search_path = '' as $$
+  select case p_schedule when 'weekly' then p_week when 'few' then p_week when 'monthly' then left(p_day, -3) when 'yearly' then left(p_day, -6) when 'once' then 'once'
+    when 'seasonal' then left(p_day, -5) || 'q' || ((nullif(regexp_replace(left(right(p_day, 5), 2), '\D', '', 'g'), '')::integer + 2) / 3) else p_day end $$;
 
 -- Looks only at deeds that are new in this save. One that should not have paid stays in the history, without its reward.
 -- Deeds stored before keep whatever they earned.
@@ -181,7 +193,11 @@ begin
     loop
       bad := bad or case r.schedule when 'once' then jsonb_array_length(twins) > 0
         when 'daily' then exists (select 1 from jsonb_array_elements(twins) w where w ->> 'day' = d.e ->> 'day')
+        when 'few' then exists (select 1 from jsonb_array_elements(twins) w where w ->> 'day' = d.e ->> 'day') or (select count(*) from jsonb_array_elements(twins) w where w ->> 'week' = d.e ->> 'week') >= least(r.most, 7)
         when 'weekly' then exists (select 1 from jsonb_array_elements(twins) w where w ->> 'week' = d.e ->> 'week')
+        when 'monthly' then exists (select 1 from jsonb_array_elements(twins) w where irl.period(r.schedule, w ->> 'day', w ->> 'week') = irl.period(r.schedule, d.e ->> 'day', d.e ->> 'week'))
+        when 'seasonal' then exists (select 1 from jsonb_array_elements(twins) w where irl.period(r.schedule, w ->> 'day', w ->> 'week') = irl.period(r.schedule, d.e ->> 'day', d.e ->> 'week'))
+        when 'yearly' then exists (select 1 from jsonb_array_elements(twins) w where irl.period(r.schedule, w ->> 'day', w ->> 'week') = irl.period(r.schedule, d.e ->> 'day', d.e ->> 'week'))
         else (select count(*) from jsonb_array_elements(twins) w where w ->> 'day' = d.e ->> 'day') >= r.most
           or exists (select 1 from jsonb_array_elements(twins) w where abs((w ->> 't')::bigint - d.t) < r.cooldown * 60000 - 1000) end;
     end loop;
@@ -261,6 +277,8 @@ begin
   perform irl.check_state(p_state);
   select * into old from public.saves where user_id = me for update;
   if not found then raise exception 'This account has no save yet.' using errcode = 'P0002'; end if;
+  -- A tab still running an older release would drop what it does not know about, so it has to reload first.
+  if irl.whole(p_state -> 'version') < irl.whole(old.state -> 'version') then raise exception 'I-R-L was updated. Reload the page to go on.' using errcode = '22023'; end if;
   if old.revision <> p_base then return irl.answer(me) || '{"conflict": true}'; end if;
   insert into public.save_backups values (me, current_date, old.state, old.revision) on conflict do nothing;
   delete from public.save_backups where user_id = me and day < current_date - 14;
@@ -321,7 +339,9 @@ create or replace function irl.milestones(p_user uuid, p_state jsonb) returns ta
     select (e ->> 'id') || '.' || x as id, 'title' as kind, x as ref, irl.whole(e -> 't', 9000000000000) as t from jsonb_array_elements(irl.list(p_state -> 'history')) e, jsonb_array_elements_text(irl.list(e -> 'titles')) x
       where x !~ '^[a-z]+-(lv)?[0-9]+$' or x like 'hero-%' or p_state #> array['privacy', 'share', split_part(x, '-', 1)] = 'true'
     union all select 'ach.' || a.id, 'achievement', a.id, irl.whole(p_state #> array['achievements', a.id], 9000000000000) from public.achievements a
-      where jsonb_typeof(p_state -> 'achievements') = 'object' and p_state -> 'achievements' ? a.id and p_state #> '{privacy,achievements}' = 'true' and (a.id !~ '^c-' or p_state #> array['privacy', 'share', substr(a.id, 3)] = 'true')
+      where jsonb_typeof(p_state -> 'achievements') = 'object' and p_state -> 'achievements' ? a.id and p_state #> '{privacy,achievements}' = 'true' and (a.id !~ '^c-' or p_state #> array['privacy', 'share', split_part(a.id, '-', 2)] = 'true')
+    union all select (e ->> 'id') || '.' || tp.id, 'tier', tp.id, irl.whole(e -> 't', 9000000000000) from jsonb_array_elements(irl.list(p_state -> 'history')) e, jsonb_array_elements_text(irl.list(e -> 'tiers')) x join public.tier_prizes tp on tp.id = x
+      where p_state #> array['privacy', 'share', tp.cat] = 'true'
     union all select 'item.' || i.id, 'item', i.id, floor(extract(epoch from b.bought_at) * 1000)::bigint from public.purchases b join public.items i on i.id = b.item_id where b.user_id = p_user and b.price > 0 and i.rarity in ('legendary', 'mythic')
     union all select 'item.' || i.id, 'item', i.id, floor(extract(epoch from c.claimed_at) * 1000)::bigint from public.journey_claims c join public.journey_items j on j.journey = c.journey and j.day = c.n join public.items i on i.id = j.id where c.user_id = p_user and i.rarity in ('legendary', 'mythic')) m
   where p_state #> '{privacy,milestones}' = 'true' and m.t > 0 order by m.t desc limit 12 $$;

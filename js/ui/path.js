@@ -20,7 +20,7 @@ const ROADS = Object.fromEntries(Object.keys(CATEGORIES).map(k => {
 
 function stop(s, k, x, xp, level, next) {
   const c = CATEGORIES[k], got = level >= x.level, now = x === next, left = statXpAt(x.level) - xp;
-  return `<li class="stop k-${x.rarity} ${got ? 'got' : now ? 'next' : 'far'}">${badge(x.level, x.rarity, { earned: got, label: `${c.stat} ${x.level}, ${got ? 'reached' : 'not reached yet'}` })}<div class="grow">
+  return `<li class="stop k-${x.rarity} ${got ? 'got' : now ? 'next' : 'far'}">${badge(x.level, x.rarity, { earned: got, stat: x.titles.length ? k : '', label: `${c.stat} ${x.level}, ${got ? 'reached' : 'not reached yet'}` })}<div class="grow">
   ${x.titles.map(t => `<b>${t.name}</b><small>${rarityTag(t.rarity)} title</small>`).join('')}
   ${x.items.map(i => `<button class="spoil k-${i.rarity}" data-act="view" data-id="${i.id}" aria-label="Preview ${esc(i.name)}"><span class="thumb">${preview(s, i)}</span><span><b>${esc(i.name)}</b><small>${kindOf(i)}</small></span></button>`).join('')}
   ${got ? '' : now ? `${bar(xp, statXpAt(x.level), c.color, `Progress to ${c.stat} ${x.level}`)}<small class="num">${left.toLocaleString()} ${c.stat} XP to go</small>` : `<small class="num">${left.toLocaleString()} XP away</small>`}</div></li>`;
