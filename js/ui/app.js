@@ -46,7 +46,9 @@ import { colorControls, colorName, colorSheet, colorStage, newDye } from './colo
 import { KINDS, deviceType, feedbackSheet, feedbackText, reviewSheet, shrink } from './feedback.js';
 import { inviteLink, inviteText } from './invite.js';
 import { APP_VERSION, FEEDBACK, REFERRAL } from '../data/config.js';
-import { $, esc, openSheet, closeSheet, sheetOpen, scroller, toast, coinBurst, flourish, xpTrail, placeToasts, stampCheck, countUp, dropToasts } from './dom.js';
+import { $, esc, openSheet, closeSheet, sheetOpen, scroller, toast, coinBurst, flourish, xpTrail, placeToasts, stampCheck, dropToasts } from './dom.js';
+import { patch } from './patch.js';
+import { startRoomLife } from './roomlife.js';
 import { keepFiles } from './keepfiles.js';
 
 let storage;
@@ -71,6 +73,8 @@ let navShown = '';
 // Everything that redraws on its own, such as the clock, the cloud or another tab, waits until no button is being pressed.
 function catchUp() { if (tab() === 'fellowship' || !typing()) render(); if (sheetOpen()) refreshLog(); }
 let shownTab = '';
+// On a phone the list below comes into view once the taps stop. Scrolling at once pulled the next button away from under the finger.
+let bringing = 0; const bring = sel => { clearTimeout(bringing); if (innerWidth < 900) bringing = setTimeout(() => { if (isPressed()) return bring(sel); $(sel)?.scrollIntoView({ block: 'start', behavior: store.state.settings.calm ? 'auto' : 'smooth' }); }, 420); };
 function render() {
   if (isPressed()) return afterPress(catchUp);
   const s = store.state, now = Date.now(), t = tab(), f = document.activeElement, main = $('#main');
@@ -84,19 +88,22 @@ function render() {
   const waiting = fellows?.incoming.length ? `<i class="dot ${fellows.demo ? 'demo' : ''}">${fellows.incoming.length}${fellows.demo ? ' demo' : ''}<span class="sr"> friend requests</span></i>` : '', due = view.dueCount(s, now), news = { quests: due ? `<i class="dot">${due}<span class="sr"> due</span></i>` : '', realm: waiting };
   // The row of screens is part of the page from the start. Added afterwards, it made the browser scroll by its height and quick taps missed.
   const row0 = kids.length && !ui.make ? `<nav class="subnav" aria-label="${here[1]}">${kids.map(([id, n]) => `<a href="#${id}" ${id === t ? 'aria-current="page"' : ''}>${n}${id === 'fellowship' ? waiting : ''}</a>`).join('')}</nav>` : '';
-  main.innerHTML = row0 + (t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username, { guest: !account, error: ui.inviteError, button: view.googleButton }) : view[t](...(t === 'home' ? [s, now, !!account, ui] : ['avatar', 'shop', 'collections', 'stronghold', 'dressing', 'sets'].includes(t) ? [s, ui] : [s, ui, now])));
+  if (main.dataset.screen !== t) { main.replaceChildren(); main.dataset.screen = t; }
+  patch(main, row0 + (t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username, { guest: !account, error: ui.inviteError, button: view.googleButton }) : view[t](...(t === 'home' ? [s, now, !!account, ui] : ['avatar', 'shop', 'collections', 'stronghold', 'dressing', 'sets'].includes(t) ? [s, ui] : [s, ui, now]))));
   if (inMain) ((key && $(key, main)) || main).focus({ preventScroll: true });
   const nav = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + PLACES.map(([id, n, i, kids]) => `<a href="#${lastIn[id] ?? kids[0]?.[0] ?? id}" data-place="${id}" ${id === here[0] ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${news[id] ?? ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}<span>Check In</span></button>` + view.sideArt;
   if (nav !== navShown) $('#nav').innerHTML = navShown = nav; // left alone when nothing changed, so an open dialog can hand focus back to its button
   const row = $('.subnav', main), on = row && $('[aria-current]', row); if (on) { row.scrollLeft = slid; const l = on.offsetLeft - 16, r = on.offsetLeft + on.offsetWidth + 40; if (l < row.scrollLeft) row.scrollLeft = l; else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth; }
   drawTop(); placeToasts();
 }
+const again = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }; // plays an animation from its start
 function drawTop() {
   const s = store.state, old = $('#top .bar i')?.style.width;
-  $('#top').innerHTML = view.topbar(s, account?.status);
+  patch($('#top'), view.topbar(s, account?.status));
   const fill = $('#top .bar i'), goal = fill.style.width;
-  if (old && old !== goal) { fill.parentElement.classList.add('surge'); fill.style.width = parseFloat(old) > parseFloat(goal) ? '0%' : old; fill.offsetWidth; fill.style.width = goal; }
-  if (shown.coins !== s.coins) { countUp($('#coins'), shown.coins, s.coins); if (s.coins > shown.coins) $('.purse').classList.add('bump'); shown.coins = s.coins; }
+  if (old && old !== goal) { again(fill.parentElement, 'surge'); fill.style.width = parseFloat(old) > parseFloat(goal) ? '0%' : old; fill.offsetWidth; fill.style.width = goal; }
+  // The number is always the real balance. Only the purse around it celebrates.
+  if (shown.coins !== s.coins) { if (s.coins > shown.coins) again($('.purse'), 'bump'); shown.coins = s.coins; }
 }
 const warnIfUnsaved = () => { if (!store.saved) toast('Progress is not being saved', 'This browser is blocking or out of storage.'); };
 // Runs a rule against the save, shows any error, redraws.
@@ -123,7 +130,7 @@ function finish(what, from, again = false, on = []) {
   const { entry } = r, total = entry.coins + entry.bonus, climbed = cat => r.tiers.reduce((n, t) => n + (!cat || t.path.cat === cat ? t.prize : 0), 0), gained = entry.xp + climbed(), trained = entry.xp + climbed(entry.cat), c = CATEGORIES[entry.cat], stat = game.statOf(store.state.catXp[entry.cat]);
   stampCheck(from, c.color); flourish(from, entry.cat, c.color); if (gained) xpTrail(from);
   if (gained) coinBurst(from, total, r.tiers.length ? [] : [[`+${trained} ${c.stat}`, c.color], [`+${gained} XP`, '#9fd0ff']]);
-  for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) el.classList.add('just');
+  for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) again(el, 'just');
   const start = r.statUp ? 0 : was.into / was.need * 100, end = stat.into / stat.need * 100;
   const meter = gained ? `<span class="meter"><span>${c.stat} ${stat.level}</span><span class="bar" style="--c:${c.color};--from:${start}%"><i class="grow-in" style="width:${end}%"></i></span></span>` : '';
   dropToasts(d => d.kind.startsWith('deed')); // only the latest deed can be undone, so older Undo buttons go
@@ -135,12 +142,20 @@ function finish(what, from, again = false, on = []) {
     ...(r.short ? [`${c.name} is full for today: ${c.dailyCoins} of ${c.dailyCoins} coins. You can still log more`] : []), ...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`), ...(r.goods.length ? [`Earned: ${r.goods.map(c => c.name).join(', ')}`] : [])];
   const [lead, said] = milestone ? partyLine(r, store.state) : [r.levelUp ? `Level ${r.levelUp}!` : gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', ''], known = lines.filter(l => !milestone || !l.startsWith(lead) && !said.includes(l));
   const celebrate = { label: 'Celebrate', icon: 'star', keep: true, run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }, boostable = !['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready';
-  if (milestone) ui.party = r;
-  toast(lead, pay, [...(milestone ? [celebrate] : []), ...(boostable ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], milestone ? 14000 : known.length ? 9000 : 6000, meter, milestone || r.levelUp || r.ach.length ? 'deed win' : 'deed', entry.id, said ? [said, ...known] : known);
+  if (milestone) ui.party = r; const may = offersFor(entry.id);
+  toast(lead, pay, [...(milestone ? [celebrate] : []), ...(may.length ? [{ label: 'Count for a path?', icon: 'peak', keep: true, run: () => { const list = offersFor(entry.id); if (list.length) openSheet(view.creditSheet(store.state, list)); } }] : []), ...(boostable ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], milestone ? 14000 : known.length ? 9000 : 6000, meter, milestone || r.levelUp || r.ach.length ? 'deed win' : 'deed', entry.id, said ? [said, ...known] : known);
   { const joy = milestone || r.levelUp || r.ach.length || r.tiers.length ? 'party' : 'cheer'; petFeels(joy); heroFeels(joy); }
   if (r.tiers.length) view.tierUp(store.state, r.tiers);
   party(r, entry); // light and sound for the eyes only: it lies over the page and never takes a tap
   return true;
+}
+// Paths that could take a deed as today's step, once the player says it met the tier.
+const offersFor = id => tiers.creditOffers(store.state, dayKey(Date.now()), id).filter(o => !view.declined.has(`${id}|${o.p.id}`));
+function settleCredit(entryId, pathId, from) {
+  const r = act(s => game.creditPath(s, entryId, pathId, Date.now()), true); if (!r.ok) return false;
+  const p = PATH[pathId], c = CATEGORIES[p.cat], t = r.tiers[0], now = tiers.pathState(store.state, p, r.entry); stampCheck(from, c.color); if (t) xpTrail(from);
+  toast(t ? `Tier ${t.n} of ${p.name} finished` : 'Step counted', t ? `+${r.coins} coins, +${t.prize} ${c.stat} XP` : `${p.name}: ${now.value} of ${now.tier.need} toward tier ${now.tier.n}`, null, 6000, '', t ? 'win' : '', '', [...(r.wish ? [`Wish granted: ${r.wish}`] : []), ...(r.levelUp ? [`Level ${r.levelUp}!`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...(r.goods.length ? [`Earned: ${r.goods.map(c => c.name).join(', ')}`] : [])]);
+  const joy = t ? 'party' : 'cheer'; petFeels(joy); heroFeels(joy); if (t) view.tierUp(store.state, r.tiers); return true;
 }
 function undo(id) {
   settleSoon();
@@ -166,11 +181,11 @@ function refreshLog() {
   if (!$('#log-list')) return; if (isPressed()) return afterPress(catchUp);
   const q = $('#log-q').value, now = Date.now();
   if (!ui.free.picked) ui.free.cat = (CATEGORIES[ui.logCat] && ui.logCat) || game.guessCategory(store.state, q) || 'home';
-  $('#log-list').innerHTML = view.logList(store.state, q, ui.logCat, now, ui.logMax);
+  patch($('#log-list'), view.logList(store.state, q, ui.logCat, now, ui.logMax));
   $('#log-free').innerHTML = view.logFree(store.state, q, ui.free, now);
   $('#log-private').innerHTML = view.logPrivate(store.state, !!account);
 }
-const refreshActs = () => { const box = $('#act-list'); if (box) box.innerHTML = view.actList(store.state, ui, Date.now()); };
+const refreshActs = () => { const box = $('#act-list'); if (box) patch(box, view.actList(store.state, ui, Date.now())); };
 // Changes a quest setting while its sheet stays open.
 function retune(fn, d) { act(fn); const y = scroller().scrollTop; openSheet(view.questSheet(store.state)); scroller().scrollTop = y; $(`#sheet [data-act="${d.act}"][data-id="${d.id}"]${d.key ? `[data-key="${d.key}"]` : ''}`)?.focus({ preventScroll: true }); }
 function repath(fn, d) { act(fn); const y = scroller().scrollTop; openSheet(view.pathSheet(store.state, d.id, Date.now())); scroller().scrollTop = y; ($(`#sheet [data-act="${d.act}"]${d.key ? `[data-key="${d.key}"]` : ''}:not(:disabled)`) ?? $('#sheet .stepper button:not(:disabled)'))?.focus({ preventScroll: true }); }
@@ -182,11 +197,11 @@ function logFreely(rect) {
   $('#log-q').value = ''; ui.free.picked = false; ui.free.effort = 'easy'; ui.free.sure = ''; refreshLog(); scroller().scrollTop = 0;
 }
 // ---- character creator. The draft is only written to the save by Save or Begin.
-const newDraft = s => ({ look: { ...s.look }, colors: structuredClone(s.colors), wear: { ...s.equipped }, section: 'race', parts: {}, bare: true, locks: {} });
+const newDraft = s => ({ look: { ...s.look }, colors: structuredClone(s.colors), wear: { ...s.equipped }, section: 'race', parts: {}, bare: true, locks: {}, pets: s.pets });
 function redrawMaker(d) {
   if ($('#hero-name')) {
     const y = scroller().scrollTop;
-    $('#sheet .preview').innerHTML = view.makerStage(ui.make); $('#maker').innerHTML = view.makerControls(ui.make);
+    patch($('#sheet .preview'), view.makerStage(ui.make)); patch($('#maker'), view.makerControls(ui.make));
     scroller().scrollTop = y;
     if (d) $(`#maker [data-act="${d.act}"][data-id="${CSS.escape(d.id)}"]${d.key ? `[data-key="${d.key}"]` : ''}`)?.focus({ preventScroll: true });
   } else render();
@@ -205,7 +220,7 @@ function commitDraft(s) { s.look = cleanLook(ui.make.look); const horns = hornsO
   for (const slot of ['shirt', 'pants', 'shoes']) if (ui.make.wear[slot] !== s.equipped[slot]) { const r = game.equip(s, slot, ui.make.wear[slot]); if (!r.ok) return r; } }
 const openBoost = id => { const e = store.state.history.find(x => x.id === id); if (e && boostState(store.state, e, Date.now()) === 'ready') openSheet(boostSheet(store.state, e)); };
 // ---- item colors. The draft lives in ui.dye and is only written to the save by Save.
-function redrawDye(d) { const y = scroller().scrollTop; $('#dye-stage').innerHTML = colorStage(store.state, ui.dye); $('#dye-controls').innerHTML = colorControls(ui.dye); scroller().scrollTop = y; if (d) $(`#dye-controls [data-act="${d.act}"][data-id="${d.id}"]`)?.focus({ preventScroll: true }); }
+function redrawDye(d) { const y = scroller().scrollTop; patch($('#dye-stage'), colorStage(store.state, ui.dye)); patch($('#dye-controls'), colorControls(ui.dye)); scroller().scrollTop = y; if (d) $(`#dye-controls [data-act="${d.act}"][data-id="${d.id}"]`)?.focus({ preventScroll: true }); }
 const redrawFeedback = () => { ui.feedback.text = $('#fb-text')?.value ?? ui.feedback.text; const y = scroller().scrollTop; openSheet(feedbackSheet(ui.feedback, !!account)); scroller().scrollTop = y; };
 const openWelcome = () => { ui.make = newDraft(store.state); openSheet(view.welcome(store.state, ui.make, store.state.name === 'Hero' ? '' : store.state.name)); };
 function saveOutfitForm(form) {
@@ -324,7 +339,7 @@ const actions = {
   'boost-yes': d => { const r = act(s => boost(s, d.id, $('#boost-note')?.value, Date.now())); closeSheet(); if (!r.ok) return; dropToasts(x => x.deed === d.id); coinBurst(d.rect, r.coins, [[`+${r.xp} XP`, '#9fd0ff']]); toast('That took real effort', `+${r.coins} coins, +${r.xp} XP on top${r.titles.length ? `. New title: ${r.titles.map(t => t.name).join(', ')}` : ''}${r.levelUp ? `. You reached level ${r.levelUp}` : ''}`, null, 5000, '', r.levelUp || r.titles.length ? 'win' : '', d.id); },
   hometab: d => { ui.homeTab = quests.PLANS.includes(d.id) ? d.id : 'daily'; hold(false); render(); },
   weekpin: d => { const r = act(s => quests.toggleWeeklyPin(s, d.id, Date.now())); if (r.ok) toast(r.on ? 'Pinned to Home' : 'Unpinned', r.on ? 'It leaves by itself when it is done or the week ends.' : '', null, 2500); },
-  group: d => { ui.group = d.id; ui.shopMax = 48; render(); if (innerWidth < 900) $('#group')?.scrollIntoView({ block: 'start', behavior: store.state.settings.calm ? 'auto' : 'smooth' }); },
+  group: d => { ui.group = d.id; ui.shopMax = 48; render(); bring('#group'); },
   dye: d => { if (!partsOf(d.id) || (BY_ID[d.id] && !game.owns(store.state, d.id))) return; ui.dye = newDye(store.state, d.id); openSheet(colorSheet(store.state, ui.dye)); },
   dyepart: d => { ui.dye.part = Number(d.id); redrawDye(d); }, dyepick: d => { ui.dye.list[ui.dye.part] = isHex(d.id) ? d.id : null; redrawDye(d); }, dyereset: () => { ui.dye.list = ui.dye.list.map(() => null); redrawDye(); },
   dyesave: () => { const { id, list } = ui.dye, r = act(s => setColors(s, id, list)); if (!r.ok) return; closeSheet(); toast(list.some(Boolean) ? 'Colors saved' : 'Original colors restored', colorName(store.state, id), null, 2500); },
@@ -368,12 +383,14 @@ const actions = {
   'unfriend-yes': d => { closeSheet(); sync(social.remove(d.id)); }, 'block-yes': d => { closeSheet(); sync(social.block(d.id)); }, unblock: d => sync(social.unblock(d.id)),
   pick: d => { let full = false; act(s => { const p = s.privacy.picks; if (p.includes(d.id)) s.privacy.picks = p.filter(x => x !== d.id); else if (p.length < LIMITS.showcase) p.push(d.id); else full = true; }); if (full) toast(`You can feature ${LIMITS.showcase}`, 'Take one off first.'); },
   complete: d => finish(d.id, d.rect), again: d => finish(d.id, d.rect, true),
+  credit: d => { const inSheet = $('#sheet .ladder') ? d.id : ''; if (settleCredit(d.key, d.id, d.rect) && sheetOpen()) { const more = offersFor(d.key); if (inSheet) openSheet(view.pathSheet(store.state, inSheet, Date.now())); else if (more.length) openSheet(view.creditSheet(store.state, more)); else closeSheet(); } },
+  nocredit: d => { view.declined.add(`${d.key}|${d.id}`); render(); if (!sheetOpen()) return; const more = offersFor(d.key); if ($('#sheet .ladder')) openSheet(view.pathSheet(store.state, d.id, Date.now())); else if (more.length) openSheet(view.creditSheet(store.state, more)); else closeSheet(); },
   step: d => { const t = PATH[d.id] && tiers.currentTier(store.state, PATH[d.id]); if (!t) return; if ($('#sheet .ladder')) closeSheet(); finish(t.logs, d.rect, false, [d.id]); },
   path: d => { if (PATH[d.id]) openSheet(view.pathSheet(store.state, d.id, Date.now())); }, pathcat: d => { ui.pathCat = d.id; render(); },
   goal: d => repath(s => tiers.setGoal(s, d.id, tiers.goalOf(s, PATH[d.id]) + Number(d.key) * PATH[d.id].goal.step), d),
   follow: d => repath(s => tiers.followPath(s, d.id, !s.paths.follow.includes(d.id), LIMITS.follow), d), hidepath: d => repath(s => tiers.hidePath(s, d.id, !s.paths.hidden.includes(d.id)), d),
   undo: d => undo(d.id),
-  cat: d => { ui.cat = d.id; ui.actQ = ''; ui.actMax = 20; render(); }, slot: d => { ui.slot = d.id; ui.shopMax = 48; render(); if (innerWidth < 900) $('.wardrobe')?.scrollIntoView({ block: 'start', behavior: store.state.settings.calm ? 'auto' : 'smooth' }); }, shopslot: d => { ui.shop = d.id; ui.shopMax = 48; render(); }, rarity: d => { ui.rarity = d.id; ui.shopMax = 48; render(); },
+  cat: d => { ui.cat = d.id; ui.actQ = ''; ui.actMax = 20; render(); }, slot: d => { ui.slot = d.id; ui.shopMax = 48; render(); bring('.wardrobe'); }, shopslot: d => { ui.shop = d.id; ui.shopMax = 48; render(); }, rarity: d => { ui.rarity = d.id; ui.shopMax = 48; render(); },
   afford: () => { ui.afford = !ui.afford; ui.shopMax = 48; render(); }, shopclear: () => { ui.shopQ = ''; ui.afford = false; ui.rarity = 'all'; ui.shopMax = 48; render(); },
   shopmore: () => { ui.shopMax += 48; render(); }, actmore: () => { ui.actMax += 40; refreshActs(); }, logmore: () => { ui.logMax += 40; const y = scroller().scrollTop; refreshLog(); scroller().scrollTop = y; },
   fav: d => { const r = act(s => quests.toggleFavorite(s, d.id, LIMITS.favorites)); if (sheetOpen()) { const y = scroller().scrollTop; refreshLog(); scroller().scrollTop = y; $(`#log-list [data-act=fav][data-id="${d.id}"]`)?.focus({ preventScroll: true }); } if (r.ok) toast(r.on ? 'Added to favorites' : 'Removed from favorites', '', null, 2000); },
@@ -485,7 +502,7 @@ document.addEventListener('input', e => { actions.progTyped(e.target); if (e.tar
   // The controls stay as they are while the phone's own color picker is open. Only the hero changes.
   if (e.target.id === 'dye-any' && isHex(e.target.value)) { ui.dye.list[ui.dye.part] = e.target.value; $('#dye-hex').textContent = `Using ${e.target.value}`; cancelAnimationFrame(ui.dyeing); ui.dyeing = requestAnimationFrame(() => { const box = $('#dye-stage'); if (box) box.innerHTML = colorStage(store.state, ui.dye); }); }
   if (e.target.id === 'log-q') { ui.logMax = 20; refreshLog(); } if (e.target.id === 'act-q') { ui.actQ = e.target.value; ui.actMax = 20; refreshActs(); } if (e.target.id === 'friend-q') find(e.target.value);
-  if (e.target.id === 'shop-q') { ui.shopQ = e.target.value; ui.shopMax = 48; $('#shop-list').innerHTML = view.shopList(store.state, ui); }
+  if (e.target.id === 'shop-q') { ui.shopQ = e.target.value; ui.shopMax = 48; patch($('#shop-list'), view.shopList(store.state, ui)); }
   if (e.target.id === 'ed-name') $('#ed-like').innerHTML = $('#ed-err').textContent = ''; });
 async function find(text) {
   ui.query = text; const found = await social.search(text).catch(() => []);
@@ -494,7 +511,7 @@ async function find(text) {
 }
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.id === 'shop-aisle' || t.id === 'shop-rarity') { ui[t.id === 'shop-aisle' ? 'shop' : 'rarity'] = t.value; ui.shopMax = 48; $('#shop-list').innerHTML = view.shopList(store.state, ui); $('#' + t.id).focus(); }
+  if (t.id === 'shop-aisle' || t.id === 'shop-rarity') { ui[t.id === 'shop-aisle' ? 'shop' : 'rarity'] = t.value; ui.shopMax = 48; patch($('#shop-list'), view.shopList(store.state, ui)); $('#' + t.id).focus(); }
   if (t.id === 'pv-all') act(s => { s.settings.private = t.checked; });
   if (t.id === 'pv-stats') act(s => { s.privacy.stats = t.checked; });
   if (t.id === 'pv-ach') act(s => { s.privacy.achievements = t.checked; });
@@ -573,6 +590,7 @@ async function boot() {
 addEventListener('pointerdown', () => { const el = $('#fx .tierup'); if (el) el.classList.add('leaving'); }, true); // the medal gets out of the way of the next tap
 startHeroes();
 startAmbience();
+startRoomLife();
 render();
 if (!landing()) sync();
 boot();

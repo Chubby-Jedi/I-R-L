@@ -32,8 +32,10 @@ function aim(view, look) {
   return HIGH.includes(view) ? [x, Math.max(-HEADROOM, y - up), w, h] : up > 0 && (view === CROPS.all || view === CROPS.body) ? [x, y - HEADROOM, w, h + HEADROOM] : view;
 }
 // rich: a large, living figure with moving auras. fx: plays the level-up effect once. solo: only the item in this slot, with nobody wearing it.
-export function hero(who, eq, { view = CROPS.all, cls = '', label = '', rich = false, fx = false, solo = '', light = '' } = {}) {
-  view = solo ? view : aim(view, who);
+// roomy: air at both sides for a swing. The hero stays as large as before, see .roomy in css/look.css.
+const ROOMY = 128;
+export function hero(who, eq, { view = CROPS.all, cls = '', label = '', rich = false, fx = false, solo = '', light = '', roomy = false } = {}) {
+  view = solo ? view : aim(view, who); if (roomy) { view = [view[0] - ROOMY, view[1], view[2] + ROOMY * 2, view[3]]; cls += ' roomy'; }
   const worn = Object.fromEntries(Object.entries(eq).filter(([slot, id]) => id && slot !== 'background'));
   if (who.petWear) { const { petWear, ...look } = who; who = worn.pet && petWear[worn.pet] ? { ...look, petGear: petWear[worn.pet] } : look; }
   if (who.dye) { const { dye, ...look } = who, ids = [...Object.values(worn), 'horns-' + look.horns], mine = Object.entries(dye).filter(([id]) => ids.includes(id)); who = mine.length ? { ...look, dye: Object.fromEntries(mine) } : look; } // only what this picture needs

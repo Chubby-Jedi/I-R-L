@@ -51,6 +51,23 @@ export function climbTiers(s, entry, tiers, now) {
   entry.tiers = done.map(t => t.key);
   return done;
 }
+// Deeds from today that could be a step on a path they have not moved yet. `sure`: the deed is exactly what the tier asks for.
+// Otherwise the tier asks for something the deed alone does not say, such as how long the walk was, and only the player can tell.
+export function creditFor(s, p, day, steps = indexSteps(s)) {
+  const t = currentTier(s, p); if (!t || s.paths.hidden.includes(p.id) || (steps.get(p.id) ?? []).some(x => x.e.day === day)) return null;
+  const list = s.history.filter(e => e.day === day && p.any.includes(deedKey(e.aid, e.name))), is = (e, ids) => ids.includes(deedKey(e.aid, e.name));
+  const e = list.findLast(e => is(e, t.by)) ?? list.findLast(e => is(e, [t.logs])) ?? (amount(s, t) === null ? null : list.at(-1)); // another kind of walk is still a walk of so many minutes, but it is not a baked cake
+  return e ? { p, tier: t, e, sure: is(e, t.by) } : null;
+}
+// Only for paths the player is really on: pinned to Home, or with a step or a finished tier already.
+export function creditOffers(s, day, only = null) {
+  const steps = indexSteps(s); return PATHS.filter(p => s.paths.follow.includes(p.id) || steps.has(p.id) || p.tiers.some(t => s.tiers[t.key])).map(p => creditFor(s, p, day, steps)).filter(o => o && (!only || o.e.id === only));
+}
+// Puts one more step on a deed that is already in the history, and returns the tier it finished.
+export function addStep(s, entry, t, now) {
+  entry.steps.push(t.key); if (progressOf(s, t, entry) < t.need) return []; const x = TIER[t.key];
+  s.tiers[t.key] = now; s.coins += x.prize; s.xp += x.prize; s.catXp[x.path.cat] += x.prize; entry.tiers.push(t.key); return [x];
+}
 // Gives back what an undone deed had finished.
 export function dropTiers(s, entry) {
   for (const key of entry.tiers) if (s.tiers[key]) { const { prize, path } = TIER[key]; delete s.tiers[key]; s.xp = Math.max(0, s.xp - prize); s.catXp[path.cat] = Math.max(0, s.catXp[path.cat] - prize); }

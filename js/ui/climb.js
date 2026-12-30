@@ -3,8 +3,8 @@ import { CATEGORIES } from '../data/activities.js';
 import { PATHS, PATH } from '../data/paths.js';
 import { artUrl } from '../data/artwork.js';
 import { findActivity, status, indexToday } from '../core/game.js';
-import { currentTier, goalOf, indexSteps, pathState, tierText } from '../core/tiers.js';
-import { dayKey, weekKey } from '../core/time.js';
+import { creditFor, currentTier, goalOf, indexSteps, pathState, tierText } from '../core/tiers.js';
+import { clock, dayKey, weekKey } from '../core/time.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead, still, $ } from './dom.js';
 import { EFFORTS } from '../data/config.js';
@@ -41,12 +41,19 @@ export const pathMini = (s, x) => `<li class="mini-path" style="--c:${CATEGORIES
 
 // The button logs the tier's activity. It is only there when pressing it takes a step.
 const stepButton = x => x.today ? `<p class="stepdone" role="img" aria-label="Step taken today">${icon('check')}Today's step is taken</p>` : `<button class="btn gold stepbtn" data-act="step" data-id="${x.p.id}" aria-label="Complete today's step on ${esc(x.p.name)}">${icon('check')}Complete today's step</button>`;
+// A deed from today that may already be this step. Nothing is logged twice: a yes puts the step on the deed that is there.
+export const declined = new Set(); // "deed|path" the player said no to, until the page is opened again
+export const creditOf = (s, p, now) => { const o = creditFor(s, p, dayKey(now)); return o && !declined.has(`${o.e.id}|${p.id}`) ? o : null; };
+export function creditBox(s, { p, tier, e, sure }, title = false) {
+  return `<div class="credit">${title ? `<b class="top">${tierBadge(tier, { earned: true })}${esc(p.name)}</b>` : ''}<p>You logged <b>${esc(e.name)}</b> at ${clock(e.t)}. ${sure ? 'That is exactly this step.' : `This step asks: <b>${esc(tierText(s, tier))}</b>. Did you?`}</p><div class="acts"><button class="btn gold" data-act="credit" data-id="${p.id}" data-key="${esc(e.id)}">${icon('check')}${sure ? 'Count it' : 'Yes, count it'}</button><button class="btn" data-act="nocredit" data-id="${p.id}" data-key="${esc(e.id)}">${sure ? 'Leave it' : 'Not quite'}</button></div></div>`;
+}
+export const creditSheet = (s, offers) => `${sheetHead('Does this count for a path?')}<p class="soft">Your deed is logged and paid. A path only takes the step when it met what the tier asks.</p>${offers.map(o => creditBox(s, o, true)).join('')}`;
 export function pathCard(s, x, now = Date.now(), idx = indexToday(s, now)) {
-  const { p, tier } = x, c = CATEGORIES[p.cat], name = `<button class="pathname" data-act="path" data-id="${p.id}" aria-label="${esc(p.name)}: see every tier"><b>${esc(p.name)}</b>${icon('chevron')}</button>`;
+  const { p, tier } = x, offer = tier && creditOf(s, p, now), c = CATEGORIES[p.cat], name = `<button class="pathname" data-act="path" data-id="${p.id}" aria-label="${esc(p.name)}: see every tier"><b>${esc(p.name)}</b>${icon('chevron')}</button>`;
   if (!tier) return `<li class="climb finished k-legendary" style="--c:${c.color}" data-path="${p.id}">${scenery(p.cat)}${tierBadge(p.tiers.at(-1))}<div class="grow">${name}<small>All ${p.tiers.length} tiers finished</small></div></li>`;
   return `<li class="climb k-${TIER_RANK[tier.n - 1]} ${x.today ? 'stepped' : ''}" style="--c:${c.color}" data-path="${p.id}">${scenery(p.cat)}${tierBadge(tier, { earned: false, label: `Tier ${tier.n}` })}<div class="grow">${name}<small class="tierline">${emblem(p.cat, p.icon)}Tier ${tier.n} of ${p.tiers.length}${pips(s, p)}</small><span class="asks">${esc(tierText(s, tier))}</span>
   ${bar(x.value, tier.need, c.color, `${esc(p.name)}, tier ${tier.n}`)}<small class="climbfacts"><span>${count(x)} done</span><b>${leftOf(x)}</b></small>
-  ${pays(s, x, now, idx)}<small class="soft">${x.next ? `Then tier ${x.next.n}: ${esc(tierText(s, x.next))}` : 'This is the last tier'}</small></div>${stepButton(x)}</li>`;
+  ${pays(s, x, now, idx)}<small class="soft">${x.next ? `Then tier ${x.next.n}: ${esc(tierText(s, x.next))}` : 'This is the last tier'}</small></div>${offer ? creditBox(s, offer) : stepButton(x)}</li>`;
 }
 export const pathsOnHome = (s, list, now, idx) => list.length ? `<section class="list"><div class="head"><h2>Your paths</h2><a class="more" href="#paths">See all ${PATHS.length}</a></div><ul class="list climbs">${list.map(x => pathCard(s, x, now, idx)).join('')}</ul></section>` : '';
 
@@ -70,7 +77,7 @@ export function pathSheet(s, id, now) {
   ${g ? `<div class="panel bare mygoal"><div class="grow"><b>${g.ask}</b><small class="soft">Your number, your pace. The early tiers ask for part of it. Changing it keeps your progress.</small></div><div class="stepper"><button class="iconbtn" data-act="goal" data-id="${id}" data-key="-1" aria-label="Lower" ${mine <= g.min ? 'disabled' : ''}>−</button><output><b class="num">${mine}</b> ${mine === 1 ? g.unit.replace(/(ss)?es$|s$/, '$1') : g.unit}</output><button class="iconbtn" data-act="goal" data-id="${id}" data-key="1" aria-label="Raise" ${mine >= g.max ? 'disabled' : ''}>+</button></div></div>` : ''}
   <ol class="ladder">${p.tiers.map(rung).join('')}</ol>
   ${x.tier ? pays(s, x, now, indexToday(s, now)) : ''}
-  ${x.tier ? x.today ? '<p class="soft">Today\'s step is taken. The next one opens tomorrow and waits for you.</p>' : `<button class="btn gold wide" data-act="step" data-id="${id}">${icon('check')}Complete today's step</button><p class="soft">Today's step: ${esc(tierText(s, x.tier))}.</p>${due ? '' : '<p class="soft">You already logged this today, so only the step is counted now.</p>'}` : '<p class="goldtext">You walked the whole road. It stays on your record for good.</p>'}
+  ${x.tier ? x.today ? '<p class="soft">Today\'s step is taken. The next one opens tomorrow and waits for you.</p>' : creditOf(s, p, now) ? creditBox(s, creditOf(s, p, now)) : `<button class="btn gold wide" data-act="step" data-id="${id}">${icon('check')}Complete today's step</button><p class="soft">Today's step: ${esc(tierText(s, x.tier))}.</p>${due ? '' : '<p class="soft">You already logged this today, so only the step is counted now.</p>'}` : '<p class="goldtext">You walked the whole road. It stays on your record for good.</p>'}
   <div class="acts"><button class="btn" data-act="follow" data-id="${id}" ${pressed(following)}>${icon('pin')}${following ? 'Pinned to Home' : 'Pin to Home'}</button><button class="btn" data-act="hidepath" data-id="${id}" ${pressed(away)}>${icon(away ? 'eye' : 'eyeoff')}${away ? 'Show again' : 'Not for me'}</button></div>`;
 }
 

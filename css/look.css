@@ -104,7 +104,10 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 .nextcard,.aisles button{background:var(--slab)}.days button{background:radial-gradient(circle at 50% 30%,color-mix(in oklab,var(--k) 34%,var(--slab)),var(--slab) 74%);box-shadow:none!important}.days .daypic{background:none!important}.days .open button{background:linear-gradient(#7a5218,var(--slab));animation:none}.days .got button{box-shadow:inset 0 -4px var(--good)!important}
 .setcard,.post,.quest,.trailhead,.trail{border-radius:0;box-shadow:none!important}.setcard{background:linear-gradient(110deg,color-mix(in oklab,var(--c,var(--k,#5a559a)) 24%,var(--slab)),var(--panel) 75%)}.post{background:var(--panel)}.react button,.gain{border-radius:0;background:var(--slab)}
 .post.loud{background:radial-gradient(circle at 88% 45%,color-mix(in oklab,var(--k) 40%,var(--slab)),var(--panel) 62%)!important}.face,.trophy>*{border-radius:0}
-.cal button{background:var(--slab)}.cal .did{background:color-mix(in oklab,var(--good) 26%,var(--slab))}.cal .now{background:var(--gold);color:#33190a}.cal [aria-pressed=true]{box-shadow:inset 0 -4px var(--ink)}
+.cal button{background:var(--slab)}.cal .did{background:color-mix(in oklab,var(--good) 26%,var(--slab))}.cal .now,.callegend .now{box-shadow:inset 0 0 0 3px var(--gold);color:var(--gold)}.cal [aria-pressed=true],.callegend .sel{background:var(--ink);color:#1a1433;opacity:1}.cal [aria-pressed=true] .n{background:#1a1433;color:#ffe39a}.cal [aria-pressed=true] .i{color:#8a1f10}.cal .now[aria-pressed=true]{box-shadow:inset 0 0 0 4px var(--gold)}
+.cal em{font-style:normal;font-size:11px;font-weight:700;line-height:1;text-transform:uppercase;letter-spacing:.02em}.cal .now[aria-pressed=true] em{color:#7a4300}.callegend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:14px}.callegend span{display:inline-flex;align-items:center;gap:6px}.callegend i{width:15px;height:15px;display:block}.callegend .i{width:14px;height:14px;color:#ff9e7a}
+.prog{display:inline-flex;align-items:center;gap:3px;color:var(--soft)}.prog i{width:12px;height:12px;background:var(--slab);box-shadow:inset 0 0 0 2px #7d74b8;transform:rotate(45deg) scale(.72)}.prog i.on{background:var(--good);box-shadow:none}.prog b{margin-left:4px;font-size:14px}
+.credit{display:grid;gap:9px;padding:12px;background:var(--raise);box-shadow:inset 4px 0 var(--gold)}.credit p{margin:0}.credit .top{display:flex;align-items:center;gap:10px}.credit .top img,.credit .top canvas{width:40px;height:40px}.climb>.credit{grid-column:1/-1;position:relative}
 .panel{border-radius:0}.petbtn{border:0;border-radius:0;clip-path:var(--hex);background:var(--slab)}
 .spot::before,.spot.full::before{inset:0;border:0;border-radius:0}.spot .i,.spot[aria-pressed=true] .i{color:#1a1636;filter:none}
 .makertabs{border:0}.makertabs button{border:0;border-radius:0;clip-path:var(--facet);background:var(--slab)}.makertabs [aria-pressed=true]{background:var(--ink);color:#1a1636}
@@ -133,3 +136,10 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 
 /* Activities on a phone: the first deed is near the top. The filters are one row, and the key to the marks is small */
 @media(max-width:899px){body[data-tab=activities] main .cats button:not(:nth-child(11)){padding:5px 2px 6px}body[data-tab=activities] main .cats .emblem{height:38px}body[data-tab=activities] main .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}body[data-tab=activities] main .chips .chip{padding:0 4px;font-size:14px;justify-content:center;text-align:center}body[data-tab=activities] .legend{font-size:13px;gap:2px 14px}}
+/* A picture with air at its sides keeps the hero's size and lets the stage cut off what is too much. */
+.stage>.hero.roomy{flex:none;max-width:none}
+/* A pet plays with the toy beside it. */
+.placed.toyed{animation:toyed 2.4s ease-in-out;transform-origin:50% 100%}
+@keyframes toyed{0%,100%{transform:none}12%{transform:translate(-22%,-26%) rotate(-14deg)}26%{transform:translate(-34%,0) rotate(-26deg)}40%{transform:translate(-6%,-38%) rotate(12deg)}56%{transform:translate(20%,0) rotate(24deg)}70%{transform:translate(10%,-16%) rotate(6deg)}84%{transform:translate(2%,0) rotate(-4deg)}}
+.calm .placed.toyed{animation:none}
+@media(prefers-reduced-motion:reduce){.placed.toyed{animation:none}}

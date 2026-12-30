@@ -179,7 +179,7 @@ if (part === 'all' || part === 'taps') await Promise.all([['desktop', { width: 1
   await step('a double press on Walk completes Walk only, and the list settles later', async () => {
     await press(go('water')); await rested(); const [n, coins, xp] = await tally(), order = await p.locator('#main .list').first().locator('.row').evaluateAll(l => l.map(r => r.dataset.row)); assert.equal(order.indexOf('read'), order.indexOf('walk') + 1, order.join());
     await twice(go('walk')); assert.deepEqual(await tally(), [n + 1, coins + 10, xp + 10]); await shot(p, name + '-double'); await p.waitForTimeout(700); assert.deepEqual(await p.locator('#main .list').first().locator('.row').evaluateAll(l => l.map(r => r.dataset.row)), order, 'nothing moved');
-    await rested(); assert.equal(await p.locator('[data-fold=done] [data-row=walk]').count(), 1, 'it moves to Completed'); assert.equal(await p.locator('[data-fold=done] [data-row=dishes]').count(), 1); assert.equal(await p.locator('.resting [data-row=water]').count(), 1);
+    await rested(); assert.equal(await p.locator('[data-fold=done] [data-deed=walk]').count(), 1, 'it moves to Completed'); assert.equal(await p.locator('[data-fold=done] [data-deed=dishes]').count(), 1); assert.equal(await p.locator('.resting [data-row=water]').count(), 1);
   });
   await step('undoing the deed that raised the level takes every message about it away', async () => {
     const before = await tally(); assert.equal(await p.locator('#lv').textContent(), '1'); await press(go('read')); assert.equal(await p.locator('#lv').textContent(), '2'); await p.locator('.toast', { hasText: 'Level 2!' }).waitFor(); await p.waitForTimeout(700); await shot(p, name + '-level'); await press(p.locator('.toast button', { hasText: 'Undo' }));

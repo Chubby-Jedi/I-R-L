@@ -52,23 +52,26 @@ export const bytesOf = p => p ? p.all.reduce((n, x) => n + x.s.width * x.s.heigh
 
 const pool = []; const buffer = () => (pool.pop() ?? new Uint32Array(W * ROWS)).fill(0), back = b => { if (b && pool.length < 14) pool.push(b); };
 const SLOTS = ['hat', 'face', 'neck', 'shirt', 'jacket', 'gloves', 'pants', 'shoes', 'back', 'held'];
+const isItem = l => l.path.startsWith('items/held/');
+// The far end of what is held, where its light and its sparks belong: the middle of its topmost pixels.
+function tipOf(px, q) { let sum = 0, n = 0; for (let y = q.y + HEADROOM, end = y + Math.max(6, q.h * .1); y < end; y++) for (let x = q.x; x < q.x + q.w; x++) if (px[Math.floor(y) * W + x]) { sum += x; n++; } return [n ? sum / n : q.x + q.w / 2, q.y + Math.min(14, q.h * .1)]; }
 // spec: who and eq. env: the light, or nothing. k: how many pixels for each pixel of the artwork. spin: how many frames the weapon has.
 // Takes several small steps, one per `yield`, so that no single frame waits for all of it. Throwing it away halfway costs nothing.
 export function* buildHero(compose, read, { who, eq }, { env, k = 1, spin = 1, great = [], colors } = {}) {
   const parts = {}, tags = great.length ? {} : null; for (const n of PUPPET) { parts[n] = buffer(); if (tags) tags[n] = new Uint8Array(W * ROWS); }
   compose.split(who, eq, read, HEADROOM, parts, tags, SLOTS); yield;
-  const held = eq.held ? Array.from({ length: spin }, (_, frame) => compose(who, eq, read, { frame, pick: l => l.slot === 'held', room: HEADROOM, into: buffer() })) : [], sheens = tags && Object.fromEntries(PUPPET.map(n => [n, great.map(([slot, rarity]) => [tags[n], SLOTS.indexOf(slot) + 1, rarity])])); if (eq.held) yield;
-  shone({ ...parts, held0: held[0] }, [...PUPPET, 'held0'], env, { far: 14, through: SOFT.test(eq.back ?? '') || WINGS.test(eq.back ?? '') ? .12 : 0 });
+  const held = eq.held ? Array.from({ length: spin }, (_, frame) => compose(who, eq, read, { frame, pick: l => l.slot === 'held' && isItem(l), room: HEADROOM, into: buffer() })) : [], fist = eq.held ? compose(who, eq, read, { pick: l => l.slot === 'held' && !isItem(l), room: HEADROOM, into: buffer() }) : null, sheens = tags && Object.fromEntries(PUPPET.map(n => [n, great.map(([slot, rarity]) => [tags[n], SLOTS.indexOf(slot) + 1, rarity])])); if (eq.held) yield;
+  shone({ ...parts, held0: held[0], ...(fist ? { fist } : {}) }, [...PUPPET, 'held0', 'fist'], env, { far: 14, through: SOFT.test(eq.back ?? '') || WINGS.test(eq.back ?? '') ? .12 : 0 });
   for (const h of held.slice(1)) { yield; shone({ h }, ['h'], env, { far: 14 }); } yield;
   const p = { joints: jointsOf(who), back: backOf(eq.back), free: armsFree(eq), all: [], sheen: null, blinks: !UNBLINKING.includes(who.eyes), head: null, lids: undefined, k };
   const add = x => { if (x) p.all.push(x); return x; };
   for (const n of PUPPET) { p[n] = add(cut(parts[n], k)); if (p[n]) yield; } p.held = []; for (const h of held) { p.held.push(add(cut(h, k))); yield; }
-  if (p.held.length && !p.held[0]) p.held = [];
+  if (p.held.length && !p.held[0]) p.held = []; p.fist = fist && add(cut(fist, k)); p.tip = held[0] && p.held[0] ? tipOf(held[0], p.held[0]) : null;
   if (tags) { // which pixels catch the light, part by part. The pictures of it are made in quiet moments, see polish()
     p.dull = []; const lists = Object.entries(sheens); if (great.some(([slot]) => slot === 'held') && held[0]) lists.push(['held', [[null, 0, great.find(([slot]) => slot === 'held')[1]]]]);
     for (const [n, rows] of lists) for (const [tag, no, rarity] of rows) { const m = p[n] || n === 'held' ? maskOf(n === 'held' ? held[0] : parts[n], tag, no) : null; if (m) p.dull.push([n, m, colors[rarity]]); }
   }
-  p.grounded = !!p.held[0] && p.held[0].y + p.held[0].h > 570; for (const b of [...Object.values(parts), ...held]) back(b); return p;
+  p.grounded = !!p.held[0] && p.held[0].y + p.held[0].h > 570; for (const b of [...Object.values(parts), ...held, fist]) back(b); return p;
 }
 // The same head with closed eyes: only the pixels that differ.
 export function buildLids(compose, read, { who, eq }, { env, k = 1 }) {
@@ -110,12 +113,12 @@ const span = (y0, y1, up, down, wide = 1) => { const sy = (y1 + down.y - y0 - up
 const mixAt = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
 
 const ANKLE = 562;
-// Where the weapon is in a pose, in the hero's own coordinates. The trail of a swing is made of a few moments ago.
+// Where the item is in a pose, in the hero's own coordinates. The arc of a swing asks for a few moments ago.
 export function weaponAt(p, o) {
   const J = p.joints, e = [2 * MID - J.elbow[0], J.elbow[1]], sh = [1, 0, 0, 1, o.sway + o.lean, (o.crouch - o.chest) * .75 + o.crouch * .25];
   let m = mul(sh, at(J.armR[0], J.armR[1], o.R)); for (let i = 1; i <= 4; i++) m = mul(m, at(e[0], e[1] - 12 + 24 * i / 5, o.ER / 4)); return mul(m, at(J.grip[0], J.grip[1], o.W));
 }
-export function drawHero(g, base, p, o, { frame = 0, sheen = -1, trail = [], simple = false } = {}) {
+export function drawHero(g, base, p, o, { frame = 0, sheen = -1, before, simple = false } = {}) {
   lapFor(base);
   const J = p.joints, on = m => mul(base, m), hip = { x: o.sway, y: o.crouch }, bust = { x: o.sway + o.lean * .6, y: o.crouch - o.chest }, high = { x: o.sway + o.lean, y: bust.y }, foot = { x: 0, y: 0 };
   const top = J.neck - 14, atY = y => y >= ANKLE ? foot : y >= J.waist ? mixAt(hip, foot, (y - J.waist) / (ANKLE - J.waist)) : y >= J.chest ? mixAt(bust, hip, (y - J.chest) / (J.waist - J.chest)) : mixAt(high, bust, Math.max(0, (y - top) / (J.chest - top)));
@@ -126,7 +129,7 @@ export function drawHero(g, base, p, o, { frame = 0, sheen = -1, trail = [], sim
   // arms: the upper arm turns at the shoulder, the lower arm at the elbow, and the bend between them is spread over a few slices
   const limb = (side, turn, bend) => { const s = side < 0 ? J.armL : J.armR, e = side < 0 ? J.elbow : [2 * MID - J.elbow[0], J.elbow[1]], n = simple ? 1 : 4, list = [[-HEADROOM, e[1] - 12, mul(sh, at(s[0], s[1], turn))]]; for (let i = 1; i <= n; i++) { const y = e[1] - 12 + 24 * i / (n + 1); list.push([list.at(-1)[1], i === n ? H : y + 12 / (n + 1), mul(list.at(-1)[2], at(e[0], y, bend / n))]); } list.over = 1 + Math.min(9, Math.abs(bend) / n * 55); return list; };
   const left = limb(-1, o.L, o.EL), right = limb(1, o.R, o.ER), arm = list => q => { for (let i = list.length - 1; i >= 0; i--) slice(g, list[i][2], q, list[i][0], list[i][1], list.over); };
-  const skull = on(at(MID, J.neck, o.tilt, high.x + o.hx, high.y + o.hy)), hand = right.at(-1)[2], weapon = mul(hand, at(J.grip[0], J.grip[1], o.W));
+  const skull = on(at(MID, J.neck, o.tilt, high.x + o.hx, high.y + o.hy)), hand = right.at(-1)[2], weapon = mul(hand, at(J.grip[0], J.grip[1], o.W)), fist = mul(hand, at(J.grip[0], J.grip[1] - 6, Math.max(-.5, Math.min(.5, o.W * .5)))); // the wrist gives half the way, the handle turns the rest of it inside the fist
   const mane = mul(skull, [1, 0, o.mane / 160, 1, -o.mane / 160 * J.crown, 0]);
   const cloak = q => { // a cape hangs from the shoulders: the lower, the later it follows and the wider it swings
     const y0 = q.y, y1 = q.y + q.h, n = simple ? 4 : 10, off = y => { const k = Math.max(0, (y - J.armL[1]) / (y1 - J.armL[1])); return { x: high.x * (1 - k) + (Math.sin(o.flow - k * 2.2) * 5.5 + Math.sin(o.flow * .43 - k * 1.4) * 3) * k * k * o.cape, y: high.y * (1 - k) + Math.sin(o.flow * .9 - k * 2.6) * 1.1 * k * o.cape }; };
@@ -140,9 +143,9 @@ export function drawHero(g, base, p, o, { frame = 0, sheen = -1, trail = [], sim
   const how = { back: p.back === 'wings' ? wings : p.back === 'cape' ? cloak : q => put(g, ribs, q), mane: q => put(g, mane, q), tail, torso: trunk, armL: arm(left), armR: arm(right), cap: q => put(g, sh, q), over: trunk, head: q => put(g, skull, q), held: q => put(g, weapon, q) };
   for (const n of PUPPET) if (p[n]) { how[n](p[n]); if (n === 'head' && p.lids && o.lid > .04) { const q = p.lids, h = Math.max(1, q.h * o.lid); use(g, skull); g.drawImage(q.s, 0, 0, q.s.width, h * q.k, q.x, q.y, q.w, h); } }
   const w = p.held[frame % p.held.length];
-  const wield = () => { if (!w) return; if (trail.length) { trail.forEach((m, i) => { g.globalAlpha = .08 + i * .07; put(g, mul(base, m), w); }); g.globalAlpha = 1; } put(g, weapon, w); };
+  const wield = () => { if (!w) return; before?.(); put(g, weapon, w); };
   if (sheen >= 0 && p.sheen) { g.globalAlpha = .42; g.globalCompositeOperation = 'lighter'; for (const [n, sets] of Object.entries(p.sheen)) if (n !== 'held') for (const s of sets) { const q = s.find(x => x.step === sheen); if (q) how[n](q); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
-  return () => { wield(); if (sheen >= 0 && p.sheen?.held) { g.globalAlpha = .42; g.globalCompositeOperation = 'lighter'; for (const s of p.sheen.held) { const q = s.find(x => x.step === sheen); if (q) how.held(q); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; } };
+  return () => { wield(); const last = () => put(g, fist, p.fist); if (!(sheen >= 0 && p.sheen?.held)) last(); if (sheen >= 0 && p.sheen?.held) { g.globalAlpha = .42; g.globalCompositeOperation = 'lighter'; for (const s of p.sheen.held) { const q = s.find(x => x.step === sheen); if (q) how.held(q); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; last(); } };
 }
 
 // ---- pets

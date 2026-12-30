@@ -19,7 +19,7 @@ const moving = (id, x, y, z, k = 1) => { const [l, t, w, h, n] = FX_BOX[id]; ret
 const shine = (x, y, color, r, z, cls = '') => `<i class="glowing ${cls}" style="--g:${color};left:${pc(x, W)};top:${pc(y, H)};width:${pc(r * 2, W)};z-index:${z}"></i>`;
 function piece(slot, id, extra = '') {
   const c = HOLD[id], [l, t, w, h] = DECOR_BOX[id], k = sizeOf(slot, c), z = depth(slot), name = id.slice(4), x = flat(slot) || slot.kind === 'rug' ? slot.x : Math.max(3 - l * k, Math.min(W - 3 - (l + w) * k, slot.x)); // wide furniture is pushed back in from the edge
-  return `<img class="placed ${k < .7 ? 'fine ' : ''}${extra}" data-slot="${slot.id}" src="${holdArt(id)}" alt="" style="${put(x, slot.y, [l, t, w, h], z, k)}">${FX_BOX[name] ? moving(name, x, slot.y, z, k) : ''}${c.glow ? shine(x, slot.y + c.glow[2] * k, c.glow[0], c.glow[1] * k, z + 1) : ''}`;
+  return `<img class="placed ${k < .7 ? 'fine ' : ''}${extra}" data-slot="${slot.id}" data-piece="${id}" src="${holdArt(id)}" alt="" style="${put(x, slot.y, [l, t, w, h], z, k)}">${FX_BOX[name] ? moving(name, x, slot.y, z, k) : ''}${c.glow ? shine(x, slot.y + c.glow[2] * k, c.glow[0], c.glow[1] * k, z + 1) : ''}`;
 }
 const fixed = (name, slot, z) => `<img class="placed" src="${holdArt(name)}" alt="" style="${put(slot.x, slot.y, FIXED_BOX[name], z)}">`;
 // What belongs to the room itself: its shelves and plinths, and what a place shows while nothing stands there.

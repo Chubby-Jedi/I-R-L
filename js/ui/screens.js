@@ -6,7 +6,7 @@ import { CATALOG_BY_ID } from '../data/catalog.js';
 import { ACHIEVEMENTS, TITLES } from '../data/progression.js';
 import { COSMETICS, DEFAULT_EQUIP, SLOTS, RARITIES, BY_ID } from '../data/cosmetics.js';
 import { FLAME, TRAITS, SECTIONS, PARTS, NEEDS, PRESETS, hairOn, noColor } from '../data/character.js';
-import { status, indexToday, roomFor, summarize, weeklyGoals, monthlyGoals, levelOf, titleOf, owns, undoable, recentFree, coinsOf, freeActivity, justLogged, lookalikes, everyActivity, findActivity } from '../core/game.js';
+import { status, indexToday, roomFor, summarize, weeklyGoals, monthlyGoals, levelOf, titleOf, owns, undoable, recentFree, coinsOf, deedsOf, freeActivity, justLogged, lookalikes, everyActivity, findActivity } from '../core/game.js';
 import { PLANS, planned, planOf, plansFor, pinnedWeekly, questBoard, search, recentlyDone, weeklyQuest } from '../core/quests.js';
 import { hornColor, hornsKeep, lookOf } from '../core/colors.js';
 import { boostMark } from './boost.js';
@@ -30,7 +30,7 @@ import { journeyNotice } from './journey.js';
 import { journeyStatus } from '../core/journey.js';
 import { petButton } from './pets.js';
 import { focusOnHome } from './journal.js';
-import { dueList, focusIds } from '../core/journal.js';
+import { focus, focusIds, urgent } from '../core/journal.js';
 import { homeRoom, openRooms, stageOf, standing } from '../core/stronghold.js';
 import { ROOM, STAGES } from '../data/stronghold.js';
 import { SETS } from '../data/sets.js';
@@ -43,11 +43,11 @@ export { dressing, sets } from './dressing.js';
 export { journal, dateParts } from './journal.js';
 export { stronghold } from './stronghold.js';
 export { pinSheet } from './weekly.js';
-export { paths, pathSheet, tierUp } from './climb.js';
+export { creditSheet, declined, paths, pathSheet, tierUp } from './climb.js';
 export { wishSheet } from './wishes.js';
 // The hero on Home: in front of the chosen scene, or at home in one of their own rooms with everything that stands there.
 function homeStage(s) {
-  const id = homeRoom(s); if (!id) return `<section class="stage" aria-label="Your hero">${figure(s)}${petButton(s)}</section>`;
+  const id = homeRoom(s); if (!id) return `<section class="stage" aria-label="Your hero">${figure(s, undefined, { roomy: true })}${petButton(s)}</section>`;
   const n = stageOf(s, id), r = ROOM[id];
   return `<section class="stage inroom" aria-label="Your hero, at home"><div class="homeroom" style="--hx:${r.hero[0] / 480}">${roomView(id, n, standing(s, id), { who: s, label: `Your ${r.name}`, tall: true })}</div>${petButton(s)}<p class="roomline"><span><b>${r.stages[n - 1][0]}</b><small>Behind you on Home</small></span><a class="btn" href="#stronghold">Stronghold</a><button class="btn" data-act="holdlive" data-id="">Use my scene</button></p></section>`;
 }
@@ -78,11 +78,11 @@ function doneNote(a, st) {
 // Said before the button is pressed, so nobody is surprised by a smaller payout.
 const shortNote = (a, st) => st.short ? `<span class="less">Last ${st.coins} of today's ${CATEGORIES[a.cat].dailyCoins} ${CATEGORIES[a.cat].stat} coins, instead of ${EFFORTS[a.effort].coins}.</span> ` : '';
 // Every list draws a deed's state with this one function, from the same status() the rules use, so a button is only there when pressing it works.
-export function row({ a, st }, { edit = false, swap = '', fav = null, extra = false, climb = '', plans = null, marks = '', focusDone = false } = {}) {
+export function row({ a, st }, { edit = false, swap = '', fav = null, extra = false, climb = '', plans = null, marks = '', focusDone = false, prio = false, undo = '' } = {}) {
   const rule = st.by ?? a, pay = st.coins, plan = plans?.(a), own = edit && !a.loose && !STARTERS.has(a.id) && !CATALOG_BY_ID[a.id], full = st.state === 'cooldown' ? Math.round((1 - st.wait / (rule.cooldown * 60000)) * 100) : 0, off = st.state === 'done' || st.state === 'cooldown', count = rule.schedule === 'repeat' ? `${st.today} of ${rule.max} today` : rule.schedule === 'few' && st.week ? `${st.week} of ${rule.max} this week` : '', oneOff = !!a.loose;
   // A focus that was met keeps its check mark, even while the same task rests before its next reward.
   const met = focusDone && st.state !== 'done', rest = st.state === 'cooldown' && st.today < rule.max ? `Ready again in ${duration(st.wait)}` : st.state === 'ready' ? 'You can do it again' : 'Rewards return tomorrow';
-  const note = met ? `Focus done. ${rest}${count ? ` · ${count}` : ''}` : st.state === 'done' ? doneNote(rule, st)
+  const note = met ? `Done. ${rest}${count ? ` · ${count}` : ''}` : st.state === 'done' ? doneNote(rule, st)
     : st.state === 'cooldown' && st.today >= rule.max ? `${count}. Rewards return tomorrow`
     : st.state === 'cooldown' ? `Ready again in ${duration(st.wait)}${count ? ` · ${count}` : ''}`
     : st.state === 'unpaid' ? (st.why === 'limit' ? `No reward until tomorrow, ${st.today} of ${rule.max} paid today. You can still record it.` : `No reward until tomorrow, ${CATEGORIES[a.cat].stat} is full for today. You can still record it.`)
@@ -93,7 +93,7 @@ export function row({ a, st }, { edit = false, swap = '', fav = null, extra = fa
     : st.state === 'cooldown' ? `<span class="do wait" style="--p:${full}%" role="img" aria-label="${st.today >= rule.max ? 'Rewards return tomorrow' : `On cooldown, ready in ${duration(st.wait)}`}">${icon('clock')}</span>`
     : st.state === 'unpaid' ? `<button class="opt record" data-act="complete" data-id="${a.id}" aria-label="Record ${esc(a.name)} without a reward">Record</button>`
     : `<button class="do" data-act="complete" data-id="${a.id}" aria-label="Complete ${esc(a.name)}">${icon('check')}</button>`;
-  const tools = `${swap && !off ? `<button class="iconbtn" data-act="questmenu" data-id="${a.id}" data-key="${swap}" aria-label="Swap or pin ${esc(a.name)}">${icon('dice')}</button>` : ''}${fav ? `<button class="iconbtn star" data-act="fav" data-id="${a.id}" ${pressed(fav.includes(a.id))} aria-label="Favorite: ${esc(a.name)}">${icon('star')}</button>` : ''}${plans && !(a.schedule === 'once' && st.state === 'done') ? pinButton(a, plan) : ''}${edit ? `<button class="iconbtn" data-act="${oneOff ? 'reuse' : 'edit'}" data-id="${a.id}" aria-label="${oneOff ? 'Make a reusable activity from' : 'Edit'} ${esc(a.name)}">${icon('edit')}</button>` : ''}${again}`, many = tools.split('<button').length - 1;
+  const tools = `${undo ? `<button class="opt" data-act="undo" data-id="${undo}">Undo</button>` : ''}${prio ? `<button class="iconbtn" data-act="focusswap" data-id="${esc(a.id)}" aria-label="Replace ${esc(a.name)} with another priority" title="Replace">${icon('dice')}</button><button class="iconbtn" data-act="focuson" data-id="${esc(a.id)}" data-key="home" aria-label="Take ${esc(a.name)} off today's priorities" title="Unpin">${icon('x')}</button>` : ''}${swap && !off ? `<button class="iconbtn" data-act="questmenu" data-id="${a.id}" data-key="${swap}" aria-label="Swap or pin ${esc(a.name)}">${icon('dice')}</button>` : ''}${fav ? `<button class="iconbtn star" data-act="fav" data-id="${a.id}" ${pressed(fav.includes(a.id))} aria-label="Favorite: ${esc(a.name)}">${icon('star')}</button>` : ''}${plans && !(a.schedule === 'once' && st.state === 'done') ? pinButton(a, plan) : ''}${edit ? `<button class="iconbtn" data-act="${oneOff ? 'reuse' : 'edit'}" data-id="${a.id}" aria-label="${oneOff ? 'Make a reusable activity from' : 'Edit'} ${esc(a.name)}">${icon('edit')}</button>` : ''}${again}`, many = tools.split('<button').length - 1;
   return `<li class="row is-${met && st.state !== 'ready' ? 'done' : st.state} ${met ? 'met' : ''} ${off ? 'off' : ''} ${many > 1 ? 'tooled' : ''}" data-row="${esc(a.id)}" style="--c:${CATEGORIES[a.cat].color}">${emblem(a.cat, a.icon)}<div class="txt"><b>${esc(a.name)}</b><small class="note">${st.state === 'done' || met ? icon('check') : st.state === 'cooldown' ? icon('clock') : ''}${st.state === 'ready' ? `<span class="inpay ${fav ? '' : 'slim'} ${st.short ? 'less' : ''}">${pay} ${coin}<span class="sr"> coins</span> ${st.xp} XP · </span>` : ''}${shortNote(a, st)}${oneOff ? '<span class="oneoff">One-off</span> ' : ''}${esc(note)}</small>${climb && st.state === 'ready' ? `<small class="onpath">${icon('peak')}${climb}</small>` : ''}${marks ? `<small class="marks">${marks}</small>` : ''}${own && a.flavor ? `<small class="about">${esc(a.flavor)}</small>` : ''}</div>${st.state === 'ready' && !fav ? `<div class="pay ${st.short ? 'less' : ''}"><span>${pay} ${coin}<span class="sr"> coins</span></span><small>${st.xp} XP</small></div>` : ''}${many ? `<div class="tools">${tools}</div>` : ''}${btn}</li>`;
 }
 
@@ -105,8 +105,8 @@ export function topbar(s, cloud) {
   <span class="gap"></span>${sky || ''}<div class="purse num">${coin}<span id="coins">${s.coins.toLocaleString()}</span><span class="sr"> coins</span></div>
   <button class="iconbtn" data-act="settings" aria-label="Settings and save data">${icon('gear')}</button>`;
 }
-// How many planned tasks are due today.
-export const dueCount = (s, now) => dueList(s, now).length;
+// How many tasks are overdue or due today. Later dates do not count here.
+export const dueCount = (s, now) => urgent(s, now).length;
 export const sideArt = `<svg class="sideart" viewBox="0 0 214 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a3a94" stop-opacity="0"/><stop offset=".6" stop-color="#5b46a0"/><stop offset="1" stop-color="#2a1f58"/></linearGradient><radialGradient id="sg"><stop offset="0" stop-color="#ffb648" stop-opacity=".8"/><stop offset="1" stop-color="#ffb648" stop-opacity="0"/></radialGradient></defs><path d="M0 0H214V300H0Z" fill="url(#sa)"/><path d="M0 190V120H14V108H24V120H36V108H46V120H58V88H66V78H76V88H86V78H96V88H104V190Z" fill="#2b2160"/><path d="M0 200C60 170 150 170 214 200V300H0Z" fill="#241a4c"/><path d="M76 106H84V120H76ZM24 142H31V154H24Z" fill="#ffc45c"/><path d="M156 96V262M150 104H196" stroke="#8a5a34" stroke-width="5" stroke-linecap="round"/><path d="M162 108H192V190L177 176L162 190Z" fill="#5a35a0" stroke="#d79a35" stroke-width="2.500"/><path d="M177 122L181 136L190 140L181 144L177 160L173 144L164 140L173 136Z" fill="#ffd873"/><circle cx="84" cy="196" r="70" fill="url(#sg)"/><path d="M66 178L74 160H94L102 178Z" fill="#33243c"/><path d="M69 180H99L95 224H73Z" fill="#ffcf66"/><path d="M69 180L73 224M99 180L95 224M84 180V224M64 226H104M84 160V150" stroke="#33243c" stroke-width="4.500" stroke-linecap="round"/><path d="M34 232H132V300H34Z" fill="#574b74"/><path d="M28 226H138V242H28Z" fill="#7a6c98"/><path d="M40 252H78V270H40ZM86 252H126V270H86ZM54 276H104V294H54Z" fill="#6a5d88"/><path d="M0 300C4 270 24 262 40 276C44 262 62 270 60 300ZM140 300C146 276 170 268 182 284C192 270 212 280 214 300Z" fill="#2f5c48"/>${[[18, 276], [40, 286], [160, 284], [192, 288], [176, 294]].map(([x, y]) => [0, 72, 144, 216, 288].map(a => `<circle cx="${(x + 5 * Math.sin(a / 57.3)).toFixed(1)}" cy="${(y - 5 * Math.cos(a / 57.3)).toFixed(1)}" r="4.200" fill="#a56be0"/>`).join('') + `<circle cx="${x}" cy="${y}" r="2.500" fill="#ffe08a"/>`).join('')}</svg>`;
 
 function weekPanel(s, now, sum) {
@@ -119,7 +119,7 @@ export const goalsPanel = (s, now, sum, monthOnly) => `<section class="panel">${
 
 export function deeds(s, list, now) {
   const u = undoable(s, now);
-  return `<ul class="hist">${list.map(e => `<li><span><b>${esc(e.name)}</b><small>${e.day === dayKey(now) ? clock(e.t) : new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + clock(e.t)}${e.bonus ? `. ${coinSources(e)}` : ''}</small>${boostMark(s, e, now)}</span><span class="end">${u?.id === e.id ? `<button class="opt" data-act="undo" data-id="${e.id}">Undo</button>` : ''}<span>${coinsOf(e) ? `+${coinsOf(e)} ${coin}` : 'Recorded'}</span><button class="iconbtn" data-act="share" data-id="${e.id}" ${pressed(e.shared)} aria-label="Share with friends">${icon(e.shared ? 'eye' : 'lock')}</button></span></li>`).join('')}</ul>`;
+  return `<ul class="hist">${list.map(e => `<li data-deed="${esc(e.aid)}"><span><b>${esc(e.name)}</b><small>${e.day === dayKey(now) ? clock(e.t) : new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + clock(e.t)}${e.bonus ? `. ${coinSources(e)}` : ''}</small>${boostMark(s, e, now)}</span><span class="end">${u?.id === e.id ? `<button class="opt" data-act="undo" data-id="${e.id}">Undo</button>` : ''}<span>${coinsOf(e) ? `+${coinsOf(e)} ${coin}` : 'Recorded'}</span><button class="iconbtn" data-act="share" data-id="${e.id}" ${pressed(e.shared)} aria-label="Share with friends">${icon(e.shared ? 'eye' : 'lock')}</button></span></li>`).join('')}</ul>`;
 }
 // A guest's Fellowship is a demo on this device, so the label says where a shared deed really goes.
 const privateToggle = (s, live) => `<button class="chip small" data-act="private" data-id="" ${pressed(s.settings.private)}>${icon(s.settings.private ? 'lock' : 'eye')}${s.settings.private ? 'Private check-ins' : live ? 'Sharing on' : 'Shared to demo profile'}</button>`;
@@ -135,28 +135,31 @@ export function home(s, now, live, ui = {}) {
   const gift = journeyStatus(s, now), steps = indexSteps(s), { paths, daily, weekly, monthly } = questBoard(s, now, idx, steps), climb = onPath(s, now, steps);
   // What can be done now comes first, in its own sections. Everything else gathers below them.
   const tab = PLANS.includes(ui.homeTab) ? ui.homeTab : 'daily', week = tab === 'weekly', month = tab === 'monthly', today_ = tab === 'daily', fresh = { daily, weekly, monthly }[tab], everything = today_ ? [...board, ...daily] : fresh;
+  // Every task has one place: open, on cooldown, or completed. What was done and pays again later today rests; what is done for this day, week or month is only under Completed.
+  const inSpan = today_ ? e => e.day === today : week ? e => e.week === weekKey(now) : e => e.day.startsWith(today.slice(0, -3)), mineIn = a => deedsOf(idx, a).filter(inSpan), did = a => mineIn(a).length > 0;
+  const rests = x => x.st.state === 'cooldown' ? x.st.today < (x.st.by ?? x.a).max || !did(x.a) : x.st.state === 'unpaid' && !did(x.a);
   const pins = week ? [...goalPins, ...mine.weekly] : mine[tab], open = x => x.st.state === 'ready', G = Object.fromEntries(steady('home', tab, [
-    { key: 'pins', rows: today_ ? [] : pins.filter(x => !x.done).map(q => ({ a: { id: 'pin-' + q.id }, q })) }, { key: 'pinsdone', rows: today_ ? [] : pins.filter(x => x.done).map(q => ({ a: { id: 'pin-' + q.id }, q })) },
+    { key: 'pins', rows: today_ ? [] : pins.filter(x => !x.done).map(q => ({ a: { id: 'pin-' + q.id }, q })) },
     { key: 'board', rows: board.filter(open) }, { key: 'fresh', rows: fresh.filter(open) },
-    { key: 'resting', rows: everything.filter(x => ['cooldown', 'unpaid'].includes(x.st.state)).sort((x, y) => (x.st.wait ?? Infinity) - (y.st.wait ?? Infinity) || 0) },
-    { key: 'done', rows: everything.filter(x => x.st.state === 'done') }]).map(g => [g.key, g.rows])), plans = a => planOf(s, a, now), inFocus = today_ ? focusIds(s, now) : [];
+    { key: 'resting', rows: everything.filter(rests).sort((x, y) => (x.st.wait ?? Infinity) - (y.st.wait ?? Infinity) || 0) },
+    { key: 'done', rows: everything.filter(x => x.st.state === 'done' && !did(x.a)) }]).map(g => [g.key, g.rows])), plans = a => planOf(s, a, now), inFocus = today_ ? focusIds(s, now) : [];
   // A task chosen as today's focus has its own place at the top, so it leaves the lists below.
-  if (inFocus.length) for (const k of ['board', 'fresh', 'resting']) G[k] = G[k].filter(x => !inFocus.includes(x.a.id));
+  if (inFocus.length) for (const k of ['board', 'fresh', 'resting', 'done']) G[k] = G[k].filter(x => !inFocus.includes(x.a.id));
   const list = (rows, o) => `<ul class="list">${rows.map(x => row(x, { ...o, climb: climb(x.a), plans })).join('')}</ul>`;
   // Finished things fold away. Opening the fold shows the quests that are done and the history of this day, week or month, with Undo on the latest deed.
-  const span = today_ ? done : s.history.filter(e => week ? e.week === weekKey(now) : e.day.startsWith(today.slice(0, -3))).reverse(), most = 30, name = today_ ? 'Completed today' : week ? 'Completed this week' : 'Completed this month';
-  const accomplished = `<details class="panel fold" data-fold="done" ${ui.doneOpen ? 'open' : ''}><summary>${icon('check')}<span class="grow"><b>${name}</b><small>${span.length ? `${plural(span.length, 'deed')}, ${span.reduce((n, e) => n + coinsOf(e), 0).toLocaleString()} coins` : today_ ? 'Nothing yet. A glass of water is a fine first deed.' : 'Nothing yet, and no hurry.'}</small></span>${icon('chevron')}</summary><div class="list">${G.done.length ? `<h3>Quests that are done</h3>${list(G.done)}` : ''}${span.length ? `<h3>What you did</h3>${deeds(s, span.slice(0, most), now)}` : ''}${span.length > most ? '<a class="btn" href="#progress">See everything in Progress</a>' : ''}${span.length && !live ? '<p class="soft">You are playing as a guest. A deed with an open eye appears in Fellowship, under My profile, on this device only.</p>' : ''}</div></details>`;
+  const span = today_ ? done : s.history.filter(inSpan).reverse(), most = 30, above = new Set([...[...G.board, ...G.fresh].filter(x => x.st.state !== 'ready').map(x => x.a), ...G.resting.map(x => x.a), ...(inFocus.length ? focus(s, now, idx).filter(x => x.done).map(x => x.a) : [])].flatMap(mineIn).map(e => e.id)), below = span.filter(e => !above.has(e.id)), last = undoable(s, now), undoOf = a => last && above.has(last.id) && mineIn(a).includes(last) ? last.id : '', name = today_ ? 'Completed today' : week ? 'Completed this week' : 'Completed this month';
+  const accomplished = `<details class="panel fold" data-fold="done" ${ui.doneOpen ? 'open' : ''}><summary>${icon('check')}<span class="grow"><b>${name}</b><small>${span.length ? `${plural(span.length, 'deed')}, ${span.reduce((n, e) => n + coinsOf(e), 0).toLocaleString()} coins` : today_ ? 'Nothing yet. A glass of water is a fine first deed.' : 'Nothing yet, and no hurry.'}</small></span>${icon('chevron')}</summary><div class="list">${below.length ? deeds(s, below.slice(0, most), now) : ''}${above.size ? `<p class="soft">${above.size === 1 ? 'One more is' : `${above.size} more are`} shown above.</p>` : ''}${G.done.length ? `<h3>Done before today</h3>${list(G.done)}` : ''}${below.length > most ? '<a class="btn" href="#progress">See everything in Progress</a>' : ''}${span.length && !live ? '<p class="soft">You are playing as a guest. A deed with an open eye appears in Fellowship, under My profile, on this device only.</p>' : ''}</div></details>`;
   const again = kind => `<button class="chip small" data-act="redraw" data-id="${kind}">${icon('dice')}New suggestions</button>`, thin = kind => s.interests.length && s.quests[kind] && !fresh.length ? `<p class="soft">Nothing in ${s.interests.map(c => CATEGORIES[c].name).join(' or ')} fits a ${kind === 'daily' ? 'day' : kind.slice(0, -2)} right now. Add another interest under Choose my quests to see more here.</p>` : '';
   const tune = `<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button>`;
   return `<div class="homegrid">${homeStage(s)}
   <div class="page">${gift.ready ? journeyNotice(s, now) : ''}${homeTabs(tab, { daily: [...board, ...daily].filter(open).length, weekly: [...goalPins, ...mine.weekly].filter(q => !q.done).length + weekly.filter(open).length, monthly: mine.monthly.filter(q => !q.done).length + monthly.filter(open).length })}
-  ${inFocus.length ? focusOnHome(s, now) : ''}${today_ ? `<section class="list today"><div class="head"><h1>Today</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done · ` : ''}${dayLeft(now)}</span></div>
+  ${today_ ? focusOnHome(s, now, undoOf) : ''}${today_ ? `<section class="list today"><div class="head"><h1>Today</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done · ` : ''}${dayLeft(now)}</span></div>
   ${G.board.length ? `<h2 class="sub">${icon('pin')}Pinned</h2>${list(G.board)}` : board.length ? (board.some(x => open(x)) ? '' : '<p class="soft">Everything you pinned is done for now.</p>') : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>
-  ${G.fresh.length ? `<section class="list fresh"><div class="head"><div><h2>Suggested today</h2><small class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</small></div>${again('daily')}</div>${list(G.fresh, { swap: 'daily' })}</section>` : thin('daily')}<div class="opts">${privateToggle(s, live)}${tune}</div>${inFocus.length ? '' : focusOnHome(s, now)}${pathsOnHome(s, paths, now, idx)}`
-  : `<section class="list"><div class="head"><h1>${week ? "This week's quests" : "This month's quests"}</h1><span class="soft">${week ? weekLeft(now) : monthLeft(now)}</span></div><div class="opts">${tune}</div></section>${pinnedSection(s, now, [...G.pins, ...G.pinsdone].map(x => x.q), tab)}
+  ${G.fresh.length ? `<section class="list fresh"><div class="head"><div><h2>Suggested today</h2><small class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</small></div>${again('daily')}</div>${list(G.fresh, { swap: 'daily' })}</section>` : thin('daily')}<div class="opts">${privateToggle(s, live)}${tune}</div>${pathsOnHome(s, paths, now, idx)}`
+  : `<section class="list"><div class="head"><h1>${week ? "This week's quests" : "This month's quests"}</h1><span class="soft">${week ? weekLeft(now) : monthLeft(now)}</span></div><div class="opts">${tune}</div></section>${pinnedSection(s, now, G.pins.map(x => x.q), tab, pins.length)}
   ${week ? `<section class="list"><div class="head"><div><h2>Suggested this week</h2><small class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones on Monday'}</small></div>${G.fresh.length ? again('weekly') : ''}</div>${G.fresh.length ? `<ul class="list">${G.fresh.map(x => weekCard(s, weeklyQuest(s, x.a.id, now, idx), now, { swap: true })).join('')}</ul>` : thin('weekly') || '<p class="soft">No weekly quests are open. New ones arrive on Monday.</p>'}</section>${weeklyGoalList(s, now, sum, idx)}`
     : G.fresh.length ? `<section class="list"><div class="head"><div><h2>Suggested this month</h2><small class="soft">No rush at all</small></div>${again('monthly')}</div>${list(G.fresh, { swap: 'monthly' })}</section>` : thin('monthly')}`}
-  ${G.resting.length ? `<section class="list group resting"><div class="head"><h2>${icon('clock')}On cooldown</h2><span class="soft">Rewards come back later</span></div>${list(G.resting)}</section>` : ''}
+  ${G.resting.length ? `<section class="list group resting"><div class="head"><h2>${icon('clock')}On cooldown</h2><span class="soft">Done, and it pays again later</span></div><ul class="list">${G.resting.map(x => row(x, { climb: climb(x.a), plans, undo: undoOf(x.a) })).join('')}</ul></section>` : ''}
   ${wishOnHome(s, sum)}${accomplished}${gift.ready ? '' : journeyNotice(s, now)}
   ${today_ ? '' : week ? weekPanel(s, now, sum) : goalsPanel(s, now, sum, true)}</div></div>`;
 }
@@ -203,7 +206,7 @@ export function activities(s, ui, now) {
   <section id="act-list">${actList(s, ui, now)}</section></div>`;
 }
 
-// ---- character creation. `m` is the draft: { look, wear, section, bare, locks }.
+// ---- character creation. `m` is the draft: { look, colors, wear, section, bare, locks, pets }. bare: only plain clothes are shown. pets: what the pets have on, to look at only.
 const STARTER = { shirt: 'shirt-linen', pants: 'pants-brown', shoes: 'shoes-worn' };
 const starters = slot => COSMETICS.filter(c => c.slot === slot && c.rarity === 'starter');
 // Plain clothes only: earned gear, pets, held items and effects are out of the way. Nothing is taken off for real.
@@ -236,13 +239,13 @@ const partOf = m => m.parts[m.section] ?? Object.keys(PARTS[m.section])[0];
 const same = (a, b) => Object.keys(TRAITS).every(k => a[k] === b[k]);
 // A hat would cover the hair, ears or horns being worked on, so it comes off the preview there. It stays equipped.
 const hatOff = m => !m.bare && m.wear.hat && (m.section === 'hair' || (m.section === 'extra' && ['ears', 'horns'].includes(partOf(m))));
-export const makerStage = m => figure({ name: 'Your', look: m.look, colors: m.colors, equipped: m.bare ? { background: m.wear.background, ...plain(m) } : hatOff(m) ? { ...m.wear, hat: null } : m.wear }, 'Your hero, live preview');
+export const makerStage = m => figure({ name: 'Your', look: m.look, colors: m.colors, pets: m.pets, equipped: m.bare ? { background: m.wear.background, ...plain(m) } : hatOff(m) ? { ...m.wear, hat: null } : m.wear }, 'Your hero, live preview', { roomy: true });
 export const makerControls = m => `<div class="makertabs" role="group" aria-label="What to change">${Object.entries(TABS).map(([k, n]) => `<button type="button" data-act="section" data-id="${k}" ${pressed(m.section === k)} aria-label="${n}">${SHORT[k] ?? n}</button>`).join('')}</div>
   <div class="makerhead"><h2>${TABS[m.section]}</h2><div class="acts"><button type="button" class="btn" data-act="reroll" data-id="${m.section}">${icon('dice')}Randomize ${(SHORT[m.section] ?? TABS[m.section]).toLowerCase()}</button><button type="button" class="btn" data-act="randomize">${icon('dice')}Randomize all</button></div></div>
   ${m.section === 'race' ? `<div class="picks presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" data-act="preset" data-id="${k}" ${pressed(same(m.look, p.look))}>${hero(lookOf(p), plain(m), { view: CROPS.crest })}<span>${p.name}</span></button>`).join('')}</div><p class="soft">A race is a starting point. Mix any feature with any other afterwards. No race is stronger than another.</p>`
     : m.section === 'wear' ? Object.keys(STARTER).map(slot => group(slot, SLOTS[slot].name, m, `<div class="picks">${starters(slot).map(c => option(slot, c.id, m.wear[slot] === c.id, hero(lookOf(m), { ...plain(m), [slot]: c.id }, { view: CROPS[slot] }), c.name)).join('')}</div>`)).join('')
     : `${PARTS[m.section] ? `<div class="chips parts" role="group" aria-label="Part of ${TABS[m.section].toLowerCase()}">${Object.entries(PARTS[m.section]).map(([k, n]) => `<button type="button" class="chip" data-act="part" data-id="${k}" ${pressed(partOf(m) === k)}>${n}</button>`).join('')}</div>` : ''}${hatOff(m) ? note('Your hat is off the preview here, so you can see what you are changing.') : ''}${m.section === 'hair' ? headFeature(m) : ''}${Object.keys(TRAITS).filter(k => TRAITS[k].section === m.section && (!PARTS[m.section] || TRAITS[k].part === partOf(m)) && (!NEEDS[k] || m.look[NEEDS[k]] !== 'none') && k !== (m.look.hair === FLAME ? 'hairColor' : 'fireColor') && !(k === 'hairColor2' && noColor(k, m.look))).map(k => trait(k, m)).join('')}`}`;
-const bareSwitch = m => `<button type="button" class="btn" data-act="bare" ${pressed(m.bare)}>${icon(m.bare ? 'eye' : 'eyeoff')}${m.bare ? 'Show gear' : 'Hide gear'}</button>`;
+const bareSwitch = m => `<button type="button" class="btn" data-act="bare" ${pressed(!m.bare)}>${icon(m.bare ? 'eyeoff' : 'eye')}Show gear</button>`;
 const resetButton = `<button type="button" class="btn" data-act="resetlook">${icon('undo')}Reset</button>`;
 
 export function avatar(s, ui) {

@@ -34,20 +34,38 @@ export const dueOf = (s, id, now, idx = indexToday(s, now)) => s.journal.due[id]
 // Every due date that still waits, soonest first. A day that went by is not a failure: the task simply keeps waiting.
 export const dueList = (s, now, idx = indexToday(s, now)) => Object.entries(s.journal.due).map(([id, d]) => ({ id, day: d.day, a: findActivity(s, id) })).filter(x => x.a && !x.a.archived && !met(s, x.id, idx)).sort((x, y) => x.day < y.day ? -1 : 1);
 
+const RESTING = ['done', 'cooldown'];
+// What asks for attention today: overdue or due today, and possible right now. Only this counts on the badge. A date in the future can wait until it comes.
+export const urgent = (s, now, idx = indexToday(s, now)) => dueList(s, now, idx).filter(x => x.day <= dayKey(now) && !RESTING.includes(status(s, x.a, now, idx).state));
+
+// Today's priorities: up to three tasks of the player's choice, shown on Home until midnight. They are the same tasks as everywhere else and pay what they always pay.
 export const focusIds = (s, now) => s.journal.focus.day === dayKey(now) ? s.journal.focus.ids.filter(id => findActivity(s, id)) : [];
 export function toggleFocus(s, id, now) {
   const ids = focusIds(s, now), on = !ids.includes(id); if (on && !findActivity(s, id)) return { ok: false, error: 'That activity no longer exists.' };
   if (on && ids.length >= LIMITS.focus) return { ok: false, error: `Three is plenty for one day. Take one out first.` };
   s.journal.focus = { day: dayKey(now), ids: on ? [...ids, id] : ids.filter(x => x !== id) }; return { ok: true, on };
 }
+// Puts another task in the place of one, without losing the order.
+export function replaceFocus(s, from, to, now) {
+  const ids = focusIds(s, now), i = ids.indexOf(from); if (i < 0) return toggleFocus(s, to, now);
+  if (!findActivity(s, to)) return { ok: false, error: 'That activity no longer exists.' }; if (ids.includes(to)) return { ok: false, error: 'That one is already on your list.' };
+  s.journal.focus = { day: dayKey(now), ids: ids.map(x => x === from ? to : x) }; return { ok: true };
+}
+// What was chosen on an earlier day and not done since, to bring back with one tap.
+export function leftFocus(s, now, idx = indexToday(s, now)) {
+  const f = s.journal.focus; if (!f.day || f.day >= dayKey(now)) return [];
+  return f.ids.filter(id => { const a = findActivity(s, id); return a && !a.archived && !deedsOf(idx, a).some(e => e.day >= f.day) && status(s, a, now, idx).state === 'ready'; });
+}
+export const bringBack = (s, now) => { const ids = leftFocus(s, now); if (!ids.length) return { ok: false, error: 'There is nothing left from before.' }; s.journal.focus = { day: dayKey(now), ids }; return { ok: true }; };
 export function focus(s, now, idx = indexToday(s, now)) {
   const today = dayKey(now); return focusIds(s, now).map(id => { const a = findActivity(s, id); return { a, st: status(s, a, now, idx), done: deedsOf(idx, a).some(e => e.day === today) }; });
 }
 
-// What is open and what was done in one day, week or month. Each task is listed once, whichever reasons it has to be there.
+// What is open and what was done in one day, week or month. Each task is listed once, whichever reasons it has to be there,
+// and one that was done in that time and cannot be done again yet is only among what was done.
 export function agenda(s, span, day, now, { favorites = false } = {}) {
   const idx = indexToday(s, now), today = dayKey(now), current = within(span, today, day), done = s.history.filter(e => within(span, e.day, day)).reverse(), seen = new Set(), open = [];
-  const add = (a, why, due) => { const k = deedKey(a.id, a.name); if (seen.has(k)) return; seen.add(k); open.push({ a, why, due, st: status(s, a, now, idx) }); }, did = a => deedsOf(idx, a).some(e => within(span, e.day, day));
+  const add = (a, why, due) => { const k = deedKey(a.id, a.name); if (seen.has(k)) return; seen.add(k); const st = status(s, a, now, idx); if (!(RESTING.includes(st.state) && did(a))) open.push({ a, why, due, st, when: why !== 'due' ? '' : due < today ? 'over' : due === today ? 'today' : 'soon' }); }, did = a => deedsOf(idx, a).some(e => within(span, e.day, day));
   const due = dueList(s, now, idx); for (const d of due) if (within(span, d.day, day) || (current && d.day < today)) add(d.a, 'due', d.day);
   if (current) {
     const kind = { day: 'daily', week: 'weekly', month: 'monthly' }[span], dates = Object.fromEntries(due.map(d => [d.id, d.day]));
@@ -73,4 +91,4 @@ export function calendar(s, span, day, now) {
   return out;
 }
 // Tasks worth offering as today's focus: what is due, then pinned, then suggested, then favorites.
-export const focusChoices = (s, now) => agenda(s, 'day', dayKey(now), now, { favorites: true }).open.concat(agenda(s, 'week', dayKey(now), now).open).filter((x, i, all) => x.st.state !== 'done' && all.findIndex(y => y.a.id === x.a.id) === i);
+export const focusChoices = (s, now) => agenda(s, 'day', dayKey(now), now, { favorites: true }).open.concat(agenda(s, 'week', dayKey(now), now).open, agenda(s, 'month', dayKey(now), now).open).filter((x, i, all) => x.st.state !== 'done' && all.findIndex(y => y.a.id === x.a.id) === i);

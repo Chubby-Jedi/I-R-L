@@ -93,13 +93,14 @@ export function layersOf(who, eq) {
   if (top && !cover) ears();
   if (horns && look.horns !== 'antennae') trait('horns', 'horns-' + look.horns, HORNS_TINTED.includes(look.horns) ? 'horn' : null, paint('horns-' + look.horns));
   item('face'); item('hat');
-  item('pet', 'beside');
-  if (eq.pet && look.petGear && GEAR[look.petGear] && PETS[eq.pet]) { const [x, y] = PETS[eq.pet][GEAR[look.petGear].at]; out.push({ slot: 'pet', path: `items/petgear/${look.petGear}.png`, fit: 'beside', up: null, dx: x - GEAR_AT[0], dy: y - GEAR_AT[1] }); }
   item('held', 'hand');
   if (held) { // the open hand is left out and a closed one goes over the handle
     if (!MITTS.includes(eq.gloves) && !(closed && eq.gloves && eq.gloves !== 'gloves-fingerless')) trait('held', 'grip', 'skin', { ...(closed && eq.gloves ? { from: 380 } : {}), fit: 'body', up: 'rows', tones: bodily });
     if (eq.gloves) item('gloves', 'body', { slot: 'held', up: 'rows', ...(closed ? { path: `items/gloves/${eq.gloves}.grip.png` } : { only: 'hand' }) });
   }
+  // The pet sits a step nearer than the hero, so no staff or blade ever crosses its face.
+  item('pet', 'beside');
+  if (eq.pet && look.petGear && GEAR[look.petGear] && PETS[eq.pet]) { const [x, y] = PETS[eq.pet][GEAR[look.petGear].at]; out.push({ slot: 'pet', path: `items/petgear/${look.petGear}.png`, fit: 'beside', up: null, dx: x - GEAR_AT[0], dy: y - GEAR_AT[1] }); }
   return out;
 }
 // Every file a layer needs.

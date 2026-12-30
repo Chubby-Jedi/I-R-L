@@ -9,8 +9,8 @@ import { deedKey, sameAs, similar } from './match.js';
 import { dayKey, weekKey, monthOf, duration } from './time.js';
 import { spent } from './rhythm.js';
 import { limitsAt, sameRule } from './custom.js';
-import { stepsFor, climbTiers, dropTiers } from './tiers.js';
-import { PATHS, TIER } from '../data/paths.js';
+import { addStep, creditFor, stepsFor, climbTiers, dropTiers } from './tiers.js';
+import { PATH, PATHS, TIER } from '../data/paths.js';
 import { GOODS } from '../data/goods.js';
 import { SETS } from '../data/sets.js';
 import { COVERED } from '../data/covers.js';
@@ -204,6 +204,18 @@ export function complete(s, what, now, { shared = false, again = false, on = [],
   entry.bonus = [...goals, ...ach].reduce((n, x) => n + x.coins, 0) + tiers.reduce((n, t) => n + t.prize, 0);
   const level = levelOf(s.xp).level, stat = statOf(s.catXp[a.cat]).level;
   return { ok: true, entry, paid, goals, ach, titles, items, goods, tiers, steps, levelUp: level > before ? level : 0, statUp: stat > statBefore ? stat : 0, short: paid && st.short };
+}
+
+// Counts a deed that was already logged today as today's step on a path. The deed is not logged again and does not pay again.
+// Only a tier that this step finishes brings its own prize, once, like it always does.
+export function creditPath(s, entryId, pathId, now) {
+  const p = PATH[pathId], e = s.history.find(x => x.id === entryId), day = dayKey(now), o = p && creditFor(s, p, day);
+  if (!o || !e || e.day !== day || !p.any.includes(deedKey(e.aid, e.name))) return fail('That step is already counted.');
+  const before = levelOf(s.xp).level, was = statOf(s.catXp[p.cat]).level, locked = EARNED.filter(c => !owns(s, c.id)), kept = EARNED_GOODS.filter(c => !owns(s, c.id));
+  const tiers = addStep(s, e, o.tier, now), ach = award(s, now), titles = grantTitles(s), extra = [...ach.map(x => x.coins), ...tiers.map(t => t.prize)].reduce((n, x) => n + x, 0);
+  e.ach.push(...ach.map(x => x.id)); e.titles.push(...titles.map(t => t.id)); e.bonus += extra;
+  const level = levelOf(s.xp).level, stat = statOf(s.catXp[p.cat]).level;
+  return { ok: true, entry: e, path: p, paid: false, coins: extra, goals: [], ach, titles, items: locked.filter(c => owns(s, c.id)), goods: kept.filter(c => owns(s, c.id)), tiers, steps: [o.tier], levelUp: level > before ? level : 0, statUp: stat > was ? stat : 0 };
 }
 
 // Everything an entry brought except its coins, which undo() and a merge handle in their own way.

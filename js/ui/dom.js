@@ -111,15 +111,3 @@ export function coinBurst(from, amount, gains) {
   const w = b.offsetWidth, h = b.offsetHeight, room = from.left - w - 10, bx = Math.max(8, Math.min(room > 8 ? room : cx - w / 2, innerWidth - w - 8)), by = Math.max(top, Math.min(room > 8 ? cy - h / 2 : from.top - h - 8, innerHeight - h - 8));
   fly(b, [{ transform: `translate(${bx}px,${by + 6}px)`, opacity: 0 }, { transform: `translate(${bx}px,${by}px)`, opacity: 1, offset: .15 }, { transform: `translate(${bx}px,${by}px)`, opacity: 1, offset: .75 }, { transform: `translate(${bx}px,${Math.max(top, by - 8)}px)`, opacity: 0 }], { duration: 1300 });
 }
-export function countUp(el, from, to) {
-  const start = performance.now();
-  if (still() || from === to) { el.textContent = to.toLocaleString(); return; }
-  const id = el._run = (el._run ?? 0) + 1;
-  requestAnimationFrame(function tick(t) {
-    if (el._run !== id) return;
-    const k = Math.min(1, Math.max(0, (t - start) / 850));
-    el.textContent = Math.round(from + (to - from) * k * k).toLocaleString();
-    if (k < 1) requestAnimationFrame(tick);
-  });
-  setTimeout(() => { if (el._run === id) el.textContent = to.toLocaleString(); }, 1000); // background tabs pause frames
-}

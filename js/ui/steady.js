@@ -23,7 +23,8 @@ export function steady(surface, sig, groups, max = Infinity) {
 }
 
 // The second half of a double-click belongs to the button that was aimed at, whatever lies there now.
-const QUICK = 450, NEAR = 32, SETTLED = 400;
+const QUICK = 450, TWICE = 300, NEAR = 32, // the longer guard is for what pays or spends. Anything else only has to survive a double tap
+   SETTLED = 400;
 const BLINK = 250; // nobody aims and presses sooner than this, so such a tap was meant for what was there before
 export const SPENDS = ['buy', 'fitpay', 'petbuy', 'holdbuild'];
 let last = null, settledAt = -Infinity, openedAt = -Infinity, went = new Set();
@@ -56,9 +57,9 @@ const heard = log ? globalThis.IRL_DID = [] : null; export const did = key => { 
 const noted = (key, why, ms) => { log?.push({ key, why, ms: Math.round(ms) }); return true; };
 export function stray(e, key, pays, commits, row) {
   if (!e.detail) return false; // the keyboard, which follows focus and not a place on the screen
-  const t = performance.now(), again = last && t - last.t < QUICK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
+  const t = performance.now(), again = last && t - last.t < (pays || commits || last.dear ? QUICK : TWICE) && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
   const near = sameSpot(e); if (again) { last.t = t; if (key !== last.key) return noted(key, 'same spot', t - openedAt); }
-  else last = { t, key, x: e.clientX, y: e.clientY };
+  else last = { t, key, dear: pays || commits, x: e.clientX, y: e.clientY };
   // Something that spends or changes clothes ignores a tap nobody could have aimed, and the rest of a double tap in one place.
   // A tap aimed somewhere else counts at once: it is how a quick player answers a question.
   const aimed = t - aimedMs < HELD ? Math.min(t, aimedMs) : t; // when the finger went down, not when the page got around to it

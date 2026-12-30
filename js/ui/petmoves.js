@@ -99,20 +99,26 @@ const PASTIME = {
   'pet-mimic': ['chomp', 'look', 'grin'], 'pet-dragon': ['rear', 'look', 'sigh', 'stretch'], 'acc-drake': ['rear', 'look', 'hop', 'stretch'], 'journey-dragon': ['rear', 'look', 'bask'], 'friend-dragon': ['hop', 'tilt', 'wiggle', 'look'], 'journey-fox': ['stretch', 'look', 'lean', 'bow'],
   'pet-griffin': ['preen', 'look', 'stretch', 'hover'], 'pet-phoenix': ['flap', 'preen', 'hover', 'look'],
 };
+// Which one comes next is chance, but never the same one twice, and its favorite comes most.
+const pick = (list, n) => { const at = i => { const r = rnd(i * 3 + list.length); return r < .3 ? 0 : 1 + Math.floor((r - .3) / .7 * (list.length - 1)) % Math.max(1, list.length - 1); }, k = at(n) % list.length; return list[list.length > 1 && k === at(n - 1) % list.length ? (k + 1) % list.length : k]; };
 const floats = id => PETS[id].idle === 'bob', drift = t => { const a = Math.sin(t / 660) * 1.5 + 1.5, b = Math.sin(t / 1470) * .8; return [a, b, 0, 0, 0, 0, 0]; };
 function idle(id, t) {
   const p = PETS[id]; if (floats(id)) return drift(t);
-  const list = PASTIME[id] ?? [p.idle], n = Math.floor(t / p.every), at = t - n * p.every - p.every * .4, name = list[n % list.length]; return at > 0 && at < moveTime(name) ? during(name, at) : REST;
+  const list = PASTIME[id] ?? [p.idle], n = Math.floor(t / p.every), at = t - n * p.every - p.every * (.2 + .25 * rnd(n + 5)), name = pick(list, n); return at > 0 && at < moveTime(name) ? during(name, at) : REST;
 }
-const answer = (id, kind) => { const p = PETS[id]; return { petted: [p.petted], played: [p.played, p.played], cheer: [floats(id) ? 'sway' : p.idle === 'sigh' ? 'sigh' : 'hop'], party: [p.played, 'hop', p.petted] }[kind] ?? []; };
-export const answerTime = (id, kind) => answer(id, kind).reduce((n, m) => n + moveTime(m) + 90, 0);
-function answering(id, kind, since) { let t = since; for (const name of answer(id, kind)) { const long = moveTime(name); if (t < long) return during(name, t); if ((t -= long + 90) < 0) return REST; } return null; }
+// way: the same thing is not answered the same way every time. 0 is how it always was.
+const answer = (id, kind, way = 0) => { const p = PETS[id], own = floats(id) ? 'sway' : (PASTIME[id] ?? [p.idle])[0], other = floats(id) ? 'loop' : (PASTIME[id] ?? [p.idle]).at(-1); if (kind === 'noticed') return [floats(id) ? 'twinkle' : way % 2 ? 'look' : 'tilt'];
+  if (kind === 'dozy') return [['stretch', 'sigh', 'purr'][way % 3]];
+  if (way % 3) return { petted: way % 3 === 1 ? [p.petted, own] : [other, p.petted], played: way % 3 === 1 ? [p.played, own, p.played] : [other, p.played], cheer: way % 3 === 1 ? [own] : [p.idle === 'sigh' ? 'squish' : 'hop', own], party: way % 3 === 1 ? [p.played, own, p.petted] : ['hop', p.played, own] }[kind] ?? [];
+  return { petted: [p.petted], played: [p.played, p.played], cheer: [floats(id) ? 'sway' : p.idle === 'sigh' ? 'sigh' : 'hop'], party: [p.played, 'hop', p.petted] }[kind] ?? []; };
+export const answerTime = (id, kind, way) => answer(id, kind, way).reduce((n, m) => n + moveTime(m) + 90, 0);
+function answering(id, kind, since, way) { let t = since; for (const name of answer(id, kind, way)) { const long = moveTime(name); if (t < long) return during(name, t); if ((t -= long + 90) < 0) return REST; } return null; }
 // mood: { kind, at, from } or null. kind: petted, played, cheer (something good happened) or party (something great did). from: the pose it was in when that began.
 // Every change of mind is a movement too: the old pose melts into the new one, so nothing ever jumps.
 export function petPose(id, t, mood) {
   if (!PETS[id]) return REST; const own = idle(id, t); if (!mood) return own;
-  const since = t - mood.at, long = answerTime(id, mood.kind); if (since < 0) return own;
-  if (since < long) { const now = add(answering(id, mood.kind, since) ?? REST, floats(id) ? drift(t) : REST), k = smooth(since / (200 + Math.abs(mood.from?.[6] ?? 0) * 2.2)); return mood.from && k < 1 ? now.map((v, i) => mix(mood.from[i] ?? 0, v, k)) : now; }
+  const since = t - mood.at, long = answerTime(id, mood.kind, mood.way); if (since < 0) return own;
+  if (since < long) { const now = add(answering(id, mood.kind, since, mood.way) ?? REST, floats(id) ? drift(t) : REST), k = smooth(since / (200 + Math.abs(mood.from?.[6] ?? 0) * 2.2)); return mood.from && k < 1 ? now.map((v, i) => mix(mood.from[i] ?? 0, v, k)) : now; }
   const k = smooth((since - long) / 420); return k < 1 ? own.map((v, i) => mix(floats(id) ? drift(t)[i] : 0, v, k)) : own;
 }
 const PACE = { sigh: 4200, wiggle: 1700, boing: 2300 };

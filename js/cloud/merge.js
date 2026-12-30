@@ -1,7 +1,7 @@
 // Joins two versions of one player's save that both grew from `base`: `mine` on this device, `theirs` in the cloud.
 // The cloud copy is the starting point. New deeds from this device are played onto it by the normal rules, so a daily
 // done on two devices pays once. Choices, such as the outfit, come from this device only if they were changed here.
-import { complete, coinsOf, findActivity, takeBack } from '../core/game.js';
+import { complete, coinsOf, creditPath, findActivity, takeBack } from '../core/game.js';
 import { boost } from '../core/boost.js';
 import { samePeriod, paid } from '../core/rhythm.js';
 import { deedKey } from '../core/match.js';
@@ -48,6 +48,8 @@ export function merge(base, mine, theirs) {
   }
   for (const e of s.history) { const m = mine.history.find(x => x.id === e.id), b = base.history.find(x => x.id === e.id); if (m && b && m.shared !== b.shared) e.shared = m.shared; }
   // Exceptional Effort marked here. The rules decide again, so two devices cannot mark more than the day allows.
+  // A step added here to a deed both devices know. The rules refuse it when the other device already took that day's step.
+  for (const m of mine.history) { const b = base.history.find(x => x.id === m.id); if (b) for (const k of m.steps) if (!b.steps.includes(k)) creditPath(s, m.id, k.slice(0, k.lastIndexOf('.')), m.t); }
   for (const m of mine.history) if (m.boost && !base.history.find(x => x.id === m.id)?.boost) boost(s, m.id, m.boost.note, m.t);
   return validate(s);
 }

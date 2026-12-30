@@ -6,7 +6,9 @@ import { artUrl as source, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 import { unpack } from '../core/png.js';
 import { hasAir, petAir, petLids, petPose, signsFor, answerTime, MOOD_FOR } from './petmoves.js';
-import { ACTS, STILL, heroPose, trail } from './motion.js';
+import { ACTS, STILL, heroPose, smooth } from './motion.js';
+import { handlingOf, WAYS } from '../data/handling.js';
+import { arc, dust, on as spot2, sparks } from './handfx.js';
 import { SHEEN_STEPS, buildHero, buildLids, buildPet, bytesOf, drawHero, drawPet, petFiles, polish, scrap, weaponAt } from './puppet.js';
 import { every, fineness, strain } from './clock.js';
 import { PETS } from '../data/pets.js';
@@ -92,12 +94,13 @@ function later(path) {
 // Art pixels stay hard when there is room to show them all. A thumbnail has fewer pixels than the art, so it is averaged down.
 const zoomFor = fit => fit < 1 ? Math.max(1 / 8, Math.ceil(fit * 16 - .05) / 16) : Math.min(4, Math.ceil(fit - .15));
 const pen = (c, z) => { const g = c.getContext('2d'); g.imageSmoothingEnabled = z < 1; g.imageSmoothingQuality = 'high'; return g; };
-let scratch, second; // plain memory for one hero at true size, and one for a weapon that goes on top
-// The finished pixels of a hero. `over`: also paint these layers on top, as the moving hero does with an animated weapon.
-function pixels(who, eq, options, v, z, over) {
+let scratch; // plain memory for one hero at true size
+// The finished pixels of a hero.
+function pixels(who, eq, options, v, z) {
   const draw = (into, o) => compose(who, eq, p => read(p), { ...o, room: HEADROOM, rows: [v[1] + HEADROOM, v[1] + v[3] + HEADROOM], into });
+  // A picture with room at its sides: the artwork ends there, so it is drawn at its own width and set in the middle.
+  if (v[0] < 0) { const inner = pixels(who, eq, options, [0, v[1], W, v[3]], z), wide = new ImageData(Math.round(v[2] * z), inner.height), a = new Uint32Array(inner.data.buffer), b = new Uint32Array(wide.data.buffer), off = Math.round(-v[0] * z); for (let y = 0; y < inner.height; y++) b.set(a.subarray(y * inner.width, (y + 1) * inner.width).subarray(0, wide.width - off), y * wide.width + off); return wide; }
   const px = draw(scratch ??= new Uint32Array(W * (H + HEADROOM)), options);
-  if (over) { const top = draw(second ??= new Uint32Array(px.length), over); for (let i = (v[1] + HEADROOM) * W, end = i + v[3] * W; i < end; i++) if (top[i]) px[i] = top[i]; }
   if (options.tuck) closer(px, options.tuck, v);
   const image = new ImageData(Math.round(v[2] * z), Math.round(v[3] * z));
   resize(px, W, v[0], v[1] + HEADROOM, v[2], v[3], image.width, image.height, new Uint32Array(image.data.buffer));
@@ -141,19 +144,18 @@ export const memory = () => ({ puppets: puppets.size, bytes: [...puppets.values(
 
 // ---- what heroes and pets are doing right now. It belongs to the hero and not to a canvas, so it survives every redraw of the page.
 const deeds = new Map(); // role: { kind, at, next }. at is empty until somebody can see it
-const LINE = { swing: 1, show: 1, nod: 2, cheer: 3, party: 4 };
+const LINE = { nod: 2, cheer: 3, party: 4 }, line = k => LINE[k] ?? 1, ended = new Map();
 function begin(role, kind) {
-  const d = deeds.get(role); if (d && (d.at === null || performance.now() - d.at < ACTS[d.kind])) { if (d.at === null ? LINE[kind] > LINE[d.kind] : kind !== d.kind) d.at === null ? d.kind = kind : d.next = kind; return; } // one thing at a time, so nothing jumps
+  const d = deeds.get(role); if (d && (d.at === null || performance.now() - d.at < ACTS[d.kind])) { if (d.at === null ? line(kind) > line(d.kind) : kind !== d.kind) d.at === null ? d.kind = kind : d.next = kind; return; } // one thing at a time, so nothing jumps
   deeds.set(role, { kind, at: null, asked: performance.now() });
 }
 function doing(role, now) {
   let d = deeds.get(role); if (!d) return null; if (d.at === null) { if (now - d.asked > 12000) { deeds.delete(role); return null; } d.at = now; }
-  if (now - d.at >= ACTS[d.kind]) { if (!d.next) { deeds.delete(role); return null; } deeds.set(role, d = { kind: d.next, at: now }); }
+  if (now - d.at >= ACTS[d.kind]) { if (!d.next) { deeds.delete(role); ended.set(role, now); return null; } deeds.set(role, d = { kind: d.next, at: now }); }
   return { kind: d.kind, since: now - d.at };
 }
-const GENTLE = /lantern|tome|book|balloon|umbrella|tankard|world|horn|relic|beacon|shield/;
-// A tap on the hero swings what they hold, or shows it. With empty hands they nod.
-export function swingHeld(c) { const held = c?.spec?.eq.held; if (c?.whose) begin(c.whose, !held ? 'nod' : GENTLE.test(held) ? 'show' : 'swing'); }
+// A tap on the hero uses what they hold in the way it is meant to be used, see data/handling.js. With empty hands they wave.
+export function swingHeld(c) { if (c?.whose) { begin(c.whose, handlingOf(c.spec?.eq.held).way); if (c.spec?.eq.pet) notice(c.spec.eq.pet); } }
 // Something good happened: 'cheer', or 'party' for something great. The player's own hero is glad about it.
 export const heroFeels = kind => begin('me', kind);
 
@@ -169,6 +171,12 @@ function borrow(c, spec, z) {
 const isCalm = () => document.documentElement.classList.contains('calm') || reduced.matches, reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = h * 31 + s.charCodeAt(i) | 0; return Math.abs(h) % 97; };
 const lightOf = spec => spec.light && LIGHT[spec.light] && graphics() !== 'low' ? LIGHT[spec.light] : null;
+// How far this item may be lifted in this movement before it leaves the picture. Worked out once for each hero and movement.
+function fitting(p, kind, v) {
+  const key = `${kind}|${v[1]}`, known = (p.fits ??= {})[key]; if (known) return known; const q = p.held[0], ends = [[q.x, q.y], [q.x + q.w, q.y]];
+  const inside = (fit, round, ok) => { for (let t = 60; t < ACTS[kind]; t += 40) { const m = weaponAt(p, heroPose(0, { held: true, free: p.free, fit, round, simple: true, what: { kind, since: t } })); if (!ends.every(e => ok(spot2(m, e)))) return false; } return true; };
+  const first = (list, f) => list.find(f) ?? list.at(-1), round = first([1, .9, .8, .7, .6, .5, .4], r => inside(1, r, ([x]) => x < Math.max(v[0] + v[2] - 3, q.x + q.w + 12))), fit = first([1, .85, .7, .55, .4, .25, .1], f => inside(f, round, ([, y]) => y > Math.min(v[1] + 3, q.y - 12))); return p.fits[key] = { fit, round };
+}
 // Gets a canvas ready: its files, its size and its puppet. True when there is something to show. A dressed hero comes here again only to be resized.
 function dress(c) {
   const spec = c.spec ??= JSON.parse(c.dataset.hero), v = spec.view, box = c.box ??= c.getBoundingClientRect(), real = (Math.min(box.width / v[2], box.height / v[3]) || .5) * devicePixelRatio, fit = zoomFor(real);
@@ -184,7 +192,7 @@ function dress(c) {
   if (!spec.rich) { c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); } delete c.dataset.stale;
   const frame = frameOf(c, spec); if (frame && !c.closest('[data-item]')) finished.set(frame, spec); // trying something on is not what the hero looks like
   if (!spec.rich) { // small pictures never move, and a full shop holds hundreds, so they keep nothing but their own pixels
-    const g = pen(c, z), weapon = l => alone(l) && l.slot === 'held', still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1), draw = () => pixels(spec.who, spec.eq, { pick: still, tuck: spec.tuck }, v, z, spin > 1 && { frame: 0, pick: weapon });
+    const g = pen(c, z), still = l => alone(l) && l.slot !== 'aura', draw = () => pixels(spec.who, spec.eq, { pick: still, tuck: spec.tuck }, v, z);
     g.putImageData(part ? draw() : finishedPic(`${z}|${spin}|${c.dataset.hero}`, draw), 0, 0);
     g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
     c.zoom = z; c.dressed = true; c.dataset.ready = ''; return false;
@@ -194,7 +202,7 @@ function dress(c) {
   // A new look is shown at once as a plain picture, in the right light. The hero that moves is built behind it, a little in every frame, and then takes its place.
   // A look that is replaced in the meantime, as with Randomize pressed again and again, is dropped halfway.
   if (keyH && !puppets.has(keyH)) {
-    if (c.still !== c.dataset.hero + z) { const flat = Math.min(z, 1); c.width = Math.round(v[2] * flat); c.height = Math.round(v[3] * flat); const g = c.getContext('2d'); g.putImageData(pixels(spec.who, spec.eq, { pick: l => l.slot !== 'aura' && !(l.slot === 'held' && spin > 1), env: lit }, v, flat, spin > 1 && { frame: 0, pick: l => l.slot === 'held' }), 0, 0); g.globalCompositeOperation = 'destination-over'; shadow(g, spec, flat); if (aura && loaded(aura)) strip(g, aura, 0, v, flat); c.still = c.dataset.hero + z; c.dataset.ready = c.dataset.still = ''; }
+    if (c.still !== c.dataset.hero + z) { const flat = Math.min(z, 1); c.width = Math.round(v[2] * flat); c.height = Math.round(v[3] * flat); const g = c.getContext('2d'); g.putImageData(pixels(spec.who, spec.eq, { pick: l => l.slot !== 'aura', env: lit }, v, flat), 0, 0); g.globalCompositeOperation = 'destination-over'; shadow(g, spec, flat); if (aura && loaded(aura)) strip(g, aura, 0, v, flat); c.still = c.dataset.hero + z; c.dataset.ready = c.dataset.still = ''; }
     c.zoom = 0; c.dressed = false; c.hero = c.pet = null;
     construct(keyH, c, () => buildHero(compose, read, { who: spec.who, eq: worn }, { env: lit, k, spin, great, colors: GREAT })); return false;
   }
@@ -228,20 +236,21 @@ function show(c, now) {
   if (calm) { const key = `${sign}|${!!aura}|${z}`; if (c.last === key) return; c.last = key; } else c.last = '';
   const g = c.pen?.canvas === c ? c.pen : c.pen = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false;
   if (aura) strip(g, `items/aura/${spec.eq.aura}.png`, beat % count, v, z); if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
-  const base = [z, 0, 0, z, -v[0] * z, -v[1] * z]; let wield;
+  const base = [z, 0, 0, z, -v[0] * z, -v[1] * z]; let wield, flying;
   g.imageSmoothingEnabled = !calm || z % 1 > 0; g.imageSmoothingQuality = 'low';
   if (p) {
-    const what = calm ? null : doing(c.whose, now), held = !!p.held.length, how = { seed: c.seed, held, gentle: GENTLE.test(spec.eq.held ?? ''), grounded: p.grounded, free: p.free, simple }, pose = calm ? STILL : heroPose(now, { ...how, what });
+    const what = calm ? null : doing(c.whose, now), held = !!p.held.length, hold = c.hold ??= handlingOf(spec.eq.held), how = { seed: c.seed, held, idle: hold.idle, sway: hold.sway, quiet: smooth((now - (ended.get(c.whose) ?? -1e9)) / 700), grounded: p.grounded, free: p.free, simple, ...(what && held && p.tip ? fitting(p, what.kind, v) : {}) }, pose = calm ? STILL : heroPose(now, { ...how, what });
     if (p.blinks && p.lids === undefined && pose.lid > 0) lids(c, p, spec);
     if (!calm && p.dull && strain() < 2 && now - (p.since ??= now) > 700) polish(p);
-    const gleam = p.sheen && !calm && strain() < 2 ? now % SHEEN_EVERY : 1e9, ghosts = what && held && !low ? trail(what).map(ms => weaponAt(p, heroPose(now - ms, { ...how, what: { ...what, since: what.since - ms } }))) : [];
-    shadow(g, spec, z, pose); wield = drawHero(g, base, p, pose, { frame: beat, sheen: gleam < SHEEN_LASTS ? Math.floor(gleam / SHEEN_LASTS * SHEEN_STEPS) : -1, trail: ghosts, simple });
+    const gleam = p.sheen && !calm && strain() < 2 ? now % SHEEN_EVERY : 1e9, fx = held && !low && what && p.tip && WAYS[what.kind]?.fx, where = ago => weaponAt(p, ago ? heroPose(now - ago, { ...how, what: { ...what, since: what.since - ago } }) : pose);
+    if (fx) flying = () => { const tip = spot2(where(0), p.tip); if (fx === 'dust') { const q = p.held[0]; dust(g, base, what.since, hold.tones, spot2(where(0), [p.joints.grip[0], q.y + q.h - 6])); } else if (fx !== 'arc') sparks(g, base, fx, what.since, ACTS[what.kind], hold.tones, tip, ago => spot2(where(ago), p.tip), spot2(where(0), p.joints.grip)); };
+    shadow(g, spec, z, pose); wield = drawHero(g, base, p, pose, { frame: beat, sheen: gleam < SHEEN_LASTS ? Math.floor(gleam / SHEEN_LASTS * SHEEN_STEPS) : -1, before: fx === 'arc' ? () => arc(g, base, what.kind, what.since, hold.tones, p.joints.grip, p.tip, where) : null, simple }); wield();
   }
   if (pet) {
     const t = now + hash(id) * 137, at = mood && { ...mood, at: mood.at + hash(id) * 137 }, pose = calm ? [0, 0, 0, 0, 0, 0, 0] : petPose(id, t, at); if (!p) shadowOf(g, pet, base, pose);
-    const spot = drawPet(g, base, pet, t, pose, { calm, simple, busy: !!at && t - at.at < answerTime(id, at.kind), lid: calm ? 0 : petLids(id, t, at) });
-    if (wield) wield(); g.setTransform(1, 0, 0, 1, 0, 0); around(g, id, spot, v, z, !calm && !low && strain() < 2 && hasAir(id) ? petAir(id, t) : [], sign, mood?.kind);
-  } else if (wield) wield();
+    const spot = drawPet(g, base, pet, t, pose, { calm, simple, busy: !!at && t - at.at < answerTime(id, at.kind, at.way), lid: calm ? 0 : petLids(id, t, at) });
+    flying?.(); g.setTransform(1, 0, 0, 1, 0, 0); around(g, id, spot, v, z, !calm && !low && strain() < 2 && hasAir(id) ? petAir(id, t) : [], sign, mood?.kind);
+  } else flying?.();
   g.setTransform(1, 0, 0, 1, 0, 0); if (fx < FX_FRAMES) { g.imageSmoothingEnabled = false; strip(g, FX[1], fx, v, z); }
   c.dataset.ready ??= '';
 }
@@ -249,17 +258,19 @@ function paint(c) { if (dress(c)) show(c, performance.now()); }
 
 // Something happened that a pet has a feeling about: 'petted', 'played', 'cheer' or 'party'. Every living picture of it answers. See ui/petmoves.js.
 // The same thing again, while it is still answering, is remembered once and comes after. Something else melts into it from wherever the pet is at that moment.
-let any = null; const moods = new Map();
+let any = null, ways = 0, glanced = -1e9; const moods = new Map();
+// Now and then a pet looks up at what its hero is doing. Not every time, and not while it is busy with something of its own.
+function notice(id) { const now = performance.now(), m = moods.get(id); if (!PETS[id] || now - glanced < 9000 || m?.at && now - m.at < 5000 || Math.random() < .4) return; glanced = now; petFeels('noticed', id); }
 export function petFeels(kind, pet) {
   const now = performance.now(); if (!pet) { any = { kind, at: now }; for (const id of moods.keys()) petFeels(kind, id); return; }
-  const m = moods.get(pet), t = now + hash(pet) * 137, off = hash(pet) * 137, busy = m && now - m.at < answerTime(pet, m.kind);
+  const m = moods.get(pet), t = now + hash(pet) * 137, off = hash(pet) * 137, busy = m && now - m.at < answerTime(pet, m.kind, m.way);
   if (busy && m.kind === kind) { m.again = true; if (now - m.shown > 700) m.shown = now; return; }
-  moods.set(pet, { kind, at: now, shown: now, from: petPose(pet, t, m && { ...m, at: m.at + off }) });
+  moods.set(pet, { kind, way: ways++, at: now, shown: now, from: petPose(pet, t, m && { ...m, at: m.at + off }) });
 }
 function feeling(id, now) {
   let m = moods.get(id); if (!m && any && now - any.at < 400) moods.set(id, m = { kind: any.kind, at: any.at, shown: any.at, from: null });
   if (m && !m.at) return null; if (!m) { moods.set(id, { kind: '', at: 0, shown: 0 }); return null; }
-  const over = now - m.at - answerTime(id, m.kind); if (over > 0 && m.again) moods.set(id, m = { kind: m.kind, at: now, shown: now, from: null }); return over > 3000 && now - m.shown > MOOD_FOR ? null : m;
+  const over = now - m.at - answerTime(id, m.kind, m.way); if (over > 0 && m.again) moods.set(id, m = { kind: m.kind, way: ways++, at: now, shown: now, from: null }); return over > 3000 && now - m.shown > MOOD_FOR ? null : m;
 }
 // What floats around a pet, and the little signs over its head.
 function around(g, id, { x: px0, floor: f0, up }, v, z, air, sign, kind) {
