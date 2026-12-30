@@ -19,9 +19,10 @@ import { agenda, calendar, dueList, dueOf, filtered, FILTERS, focus, focusIds, m
 import { bill, within, dropPlan, savePlan, setLook, setState } from '../js/core/dressing.js';
 import { toggleWish, settleWishes } from '../js/core/wishes.js';
 import { nextUp } from '../js/core/nextup.js';
+import { petPose, EMOTES } from '../js/ui/petmoves.js';
 import { dayKey } from '../js/core/time.js';
 import { cleanHold } from '../js/social/live.js';
-import { petPose, EMOTES } from '../js/ui/petmoves.js';
+
 
 const NOW = new Date(2027, 2, 10, 15).getTime(), DAY = 864e5, there = p => existsSync(new URL('../assets/pixel/' + p, import.meta.url));
 const hero = (coins = 0, xp = 0) => Object.assign(newSave(NOW), { onboarded: true, coins, xp }), money = s => [s.coins, s.xp, s.spent];
@@ -97,15 +98,6 @@ test('trying things on changes nothing, and the bill is exact', () => {
   assert.equal(b.total, BY_ID['hat-tophat'].price + BY_ID['set-royal-cape'].price); assert.deepEqual(b.earn.map(c => c.id), [SETS.frost.aura]); assert.equal(b.left, 700 - b.now); assert.ok(!wear(s, 'hat-tophat').ok); assert.ok(bill(s, s.equipped).owned);
   const low = bill(hero(9999, 0), { ...s.equipped, back: 'set-royal-cape' }); assert.equal(low.high.length + low.ready.length, 1); if (BY_ID['set-royal-cape'].level > 1) assert.equal(low.now, 0, 'what the level does not allow is not on the bill');
 });
-test('a set costs its six pieces, whatever is owned, and its scene is only ever an extra', () => {
-  for (const [id, set] of Object.entries(SETS)) for (const some of [0, 2, set.pieces.length]) for (const scene of [false, true]) {
-    const s = hero(1e6, 1e6); s.purchased.push(...set.pieces.slice(0, some).filter(p => !owns(s, p)), ...(scene ? [set.background] : []));
-    const look = setLook(s.equipped, id, false), skip = owns(s, set.background) ? [] : [set.background], b = bill(s, look, skip), x = setState(s, id), left = set.pieces.filter(p => !owns(s, p)), price = left.reduce((n, p) => n + BY_ID[p].price, 0);
-    assert.equal(x.left, price, id); assert.equal(b.total, price, `${id} ${some} ${scene}`); assert.ok(!b.ready.some(c => c.id === set.background)); assert.ok(!b.ready.some(c => owns(s, c.id)), 'nothing owned is charged');
-    if (!scene) assert.equal(bill(s, look).total - price, BY_ID[set.background].price, 'the scene costs extra only when it is ticked');
-    for (const c of b.ready) assert.ok(buy(s, c.id, NOW).ok); assert.ok(owns(s, set.aura), `${id}: the aura needs no scene`); assert.equal(s.purchased.includes(set.background), scene);
-  }
-});
 test('part of a look can be bought, cheapest first, and never what is locked', () => {
   const s = hero(1000, 1e6), look = { ...setLook(s.equipped, 'frost'), hat: 'journey-eternal' }, b = bill(s, look, ['bg-frost']), can = within(b.ready, s.coins), sum = can.reduce((n, c) => n + c.price, 0);
   assert.ok(can.length && sum <= 1000 && !b.enough); assert.ok(!can.some(c => c.reward || c.id === 'bg-frost')); assert.ok(!b.ready.some(c => c.id === 'journey-eternal')); assert.deepEqual(within(b.ready, 0), []);
@@ -141,4 +133,28 @@ test('only things from the shop count for Keeper of Treasures, and a player who 
 test('a card on Progress leads to what it promises', () => {
   const s = hero(0, 1000); let n = 0; for (let xp = 0; xp < 60000; xp += 500) { s.xp = xp; const h = nextUp(s, summarize(s), 20).find(x => x.kind === 'hero'); if (!h) continue; n++; if (h.item) { assert.equal(h.prize, BY_ID[h.item].name); assert.equal(BY_ID[h.item].reward.level, h.target); } else assert.match(h.prize, /title/); } assert.ok(n > 5);
   const ten = COSMETICS.find(c => c.reward?.level === 10); assert.equal(ten.name, 'Citadel in the Clouds');
+});
+
+// ---- every set, in every state of being collected
+test('all sets: the price is the missing pieces, the scene is extra, and the prize needs every piece and nothing else', () => {
+  assert.equal(Object.keys(SETS).length, 8); assert.equal(Object.values(SETS).filter(x => x.first).length, 3);
+  for (const [id, set] of Object.entries(SETS)) {
+    const total = list => list.reduce((n, x) => n + BY_ID[x].price, 0), slots = set.pieces.map(x => BY_ID[x].slot); assert.equal(set.pieces.length, 6, id); assert.equal(new Set(slots).size, 6, `${id} has one piece for each place`); assert.ok(!slots.includes('background')); assert.deepEqual(BY_ID[set.aura].reward, { set: id }); assert.ok(TITLES.find(t => t.set === id)); assert.ok(set.pieces.every(x => !BY_ID[x].reward));
+    for (const scene of set.background ? [false, true] : [false]) for (const have of [0, 2, 6]) {
+      const s = hero(1e5, 1e5); s.purchased.push(...set.pieces.slice(0, have), ...(scene ? [set.background] : [])); const look = setLook(s.equipped, id, false), skip = set.background && !scene ? [set.background] : [], b = bill(s, look, skip), missing = set.pieces.filter(x => !owns(s, x)), st = setState(s, id);
+      assert.equal(st.left, total(missing), `${id} ${have}`); assert.equal(b.total, total(missing), `${id} ${have} ${scene}`); assert.deepEqual(b.ready.map(c => c.id).sort(), [...missing].sort()); assert.equal(st.done, have === 6);
+      if (set.background && !scene) { assert.ok(!b.ready.some(c => c.id === set.background)); assert.equal(bill(s, look).total, total(missing) + BY_ID[set.background].price, 'ticked, it is added'); }
+      const was = s.coins; let won = 0; for (const c of b.ready) { const r = buy(s, c.id, NOW); assert.ok(r.ok, c.id); won += r.ach.reduce((n, a) => n + a.coins, 0); assert.ok(buy(s, c.id, NOW).error, 'never charged twice'); } assert.equal(s.coins, was - total(missing) + won); assert.ok(owns(s, set.aura)); if (have === 6) assert.equal(s.purchased.length, 6 + (scene ? 1 : 0));
+    }
+  }
+});
+test('the first sets cost what a first week brings, and stay far below the grand ones', () => {
+  const cost = x => x.pieces.reduce((n, p) => n + BY_ID[p].price, 0), first = Object.values(SETS).filter(x => x.first), grand = Object.values(SETS).filter(x => !x.first);
+  for (const x of first) { assert.ok(cost(x) >= 300 && cost(x) <= 450, `${x.name} ${cost(x)}`); for (const p of x.pieces) assert.ok(BY_ID[p].level <= 2 && BY_ID[p].price <= 100, p); } assert.ok(Math.min(...grand.map(cost)) > 4 * Math.max(...first.map(cost)));
+});
+test('every pet has ways, words and a favorite thing of its own', async () => {
+  const { signsFor } = await import('../js/ui/petmoves.js'), ids = Object.keys(PETS), says = [];
+  for (const id of ids) { const p = PETS[id]; for (const k of ['petted', 'played']) { assert.ok(p.says[k].length >= 6, id); assert.equal(new Set(p.says[k]).size, p.says[k].length); assert.ok(signsFor(id, k).length >= 2); } says.push(...new Set([...p.says.petted, ...p.says.played])); assert.ok(HOLD[p.loves] && ['toy', 'petbed'].includes(HOLD[p.loves].kind), `${id} loves ${p.loves}`); }
+  assert.equal(new Set(says).size, says.length, 'no two pets share a line');
+  assert.equal(new Set(ids.map(id => [PETS[id].idle, PETS[id].petted, PETS[id].played].join())).size, ids.length, 'each has its own mix of moves'); assert.equal(new Set(ids.map(id => PETS[id].played)).size, ids.length, 'and its own way to play');
 });

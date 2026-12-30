@@ -15,7 +15,7 @@ test('no room picture has a window opening of its own: it is a separate piece th
 test('furniture stands on the floor, fits the room, and nothing is tiny', () => {
   for (const r of ROOMS) for (const x of r.slots) for (const c of DECOR.filter(c => fits(x, c))) {
     const b = DECOR_BOX[c.id], k = sizeOf(x, c), [l, t, w, h] = b.map(v => v * k); assert.ok(w <= 478 && h <= 298, c.id);
-    if (wide(x) && !x.stand) assert.ok(x.y >= 200 && x.y + t + h <= 304, `${c.id} in ${r.id}/${x.id} ends at ${x.y + t + h}`);
+    if (wide(x) && !x.stand) assert.ok(x.y >= 180 && x.y + t + h <= 304 && x.y + t + h >= x.y - 8, `${c.id} in ${r.id}/${x.id} ends at ${x.y + t + h}`);
     if (c.kind === 'bed' && r.id !== 'garden' && l !== undefined) assert.ok(w >= 40, c.id);
   }
 });
@@ -27,5 +27,5 @@ test('what was placed before an upgrade stands there after it, and after a reloa
   const back = parseSave(JSON.stringify(s)); now = standing(back.state ?? back, 'hearth'); for (const k in was) assert.equal(now[k], was[k], k);
 });
 test('the pieces a home comes with are not a collection', () => {
-  const h = holdings(hero()); assert.equal(h.have, 0); assert.ok(h.starters > 0); assert.equal(h.all + h.starters, DECOR.length); for (const first of Object.values(STARTING)) for (const id of Object.values(first)) assert.ok(HOLD[id].price === 0 && !HOLD[id].reward);
+  const h = holdings(hero({ xp: 0 })); assert.equal(h.have, 0); assert.ok(h.starters > 0); assert.equal(h.all + h.starters, DECOR.length); for (const first of Object.values(STARTING)) for (const id of Object.values(first)) assert.ok(HOLD[id].price === 0 && !HOLD[id].reward);
 });

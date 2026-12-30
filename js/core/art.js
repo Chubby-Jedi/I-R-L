@@ -6,6 +6,7 @@ import { lift } from './avatar.js';
 
 // Part of the canvas to show: x, y, width, height.
 export const CROPS = {
+  petstage: [272, 288, 336, 320], // a pet with room for a tall hat
   all: [0, 0, CANVAS.w, CANVAS.h], head: [128, 4, 320, 280], body: [132, 48, 312, 560], bust: [148, 20, 280, 280],
   hat: [132, 0, 312, 248], face: [184, 96, 208, 176], neck: [152, 200, 272, 220], shirt: [140, 200, 296, 224], jacket: [132, 196, 312, 312],
   gloves: [148, 300, 280, 148], costume: [120, 196, 336, 404], pants: [160, 344, 256, 260], shoes: [184, 464, 208, 140],

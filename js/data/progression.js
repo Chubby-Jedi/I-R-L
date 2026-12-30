@@ -45,7 +45,7 @@ export const TITLES = [
   { id: 'collect-75', name: 'Warden of the Endless Wardrobe', collect: 75, rarity: 'legendary' },
   { id: 'collect-100', name: 'Owner of Absolutely Everything', collect: 100, rarity: 'mythic' },
   { id: 'referral-25', name: 'The Open Door', referral: 25, rarity: 'mythic' },
-  ...Object.entries(SETS).map(([set, s]) => ({ id: 'set-' + set, name: s.title, set, rarity: 'epic' })),
+  ...Object.entries(SETS).map(([set, s]) => ({ id: 'set-' + set, name: s.title, set, rarity: s.first ? 'rare' : 'epic' })),
   { id: 'dragonslayer', name: 'Dragonslayer', achievement: 'dragon', rarity: 'rare' },
   { id: 'suns', name: 'Child of Thirty Suns', achievement: 'days30', rarity: 'epic' },
   ...Object.entries(FIRST).flatMap(([stat, names]) => names.map((name, i) => ({ id: `${stat}-${i + 1}`, name, stat, retired: true, rarity: ['common', 'uncommon', 'rare', 'epic'][i] }))),

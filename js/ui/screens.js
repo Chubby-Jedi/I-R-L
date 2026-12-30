@@ -27,7 +27,11 @@ import { wishOnHome } from './wishes.js';
 import { journeyNotice } from './journey.js';
 import { petButton } from './pets.js';
 import { focusOnHome } from './journal.js';
-import { focusIds } from '../core/journal.js';
+import { dueList, focusIds } from '../core/journal.js';
+import { openRooms } from '../core/stronghold.js';
+import { STAGES } from '../data/stronghold.js';
+import { SETS } from '../data/sets.js';
+import { setState } from '../core/dressing.js';
 import { wardrobe } from './wardrobe.js';
 export * from './journey.js';
 export * from './shop.js';
@@ -114,8 +118,14 @@ const onPath = (s, now, steps) => a => {
   const id = deedKey(a.id, a.name), at = { day: dayKey(now), week: weekKey(now) }, p = (PATHS_OF[id] ?? []).find(p => currentTier(s, p)?.by.includes(id) && !s.paths.hidden.includes(p.id) && !(steps.get(p.id) ?? []).some(x => x.e.day === at.day)); if (!p) return '';
   const t = currentTier(s, p); return `Tier ${t.n} of ${esc(p.name)}, ${Math.min(progressOf(s, t, at, steps), t.need - 1)} of ${t.need}`;
 };
-const HUB = [['journal', 'Journal', 'scroll'], ['stronghold', 'Stronghold', 'castle'], ['paths', 'Paths', 'peak'], ['dressing', 'Dressing Room', 'shirt']];
-const hub = () => `<nav class="hub" aria-label="More places">${HUB.map(([id, n, i]) => `<a href="#${id}">${icon(i)}${n}</a>`).join('')}</nav>`;
+// The way to the places without a tab of their own, each with one true word about what waits there.
+function hub(s, now) {
+  const due = dueList(s, now).length, chosen = focusIds(s, now).length, rooms = openRooms(s), grow = STAGES.find(c => !owns(s, c.id) && (c.needs ? owns(s, c.needs) : true) && levelOf(s.xp).level >= c.level && s.coins >= c.price);
+  const sets = Object.keys(SETS).map(id => setState(s, id)), next = sets.filter(x => !x.done && x.have.length).sort((a, b) => b.have.length / b.all - a.have.length / a.all)[0], got = COSMETICS.filter(c => (c.price || c.reward) && owns(s, c.id)).length;
+  const places = [['journal', 'Journal', 'scroll', due ? `${due} due` : chosen ? `Focus: ${chosen} of 3` : 'Plan your day', due], ['stronghold', 'Stronghold', 'castle', grow ? 'Room to build' : plural(rooms.length, 'room'), grow], ['paths', 'Paths', 'peak', plural(Object.keys(s.tiers).length, 'tier') + ' done'],
+    ['dressing', 'Dressing Room', 'shirt', 'Try it all on'], ['sets', 'Sets', 'crown', next ? `${next.have.length} of ${next.all} found` : plural(sets.filter(x => x.done).length, 'set') + ' done'], ['collections', 'Collections', 'chest', plural(got, 'item')]];
+  return `<nav class="hub places" aria-label="More places">${places.map(([id, n, i, says, news]) => `<a href="#${id}">${icon(i)}<span>${n}</span><small class="${news ? 'goldtext' : ''}">${says}</small></a>`).join('')}</nav>`;
+}
 export function home(s, now, live, ui = {}) {
   const sum = summarize(s), today = dayKey(now), done = s.history.filter(e => e.day === today).reverse(), idx = indexToday(s, now);
   const mine = Object.fromEntries(PLANS.map(k => [k, planned(s, k, now, idx)])), board = mine.daily, goalPins = pinnedWeekly(s, now, idx).filter(q => q.goal);
@@ -136,7 +146,7 @@ export function home(s, now, live, ui = {}) {
   const again = kind => `<button class="chip small" data-act="redraw" data-id="${kind}">${icon('dice')}New suggestions</button>`, thin = kind => s.interests.length && s.quests[kind] && !fresh.length ? `<p class="soft">Nothing in ${s.interests.map(c => CATEGORIES[c].name).join(' or ')} fits a ${kind === 'daily' ? 'day' : kind.slice(0, -2)} right now. Add another interest under Choose my quests to see more here.</p>` : '';
   const tune = `<button class="chip small" data-act="quests">${icon('gear')}Choose my quests</button>`;
   return `<div class="homegrid"><section class="stage" aria-label="Your hero">${figure(s)}${petButton(s)}</section>
-  <div class="page">${hub()}${journeyNotice(s, now)}${wishOnHome(s, sum)}${homeTabs(tab, { daily: [...board, ...daily].filter(open).length, weekly: [...goalPins, ...mine.weekly].filter(q => !q.done).length + weekly.filter(open).length, monthly: mine.monthly.filter(q => !q.done).length + monthly.filter(open).length })}
+  <div class="page">${hub(s, now)}${journeyNotice(s, now)}${wishOnHome(s, sum)}${homeTabs(tab, { daily: [...board, ...daily].filter(open).length, weekly: [...goalPins, ...mine.weekly].filter(q => !q.done).length + weekly.filter(open).length, monthly: mine.monthly.filter(q => !q.done).length + monthly.filter(open).length })}
   ${today_ ? focusOnHome(s, now) : ''}${today_ ? `<section class="list"><div class="head"><h1>Today's quests</h1><span class="soft">${done.length ? `${plural(done.length, 'deed')} done · ` : ''}${dayLeft(now)}</span></div><div class="opts">${privateToggle(s, live)}${tune}</div>
   ${G.board.length ? `<h2 class="sub">${icon('pin')}Pinned</h2>${list(G.board)}` : board.length ? (board.some(x => open(x)) ? '' : '<p class="soft">Everything you pinned is done for now.</p>') : daily.length ? '' : `<div class="panel empty"><p>Your quest board is empty. Pin activities or turn on suggestions.</p><button class="btn" data-act="quests">Choose my quests</button></div>`}</section>
   ${G.fresh.length ? `<section class="list"><div class="head"><div><h2>Suggested today</h2><small class="soft">${s.interests.length ? 'Picked for your interests' : 'New ones tomorrow'}</small></div>${again('daily')}</div>${list(G.fresh, { swap: 'daily' })}</section>` : thin('daily')}${pathsOnHome(s, paths, now, idx)}`

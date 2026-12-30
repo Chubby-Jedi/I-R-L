@@ -20,6 +20,6 @@ export function savePlan(s, name, eq, { skip = [], set = '' } = {}) {
 }
 export const dropPlan = (s, id) => { s.plans = s.plans.filter(p => p.id !== id); return { ok: true }; };
 
-export const setState = (s, id) => { const set = SETS[id], have = set.pieces.filter(x => owns(s, x)); return { ...set, id, have, all: set.pieces.length, done: have.length === set.pieces.length, left: set.pieces.filter(x => !owns(s, x)).reduce((n, x) => n + BY_ID[x].price, 0), scene: BY_ID[set.background] }; };
-export const setLook = (eq, id, aura = true) => ({ ...eq, ...Object.fromEntries(Object.keys(SLOTS).filter(k => k !== 'background').map(k => [k, DEFAULT_EQUIP[k]])), ...Object.fromEntries(SETS[id].pieces.map(x => [BY_ID[x].slot, x])), background: SETS[id].background, ...(aura ? { aura: SETS[id].aura } : {}) });
+export const setState = (s, id) => { const set = SETS[id], have = set.pieces.filter(x => owns(s, x)); return { ...set, id, have, all: set.pieces.length, done: have.length === set.pieces.length, left: set.pieces.filter(x => !owns(s, x)).reduce((n, x) => n + BY_ID[x].price, 0), scene: BY_ID[set.background] ?? null }; };
+export const setLook = (eq, id, aura = true) => ({ ...eq, ...Object.fromEntries(Object.keys(SLOTS).filter(k => k !== 'background').map(k => [k, DEFAULT_EQUIP[k]])), ...Object.fromEntries(SETS[id].pieces.map(x => [BY_ID[x].slot, x])), ...(SETS[id].background ? { background: SETS[id].background } : {}), ...(aura ? { aura: SETS[id].aura } : {}) });
 export const setsWith = id => Object.keys(SETS).filter(k => SETS[k].pieces.includes(id));

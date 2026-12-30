@@ -1,4 +1,5 @@
 // The Stronghold screen: rooms, their upgrades, and decorating. What is being tried lives in ui.hold and is written to the save only by Save.
+import { festival } from './festival.js';
 import { ROOMS, ROOM, HOLD, KINDS, fits, slotsAt, stageId } from '../data/stronghold.js';
 import { RARITIES } from '../data/cosmetics.js';
 import { choices, furnish, holdings, nextStage, stageOf, standing } from '../core/stronghold.js';
@@ -85,7 +86,7 @@ export function strongholdActions({ ui, state, act, render, acquire, someone }) 
     // From a piece in Within reach to the place where it could stand, with the piece on trial.
     holdnear: d => {
       const s = state(), c = HOLD[d.id], open = ROOMS.filter(r => stageOf(s, r.id)), here = [...open.filter(r => r.id === h().room), ...open], r = here.find(r => slotsAt(r.id, stageOf(s, r.id)).some(x => fits(x, c))); if (!r) return;
-      const plan = standing(s, r.id), can = slotsAt(r.id, stageOf(s, r.id)).filter(x => fits(x, c)).sort((a, b) => (b.kind === c.kind) - (a.kind === c.kind)), slot = can.find(x => !plan[x.id]) ?? can[0]; ui.hold = { ...freshHold(), room: r.id, edit: true, plan: { ...plan, [slot.id]: c.id }, slot: slot.id }; render(); scrollTo(0, 0); $('.chosen .btn')?.focus({ preventScroll: true });
+      const plan = standing(s, r.id), can = slotsAt(r.id, stageOf(s, r.id)).filter(x => fits(x, c)).sort((a, b) => (b.kind === c.kind) - (a.kind === c.kind)), slot = can.find(x => !plan[x.id]) ?? can[0]; ui.hold = { ...freshHold(), room: r.id, edit: true, plan: { ...plan, [slot.id]: c.id }, slot: slot.id }; if (location.hash === '#stronghold') render(); else { closeSheet(); location.hash = 'stronghold'; } scrollTo(0, 0); $('.chosen .btn')?.focus({ preventScroll: true });
     },
     holdmore: () => { h().max += 24; again('.decor'); },
     holdsave: () => {
@@ -95,7 +96,7 @@ export function strongholdActions({ ui, state, act, render, acquire, someone }) 
     },
     holdbuy: async d => { const x = h(), r = await acquire(d.id); if (!r?.ok) return; toast(`${HOLD[d.id].name} is yours`, 'Save the room to leave it standing here.', null, 4000); if (h() === x) again('[data-act=holdsave]'); },
     holdpeek: d => { if (HOLD[d.id]?.kind === 'room') openSheet(peekSheet(state(), d.id)); },
-    holdbuild: async d => { const c = HOLD[d.id], r = await acquire(d.id); if (!r?.ok) return; closeSheet(); if (h().room !== c.room) ui.hold = { ...freshHold(), room: c.room }; render(); $('.roomview')?.classList.add('grand'); toast(c.stage > 1 ? `Behold the ${c.name}` : `${ROOM[c.room].name} opened`, c.stage > 1 ? 'Looks like you did something with your life.' : 'It is a little bare. Decorate has opinions about that.', null, 5000, '', 'win'); },
+    holdbuild: async d => { const c = HOLD[d.id], r = await acquire(d.id); if (!r?.ok) return; closeSheet(); if (h().room !== c.room) ui.hold = { ...freshHold(), room: c.room }; render(); $('.roomview')?.classList.add('grand'); festival('room', { name: c.stage > 1 ? c.name : ROOM[c.room].name, eyebrow: c.stage > 1 ? 'Your room has grown' : 'A new room', stage: c.stage }); toast(c.stage > 1 ? `Behold the ${c.name}` : `${ROOM[c.room].name} opened`, c.stage > 1 ? 'Looks like you did something with your life.' : 'It is a little bare. Decorate has opinions about that.', null, 5000, '', 'win'); },
     holdshare: () => openSheet(shareSheet(state())),
     visit: d => { const p = someone(d.id); if (p?.hold) openSheet(visitSheet(p, d.key)); },
   };

@@ -32,7 +32,7 @@ function life(r, stage) {
 // A pet with a bed of its own sits in it, and not beside the hero.
 function atRest(r, stage, placed, who) {
   const den = slotsAt(r.id, stage).find(x => x.kind === 'petbed' && HOLD[placed[x.id]]?.sit), id = who?.equipped.pet; if (!den || !id || !PETS[id]) return '';
-  const c = HOLD[placed[den.id]]; return `<div class="napper" style="left:${pc(den.x, W)};top:${pc(den.y - c.sit * sizeOf(den, c), H)};z-index:${depth(den) + 1}">${hero(lookOf(who), { pet: id }, { view: CROPS.pet, solo: 'pet', rich: true })}</div>`;
+  const c = HOLD[placed[den.id]]; return `<div class="napper" style="left:${pc(den.x, W)};top:${pc(den.y - c.sit * sizeOf(den, c), H)};z-index:${depth(den) + 1}">${hero(lookOf(who), { pet: id }, { view: CROPS.petstage, solo: 'pet', rich: true })}</div>`;
 }
 // A room with nothing of the player's in it, for small pictures.
 export const emptyRoom = (room, stage) => { const r = ROOM[room]; return `${roomPicture(room, stage)}${(r.fx?.[stage - 1] ?? []).filter(x => x[0] !== 'lamp').map(([id, x, y]) => moving(id, x, y, 2)).join('')}${slotsAt(room, stage).map(x => built(x, stage, false)).join('')}`; };

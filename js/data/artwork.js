@@ -15,25 +15,25 @@ const WIDE_SLOTS = ['back', 'held', 'face', 'neck', 'pet', 'petgear', 'aura'];
 export const frameWidth = path => WIDE_SLOTS.some(s => path.startsWith(`items/${s}/`)) ? WIDE : NARROW;
 
 // Items with a second file in front of the clothes.
-export const FRONTS = ['set-frost-cloak', 'set-royal-cape', 'set-star-cloak', 'friend-cape', 'together-quilt', 'back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll',
+export const FRONTS = ['set-road-satchel', 'set-moon-capelet', 'set-frost-cloak', 'set-royal-cape', 'set-star-cloak', 'friend-cape', 'together-quilt', 'back-pack', 'back-cape', 'back-raven', 'back-spirit', 'back-mantle', 'back-bedroll',
   'back-school', 'back-towel', 'back-quiver', 'back-guitar', 'back-swords', 'back-shell', 'back-leaf', 'back-mech', 'back-dawn', 'journey-satchel', 'journey-cloak', 'journey-cape'];
 // Hats that close over the head: hair above the line tucks inside. Open crowns leave hair alone.
 const BRIM = 124;
 export const COVERS = {
   ...Object.fromEntries(['hat-wool', 'hat-straw', 'hat-feather', 'hat-horned', 'hat-wizard', 'hat-scholar', 'hat-resolve',
     'hat-beanie', 'hat-cap', 'hat-chef', 'hat-bucket', 'hat-tophat', 'hat-cowboy', 'hat-pirate', 'hat-beret', 'hat-mushroom', 'hat-witch', 'hat-jester', 'hat-plume', 'hat-kraken',
-    'journey-cap', 'journey-tophat', 'set-royal-hat'].map(id => [id, BRIM])),
+    'journey-cap', 'journey-tophat', 'set-royal-hat', 'set-road-hat', 'set-ember-helm', 'set-moon-cap'].map(id => [id, BRIM])),
   'hat-frog': 196, 'set-shadow-hood': 200, 'hat-knight': 224, // these close around the cheeks too
 };
-export const NO_HORNS = ['hat-horned',
+export const NO_HORNS = ['hat-horned', 'set-ember-helm', 'set-moon-cap', 'set-road-hat',
   'hat-knight', 'hat-frog', 'set-shadow-hood', 'hat-antlers', 'hat-kraken', 'hat-mushroom', 'hat-jester', 'hat-storm'];            // this helm has horns of its own
 export const OVER_SHOES = ['pants-skirt',
   'pants-bell', 'pants-hakama', 'pants-gown', 'pants-harem', 'pants-widecut'];         // hems that fall over tall boots
 // Legwear with spikes at the shin loses them inside a tall boot: nothing is drawn below the line.
 export const TUCKS = { 'pants-frost': 500, 'pants-demon': 500, 'pants-wrapped': 500, 'journey-moonweave': 500 }, TALL = ['shoes-tall', 'shoes-cowboy', 'shoes-frost', 'shoes-knight', 'shoes-pirate', 'shoes-rain', 'journey-boots', 'journey-cavalier'];
-export const OVER_SLEEVES = ['gloves-gauntlet',
+export const OVER_SLEEVES = ['set-ember-gauntlets', 'gloves-gauntlet',
   'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
-export const GRIPPED = ['set-royal-rapier', 'set-star-staff', 'acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
+export const GRIPPED = ['set-road-staff', 'set-ember-sword', 'set-royal-rapier', 'set-star-staff', 'acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
   'acc-balloon', 'acc-umbrella', 'acc-fishing', 'acc-pan', 'acc-axe', 'acc-bow', 'acc-frost', 'acc-scythe', 'acc-trident', 'acc-hammer', 'acc-world', 'journey-wand', 'journey-inferno',
   ...['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community', 'fun'].map(k => 'relic-' + k)]; // the hand closes over these
 export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane',

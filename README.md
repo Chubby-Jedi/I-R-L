@@ -36,7 +36,7 @@ Then open http://localhost:8080.
 - **Challenges** are optional and shared by two to five friends for one week. Each hero's part has a limit, so nobody can carry or farm one. The server counts them, tells members a name and a number, and never which activities. Finished challenges earn three cosmetics. Guests see a marked demo without rewards. The numbers are in `js/data/challenges.js`.
 - **Stronghold:** five rooms with three stages each, and places for furniture. Trying a piece costs nothing, saving keeps only what is owned, and nothing in it changes the game. Friends see it only after its owner switches that on.
 - **Quest Journal** shows due dates, pins and suggestions by day, week and month. A date that goes by costs nothing. Three tasks can be today's focus.
-- **Themed sets** count what is already owned. The sixth piece brings a title and an aura that are never sold.
+- **Themed sets** count what is already owned. Three of the eight are starter sets at first-week prices. The scene behind a set is optional. The sixth piece brings a title and an aura that are never sold.
 - **Pets** can be petted, played with and dressed up. There is no hunger and no reward, so there is nothing to miss.
 - **Dressing Room:** try any mix on, see what it costs, buy only after a confirmation, or save it as a plan.
 - **Days off** cost nothing. There are no streaks to break.
@@ -73,6 +73,7 @@ Then open http://localhost:8080.
 | `js/core/journal.js`, `js/ui/journal.js` | The Quest Journal: due dates, today's focus, calendar and filters. It never pays anything itself |
 | `js/data/sets.js`, `js/core/dressing.js`, `js/ui/dressing.js` | Themed sets, and the Dressing Room with planned outfits |
 | `js/data/pets.js`, `js/ui/petmoves.js`, `js/ui/pets.js` | Each pet's character, its moves, and its accessories (drawn by `tools/hero-art/petgear.mjs`) |
+| `js/ui/festival.js`, `js/ui/party.js` | The big moments: which one plays, and the pixel scene drawn for each |
 | `js/data/trails.js`, `tools/stronghold/trails.mjs` | The painted trail behind each category's Paths |
 | `js/core/nextup.js`, `js/ui/progress.js` | The five parts of the Progress page, and what is closest to done |
 | `js/data/aliases.js`, `js/core/match.js` | Other words for the same activity, and how typed text is matched |
@@ -130,7 +131,7 @@ Set `PGURL` to use a database elsewhere. Sign-in is a stand-in there; the databa
 ```bash
 node tests/cloud-browser.mjs
 node tests/playtest.mjs     # the playtest bugs, wishlist, recap, challenges and moving scenes, on three screen sizes
-node tests/realm.mjs phone   # Stronghold, Journal, sets, pets, trails, Dressing Room and Progress (or tablet, desktop)
+node tests/realm.mjs phone   # Stronghold, Journal, sets, pets, toys, celebrations, trails, Dressing Room and Progress (or tablet, desktop)
 node tests/heads.mjs        # every race on every screen, in browsers that misbehave
 ```
 

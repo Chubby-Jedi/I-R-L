@@ -2,7 +2,9 @@
 // Nothing here is solid and nothing takes a tap, so a deed can be logged straight through the middle of one.
 import { CATEGORIES } from '../data/activities.js';
 import { RARITIES } from '../data/cosmetics.js';
+import { SETS } from '../data/sets.js';
 import { $, still } from './dom.js';
+import { endFestival, festival, festivalFor } from './festival.js';
 
 const GOLD = ['#ffd76a', '#fff3cf', '#ffb03a'], rank = r => Object.keys(RARITIES).indexOf(r);
 const COLORS = { common: ['#dfe4ff', '#aab4e8'], uncommon: ['#7fe08a', '#d5ffd2'], rare: ['#5ab0ff', '#d6ecff'], epic: ['#c07bff', '#f0d9ff'], legendary: ['#ffb03a', '#ffe9a8', '#ff7a3a'], mythic: ['#ff6fae', '#8fe8ff', '#ffe27a', '#b58bff'] };
@@ -48,13 +50,23 @@ function occasion(r, entry) {
 let last = null;
 const gone = () => { last?.remove(); last = null; };
 export function party(r, entry) {
-  gone(); const o = !r.tiers.length && occasion(r, entry); if (!o || still()) return; // a finished tier brings its own medal
+  gone(); endFestival(); if (r.tiers.length) return; // a finished tier brings its own medal
+  // The moments that deserve a scene get one, the biggest first. Everything smaller is a handful of sparks, and most deeds are neither.
+  const set = r.titles.find(t => t.set), c = CATEGORIES[entry.cat];
+  if (set) return setDone(set); if (festivalFor([...r.items, ...r.titles])) return;
+  if (r.levelUp) return festival('level', { name: `Level ${r.levelUp}`, eyebrow: next('say-level', SAY.level), level: r.levelUp });
+  if (r.statUp && r.statUp % 5 === 0) return festival('stat', { name: `${c.stat} ${r.statUp}`, eyebrow: 'Stat milestone', color: c.color, level: r.statUp });
+  const o = occasion(r, entry); if (!o || still()) return;
   const box = document.createElement('div'), plan = PLANS[o.kind], shape = next(o.kind, plan.shapes), n = [0, 12, 24, 40][o.size]; box.className = `party p-${o.kind} size${o.size}`; box.dataset.shape = shape; box.style.setProperty('--c', o.colors[0]);
   const x = innerWidth / 2, y = Math.min(innerHeight * .34, 300);
   if (o.size > 1) box.innerHTML = `<span class="halo" style="top:${y}px"></span>`;
   if (o.size > 1) { const word = document.createElement('span'); word.className = 'word'; word.style.top = `${y}px`; word.textContent = o.name; box.append(word); }
   $('#fx').append(last = box); SHAPES[shape](box, x, y, n, o.colors, plan.piece); setTimeout(() => { if (last === box) gone(); }, 3200);
 }
+// title: the title a finished set gives, which knows its set.
+export function setDone(title) { const x = SETS[title.set]; festival('set', { name: x.name, eyebrow: 'The whole set is yours', color: x.color, pieces: x.pieces.length }); }
+// What a purchase or a claimed reward is worth. Most are worth a quiet word and no more.
+export function boughtParty(items, titles = []) { const set = titles.find(t => t.set); if (set) setDone(set); else festivalFor(items); }
 // The headline and the line under it for the message that opens the full celebration.
 export function partyLine(r, s) {
   const RANK = x => rank(x.rarity), top = [...r.titles.map(x => ({ x, kind: 'title', text: `New title: ${x.name}` })), ...r.items.map(x => ({ x, kind: 'treasure', text: `Treasure found: ${x.name}` })), ...r.ach.map(x => ({ x, kind: 'achievement', text: `Achievement: ${x.name}` }))].sort((a, b) => RANK(b.x) - RANK(a.x))[0];

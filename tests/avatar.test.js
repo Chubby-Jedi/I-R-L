@@ -26,7 +26,7 @@ const colors = (px, test) => { const s = new Set(); px.forEach((v, i) => { if (v
 const INK = 0xff38162a; // the shared outline color: #2a1638
 const ramp = hex => rampFor('skin', hex).map(([r, g, b]) => (255 << 24 | b << 16 | g << 8 | r) >>> 0);
 
-test('every pet accessory has its picture, and every pet says where one goes', () => { for (const id in GEAR) { const f = read(`items/petgear/${id}.png`); assert.ok(f, id); assert.deepEqual([f.w, f.h], [512, H], id); } for (const c of COSMETICS) if (c.slot === 'pet') { const p = PETS[c.id]; assert.ok(p, c.id); for (const [x, y] of [p.top, p.neck]) assert.ok(x > 250 && x < 512 && y > 330 && y < H, c.id); assert.ok(p.says.length >= 4 && new Set(p.says).size === p.says.length); } });
+test('every pet accessory has its picture, and every pet says where one goes', () => { for (const id in GEAR) { const f = read(`items/petgear/${id}.png`); assert.ok(f, id); assert.deepEqual([f.w, f.h], [512, H], id); } for (const c of COSMETICS) if (c.slot === 'pet') { const p = PETS[c.id]; assert.ok(p, c.id); for (const [x, y] of [p.top, p.neck]) assert.ok(x > 250 && x < 512 && y > 330 && y < H, c.id); for (const k of ['petted', 'played']) assert.ok(p.says[k].length >= 6 && new Set(p.says[k]).size === p.says[k].length, c.id); } });
 test('every item has its own transparent, crisp picture file at the shared size', () => {
   for (const c of wearable) for (const path of [`items/${c.slot}/${c.id}.png`, ...(FRONTS.includes(c.id) ? [`items/back/${c.id}.front.png`] : [])]) {
     const f = read(path), fw = frameWidth(path); assert.equal(f.h, H, path); assert.equal(f.w % fw, 0, path);

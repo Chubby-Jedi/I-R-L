@@ -2,7 +2,7 @@
 import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 import { unpack } from '../core/png.js';
-import { EMOTES, MOOD_FOR, petPose } from './petmoves.js';
+import { signsFor, MOOD_FOR, petPose } from './petmoves.js';
 import { PETS } from '../data/pets.js';
 import { resize } from '../core/shrink.js';
 import { STANDINS, standinFor } from '../data/standins.js';
@@ -200,7 +200,7 @@ function movePet(g, s, id, [up, side, head, squash, lifted, flip], puff, sign, k
   if ((puff || head || lifted) && cut > 0 && cut < s.height) { // the head moves by itself, and it sits lower as it breathes out
     g.drawImage(s, 0, cut, s.width, s.height - cut, 0, cut * k, s.width * k, (s.height - cut) * k); g.drawImage(s, 0, 0, s.width, cut, head * dip, (puff - lifted) * dip, s.width * k, cut * k + (lifted > 0 ? 1 : 0));
   } else g.drawImage(s, 0, 0, s.width, s.height, 0, 0, s.width * k, s.height * k);
-  g.restore(); const list = EMOTES[kind]; if (sign < 0 || !list) return;
+  g.restore(); const list = signsFor(id, kind); if (sign < 0 || !list) return;
   const px = Math.max(1, Math.round(3 * small * k)), top = ((at?.top[1] ?? 430) - v[1]) * small * k;
   for (let n = 0; n < 3; n++) { const t = sign - n * 5; if (t < 0 || t > 14) continue; const m = n * 2 % list.length, rows = list[m], ox = Math.round(x + [-1, 1, 0][n] * 11 * px - 3.5 * px), oy = Math.max(px, Math.round(top - (5 + t * .9) * px));
     for (const [d, color] of [[1, '#2a1638'], [0, list[m + 1]]]) { g.fillStyle = color; rows.forEach((r, y) => { for (let i = 0; i < 7; i++) if (r[i] === '#') g.fillRect(ox + (i - d) * px, oy + (y - d) * px, px * (1 + 2 * d), px * (1 + 2 * d)); }); } }

@@ -28,7 +28,7 @@ import { PLAN } from './weekly.js';
 import { startAmbience } from './ambience.js';
 import { coinSources, won } from './parts.js';
 import { SPENDS, afterPress, hold, isPressed, pressDone, sameSpot, settled, stray, tookMoves } from './steady.js';
-import { party, partyLine } from './party.js';
+import { boughtParty, party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
 import { dressingActions } from './dressing.js';
@@ -119,7 +119,7 @@ function finish(what, from, again = false, on = []) {
   const lines = [...(r.wish ? [`Wish granted: ${r.wish}`] : []), ...(r.levelUp && !milestone ? [fresh.length ? `New in the shop: ${fresh.slice(0, 2).map(x => x.name).join(', ')}${fresh.length > 2 ? ' and more' : ''}` : 'Stronger than this morning'] : []),
     ...r.steps.filter(t => !r.tiers.some(x => x.key === t.key)).map(t => { const x = tiers.pathState(store.state, PATH[t.key.split('.')[0]], entry); return `${x.p.name}: ${x.value} of ${t.need} toward tier ${t.n}`; }),
     ...(r.short ? [`${c.name} is full for today: ${c.dailyCoins} of ${c.dailyCoins} coins. You can still log more`] : []), ...(r.statUp ? [`${c.stat} rose to ${r.statUp}`] : []), ...r.ach.map(a => `Achievement: ${won(a)}`), ...r.goals.map(g => `Goal met: ${g.name}, +${g.coins} coins`), ...(r.goods.length ? [`Earned: ${r.goods.map(c => c.name).join(', ')}`] : [])];
-  const [lead, said] = milestone ? partyLine(r, store.state) : [r.levelUp ? `Level ${r.levelUp}!` : gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', ''], known = lines.filter(l => !milestone || !l.startsWith(lead));
+  const [lead, said] = milestone ? partyLine(r, store.state) : [r.levelUp ? `Level ${r.levelUp}!` : gained ? praise(entry.cat, store.state.history.length) : 'Written in your history', ''], known = lines.filter(l => !milestone || !l.startsWith(lead) && !said.includes(l));
   const celebrate = { label: 'Celebrate', icon: 'star', keep: true, run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }, boostable = !['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready';
   if (milestone) ui.party = r;
   toast(lead, pay, [...(milestone ? [celebrate] : []), ...(boostable ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], milestone ? 14000 : known.length ? 9000 : 6000, meter, milestone || r.levelUp || r.ach.length ? 'deed win' : 'deed', entry.id, said ? [said, ...known] : known);
@@ -362,9 +362,9 @@ const actions = {
   shopmore: () => { ui.shopMax += 48; render(); }, actmore: () => { ui.actMax += 40; refreshActs(); }, logmore: () => { ui.logMax += 40; const y = scroller().scrollTop; refreshLog(); scroller().scrollTop = y; },
   fav: d => { const r = act(s => quests.toggleFavorite(s, d.id, LIMITS.favorites)); if (sheetOpen()) { const y = scroller().scrollTop; refreshLog(); scroller().scrollTop = y; $(`#log-list [data-act=fav][data-id="${d.id}"]`)?.focus({ preventScroll: true }); } if (r.ok) toast(r.on ? 'Added to favorites' : 'Removed from favorites', '', null, 2000); },
   claim: async () => {
-    if (!account) { const r = act(s => { const x = claim(s, Date.now()); if (x.ok) x.titles = game.grantTitles(s); return x; }); if (r.ok) openSheet(view.claimed(store.state, r)); return; }
+    if (!account) { const r = act(s => { const x = claim(s, Date.now()); if (x.ok) x.titles = game.grantTitles(s); return x; }); if (r.ok) { openSheet(view.claimed(store.state, r)); boughtParty([r.item]); } return; }
     if (ui.busy) return; ui.busy = true; const at = journeyStatus(store.state, Date.now()), r = await account.claim(); ui.busy = false; if (r.ok) act(s => { game.grantTitles(s); }); else render(); // the server's clock decides
-    if (!r.ok) return toast(r.error); openSheet(view.claimed(store.state, { item: JOURNEY[r.journey].items[r.day - 1] ?? at.next, day: r.day, complete: r.complete }));
+    if (!r.ok) return toast(r.error); openSheet(view.claimed(store.state, { item: JOURNEY[r.journey].items[r.day - 1] ?? at.next, day: r.day, complete: r.complete })); boughtParty([JOURNEY[r.journey].items[r.day - 1] ?? at.next]);
   },
   signin: async () => { if (!cloudReady()) return toast('Google sign-in is not switched on yet', 'You can play right now. Your progress is saved on this device and can move to an account later.', null, 6000); try { await signIn(); } catch { toast('Could not reach Google sign-in', 'Check your connection and try again. Your progress is safe.'); } },
   local: () => { ui.local = true; render(); openWelcome(); },
@@ -406,7 +406,7 @@ const actions = {
   buy: async d => {
     const r = await acquire(d.id, s => game.wear(s, d.id)); if (!r?.ok) return;
     if ($('#sheet [data-item]')?.dataset.item === d.id) closeSheet(); // someone may be looking at another item by now
-    toast(`${r.item.name} is yours`, [...r.ach.map(a => `Achievement: ${won(a)}`), ...r.titles.map(t => `New title: ${t.name}`)].join('. ') || worn(d.id) || 'Your hero is wearing it now.'); petFeels(['epic', 'legendary', 'mythic'].includes(r.item.rarity) ? 'party' : 'cheer'); $('.stage .hero')?.classList.add('cheer');
+    toast(`${r.item.name} is yours`, [...r.ach.map(a => `Achievement: ${won(a)}`), ...r.titles.map(t => `New title: ${t.name}`)].join('. ') || worn(d.id) || 'Your hero is wearing it now.'); petFeels(['epic', 'legendary', 'mythic'].includes(r.item.rarity) ? 'party' : 'cheer'); $('.stage .hero')?.classList.add('cheer'); boughtParty([r.item], r.titles);
   },
   equip: d => {
     const r = act(s => game.wear(s, d.id));
