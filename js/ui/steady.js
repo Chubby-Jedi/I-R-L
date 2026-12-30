@@ -41,9 +41,9 @@ export const afterPress = fn => { waiting = fn; };
 function lift() { downAt = -Infinity; const fn = waiting; waiting = null; fn?.(); }
 addEventListener('pointerdown', e => { if (e.isPrimary !== false) { downAt = performance.now(); fingerAt = e.timeStamp || downAt; pressed = { el: e.target.closest?.('[data-act]'), x: e.clientX, y: e.clientY }; } }, true);
 // When the page shifts by a hair between press and release, the browser hands the click to whatever holds both places. It was still meant for the button.
-let pressed = null, fingerAt = -Infinity;
+let pressed = null, fingerAt = -Infinity, aimedMs = -Infinity; // when the finger of this click went down. A click without one, from an aid or a script, has none
 export function aimedAt(e) {
-  const hit = e.target.closest('[data-act]'), p = pressed; pressed = null; if (hit || !e.detail) return hit;
+  const hit = e.target.closest('[data-act]'), p = pressed; pressed = null; aimedMs = fingerAt; fingerAt = -Infinity; if (hit || !e.detail) return hit;
   return p?.el?.isConnected && !p.el.disabled && e.target.contains(p.el) && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 12 ? p.el : null;
 }
 addEventListener('pointerup', () => { const mine = downAt; setTimeout(() => { if (downAt === mine) lift(); }, 60); }, true); // a phone sends the click a moment later
@@ -61,7 +61,7 @@ export function stray(e, key, pays, commits, row) {
   else last = { t, key, x: e.clientX, y: e.clientY };
   // Something that spends or changes clothes ignores a tap nobody could have aimed, and the rest of a double tap in one place.
   // A tap aimed somewhere else counts at once: it is how a quick player answers a question.
-  const aimed = t - fingerAt < HELD ? Math.min(t, fingerAt) : t; // when the finger went down, not when the page got around to it
+  const aimed = t - aimedMs < HELD ? Math.min(t, aimedMs) : t; // when the finger went down, not when the page got around to it
   if (commits && (aimed - openedAt < BLINK || near && t - openedAt < QUICK)) return noted(key, near ? 'double tap' : 'too soon', t - openedAt);
   return pays && t - settledAt < SETTLED && went.has(row) && noted(key, 'moved', t - settledAt); // this row moved under the finger an instant before the tap
 }

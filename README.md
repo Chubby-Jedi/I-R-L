@@ -68,7 +68,11 @@ Then open http://localhost:8080.
 | `js/core/quests.js`, `journey.js` | Suggested quests and login rewards |
 | `js/cloud/` | Google sign-in, syncing, joining two devices' progress |
 | `supabase/` | Database rules and the setup guide |
-| `tools/paint-backgrounds.mjs` | Paints the pixel backgrounds from code |
+| `css/look.css` | The 2.0 look: colors, shapes, navigation and the layout of every screen. Loaded last |
+| `js/ui/graphics.js` | Low, Medium and High graphics, kept per device |
+| `js/data/light.js`, `js/ui/relight.js` | The light in each scene and room, and what puts it on the hero. The picture files stay unlit |
+| `tools/paint-backgrounds.mjs`, `tools/backgrounds/` | Paints the 960 x 600 backgrounds from code. Painters think in 480 x 300 places of two by two pixels |
+| `tools/scenes/*.blood` | Scene studies written in Blood, made while the look was decided. The game does not load them |
 | `js/data/stronghold.js` | Rooms, their stages and slots, and every decoration. To add one: a row here, its drawing in `tools/stronghold/decor.mjs`, then `node tools/build-stronghold.mjs` and `node tools/build-catalog-sql.mjs`. Rules are in `js/core/stronghold.js`, screens in `js/ui/stronghold.js` and `room.js` |
 | `js/core/journal.js`, `js/ui/journal.js` | The Quest Journal: due dates, today's focus, calendar and filters. It never pays anything itself |
 | `js/data/sets.js`, `js/core/dressing.js`, `js/ui/dressing.js` | Themed sets, and the Dressing Room with planned outfits |
@@ -132,6 +136,7 @@ Set `PGURL` to use a database elsewhere. Sign-in is a stand-in there; the databa
 node tests/cloud-browser.mjs
 node tests/playtest.mjs     # the playtest bugs, wishlist, recap, challenges and moving scenes, on three screen sizes
 node tests/realm.mjs phone   # Stronghold, Journal, sets, pets, toys, celebrations, trails, Dressing Room and Progress (or tablet, desktop)
+node tests/qa.mjs iphone     # what beta players reported, goals, the home room and graphics settings (or phone, android, desktop)
 node tests/heads.mjs        # every race on every screen, in browsers that misbehave
 ```
 
