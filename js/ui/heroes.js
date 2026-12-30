@@ -1,4 +1,8 @@
 // Paints every <canvas data-hero> on the page, and keeps large ones alive.
+import { BY_ID } from '../data/cosmetics.js';
+import { LIGHT } from '../data/light.js';
+import { relight } from './relight.js';
+import { graphics } from './graphics.js';
 import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 import { unpack } from '../core/png.js';
@@ -114,8 +118,31 @@ function finishedPic(key, make) {
   for (const [k, x] of kept) { if (keptBytes <= KEEP) break; kept.delete(k); keptBytes -= x.data.length; }
   return image;
 }
-function stamp(who, eq, options, v, z) { // kept at the size it was drawn. Enlarging happens on the page, by whole pixels
-  const image = pixels(who, eq, options, v, Math.min(z, 1)), c = surface(image.width, image.height); c.getContext('2d').putImageData(image, 0, 0); return c;
+// light: the scene the hero stands in. Big pictures are lit for it. Small ones and the Low setting stay as they were drawn.
+const THIN = /dragon|wings|angel|phoenix|seraph|butterfly|fairy/;
+function stamp(who, eq, options, v, z, light) { // kept at the size it was drawn. Enlarging happens on the page, by whole pixels
+  const image = pixels(who, eq, options, v, Math.min(z, 1)), c = surface(image.width, image.height); if (light && LIGHT[light] && graphics() !== 'low') image.data.set(new Uint8ClampedArray(relight(new Uint32Array(image.data.buffer), image.width, image.height, LIGHT[light], { far: Math.max(5, 14 * Math.min(z, 1)), through: THIN.test(eq.back ?? '') ? .12 : 0 }).buffer)); c.getContext('2d').putImageData(image, 0, 0); return c;
+}
+// Legendary and Mythic things catch the light: every few seconds a band of it crosses them, and only the parts of them that show.
+const GREAT = { legendary: ['#fff0b8', '#ffd35c'], mythic: ['#ffd9f0', '#ff8ad0', '#9fe8ff'] }, SHEEN_EVERY = 5200, SHEEN_STEPS = 16;
+const greatIn = eq => Object.entries(eq).filter(([slot, id]) => !['aura', 'pet'].includes(slot) && GREAT[BY_ID[id]?.rarity]);
+const sheenAt = age => { const n = Math.floor(age % SHEEN_EVERY / 70); return age > 900 && n < SHEEN_STEPS ? n : -1; };
+function sheenMask(c, spec, still) {
+  const great = greatIn(spec.eq), out = [], z = Math.min(c.zoom, 1), all = l => still(l) || l.slot === 'held', whole = new Uint32Array(pixels(spec.who, spec.eq, { pick: all }, spec.view, z).data.buffer);
+  for (const [slot, id] of great) {
+    const image = pixels(spec.who, spec.eq, { pick: l => l.slot === slot }, spec.view, z), px = new Uint32Array(image.data.buffer); let any = 0; for (let i = 0; i < px.length; i++) if (px[i] && px[i] === whole[i]) any++; else px[i] = 0;
+    if (any) { const s = surface(image.width, image.height); s.getContext('2d').putImageData(image, 0, 0); out.push([s, GREAT[BY_ID[id].rarity]]); }
+  }
+  return out;
+}
+let glass = null;
+function sheen(g, c, step, k) {
+  for (const [mask, colors] of c.great) {
+    const w = mask.width, h = mask.height, u = Math.max(2, Math.round(h / 150)); glass ??= surface(1, 1); if (glass.width !== w || glass.height !== h) { glass.width = w; glass.height = h; }
+    const s = glass.getContext('2d'); s.globalCompositeOperation = 'source-over'; s.clearRect(0, 0, w, h); const at = (step + .5) / SHEEN_STEPS * (w + h);
+    for (let y = 0; y < h; y += u) colors.forEach((color, i) => { s.fillStyle = color; s.fillRect(Math.round((at - y - i * h * .05) / u) * u, y, Math.round(h * .05 / u) * u, u); });
+    s.globalCompositeOperation = 'destination-in'; s.drawImage(mask, 0, 0); g.globalAlpha = .42; g.globalCompositeOperation = 'lighter'; g.drawImage(glass, 0, 0, w, h, 0, 0, w * k, h * k); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  }
 }
 function strip(g, path, frame, v, z) {
   const f = read(path); if (!f?.img) return;
@@ -131,7 +158,7 @@ function shutEyes(c, spec, still) {
   if (c.shut) return true;
   const who = { ...spec.who, eyes: 'closed' }, paths = filesOf(layersOf(who, spec.eq).filter(still));
   if (!paths.map(p => read(p, c)).every(Boolean) && !paths.every(loaded)) return false;
-  c.shut = stamp(who, spec.eq, { pick: still }, spec.view, c.zoom);
+  c.shut = stamp(who, spec.eq, { pick: still }, spec.view, c.zoom, spec.light);
   return true;
 }
 
@@ -166,9 +193,9 @@ function paint(c) {
       g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
       c.dataset.ready = ''; return;
     }
-    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null; c.pet = pet ? [] : null; if (pet) petFrame(c, spec, 0);
+    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z, spec.light); c.shut = null; c.great = null; c.shines = v[3] > 500 && greatIn(spec.eq).length > 0; c.pet = pet ? [] : null; if (pet) petFrame(c, spec, 0);
     // An animated weapon is painted over the finished hero, so it works with every body and outfit.
-    c.held = spin > 1 || pet && held ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z)) : null;
+    c.held = spin > 1 || pet && held ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z, spec.light)) : null;
     c.born ??= now; c.last = '';
   }
   const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -177,7 +204,8 @@ function paint(c) {
   const fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
   const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
   const felt = c.pet && mood && now - mood.at < MOOD_FOR && (!mood.pet || mood.pet === pet) ? mood : null, { pose, puff } = c.pet && !calm ? petPose(pet, now - c.born, felt?.kind, felt && now - felt.at) : { pose: [0, 0, 0, 0, 0, 0], puff: 0 }, limb = c.pet && !calm ? petLimb(pet, now - c.born, felt?.kind, felt && now - felt.at) : 0, air = c.pet && !calm && hasAir(pet) ? Math.floor((now - c.born) / 90) : 0, sign = felt ? calm ? 3 : Math.floor((now - felt.at) / 90) : -1;
-  const key = `${pose}|${limb}|${air}|${puff}|${sign}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
+  const gleam = c.shines && !calm && graphics() !== 'low' ? sheenAt(now - c.born) : -1; if (gleam >= 0) c.great ??= sheenMask(c, spec, still);
+  const key = `${gleam}|${pose}|${limb}|${air}|${puff}|${sign}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
   const g = pen(c, z); g.clearRect(0, 0, c.width, c.height);
   if (aura) strip(g, aura, beat % count, v, z);
   if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
@@ -188,13 +216,14 @@ function paint(c) {
     else if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
     else g.drawImage(s, 0, 0, s.width, s.height, 0, breath ? dip : 0, s.width * k, s.height * k);
   }
+  if (gleam >= 0) sheen(g, c, gleam, k);
   if (fx < FX_FRAMES) strip(g, FX[1], fx, v, z);
   c.dataset.ready = '';
 }
 // The pet with its wings or tail in one of their four places, painted the first time that is needed.
 function petFrame(c, spec, n) {
   const path = `items/pet/${spec.eq.pet}.png`, f = files.get(path); if (n && (!f || f.w < WIDE * 4)) n = 0;
-  return c.pet[n] ??= stamp(spec.who, spec.eq, { frame: n, pick: l => l.slot === 'pet' }, spec.view, c.zoom);
+  return c.pet[n] ??= stamp(spec.who, spec.eq, { frame: n, pick: l => l.slot === 'pet' }, spec.view, c.zoom, spec.light);
 }
 // Something happened that a pet has a feeling about: 'petted', 'played', 'cheer' or 'party'. Every living picture of it answers. See ui/petmoves.js.
 let mood = null; const PET_WAIST = 520, GROUND = 596;

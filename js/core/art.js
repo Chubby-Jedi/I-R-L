@@ -32,12 +32,12 @@ function aim(view, look) {
   return HIGH.includes(view) ? [x, Math.max(-HEADROOM, y - up), w, h] : up > 0 && (view === CROPS.all || view === CROPS.body) ? [x, y - HEADROOM, w, h + HEADROOM] : view;
 }
 // rich: a large, living figure with moving auras. fx: plays the level-up effect once. solo: only the item in this slot, with nobody wearing it.
-export function hero(who, eq, { view = CROPS.all, cls = '', label = '', rich = false, fx = false, solo = '' } = {}) {
+export function hero(who, eq, { view = CROPS.all, cls = '', label = '', rich = false, fx = false, solo = '', light = '' } = {}) {
   view = solo ? view : aim(view, who);
   const worn = Object.fromEntries(Object.entries(eq).filter(([slot, id]) => id && slot !== 'background'));
   if (who.petWear) { const { petWear, ...look } = who; who = worn.pet && petWear[worn.pet] ? { ...look, petGear: petWear[worn.pet] } : look; }
   if (who.dye) { const { dye, ...look } = who, ids = [...Object.values(worn), 'horns-' + look.horns], mine = Object.entries(dye).filter(([id]) => ids.includes(id)); who = mine.length ? { ...look, dye: Object.fromEntries(mine) } : look; } // only what this picture needs
-  return `<canvas class="hero ${cls}" width="${view[2]}" height="${view[3]}" data-hero="${attr(JSON.stringify({ who, eq: worn, view, rich, fx, ...(solo ? { solo, ...(tuckOf(worn[solo]) ? { tuck: tuckOf(worn[solo]) } : {}) } : {}) }))}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></canvas>`;
+  return `<canvas class="hero ${cls}" width="${view[2]}" height="${view[3]}" data-hero="${attr(JSON.stringify({ who, eq: worn, view, rich, fx, ...(light ? { light } : {}), ...(solo ? { solo, ...(tuckOf(worn[solo]) ? { tuck: tuckOf(worn[solo]) } : {}) } : {}) }))}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></canvas>`;
 }
 
 // The hero stands on the ground of every scene. See PIXEL_SCENES in data/artwork.js.

@@ -49,7 +49,7 @@ async function clicks(name, size) {
     for (let i = 0; i < 3; i++) { if (size[1].hasTouch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await p.waitForTimeout(110); } assert.equal((await save(p)).purchased.length, n);
   });
   await test('five fast taps on Buy buy once and pay once', async () => {
-    await go(p, 'shop'); const a = await save(p), l = p.locator('#main [data-act=view]').nth(2); await tap(l); await p.waitForTimeout(700); const id = await p.locator('#sheet [data-item]').getAttribute('data-item'), price = Number((await p.locator('#sheet [data-act=buy]').innerText()).replace(/\D/g, ''));
+    await go(p, 'shop'); const a = await save(p), l = p.locator('#main [data-act=try]').nth(2); await tap(l); await p.waitForTimeout(700); await tap(p.locator('.fitting [data-act=view]')); await p.waitForTimeout(700); const id = await p.locator('#sheet [data-item]').getAttribute('data-item'), price = Number((await p.locator('#sheet [data-act=buy]').innerText()).replace(/\D/g, ''));
     await p.evaluate(() => { const b = document.querySelector('#sheet [data-act=buy]'); for (let i = 0; i < 5; i++) b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 200, clientY: 700 })); }); const b = await save(p); assert.deepEqual([b.purchased.filter(x => x === id).length, b.spent - a.spent], [1, price], id); assert.ok(b.coins >= a.coins - price, 'paid once');
   });
   await test('a level-up never opens over the screen, takes a tap or stops an entry', async () => {

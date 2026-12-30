@@ -63,7 +63,7 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
  body[data-tab=home] .page{padding-top:10px;gap:12px}.today{gap:8px}.today .head{gap:0 12px}.list{gap:7px}
  /* the hero with a column of slots down each side; the wardrobe scrolls underneath */
  .heropage{padding-top:0}.two.wide{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.two.wide>.makerstage{display:contents}
- .two.wide .doll{display:grid;position:sticky;top:calc(64px + var(--st));z-index:5;margin:0 -16px;height:clamp(344px,52svh,470px);grid-template-columns:50px minmax(0,1fr) 50px;grid-template-rows:repeat(7,minmax(0,1fr));gap:4px;padding:8px 6px;background:#0b0a1b}
+ .two.wide .doll{display:grid;position:sticky;top:calc(64px + var(--st));z-index:5;margin:0 -16px;height:clamp(344px,47svh,470px);grid-template-columns:50px minmax(0,1fr) 50px;grid-template-rows:repeat(7,minmax(0,1fr));gap:4px;padding:8px 6px;background:#0b0a1b}
  .two.wide .stage,.doll .stage{position:absolute;inset:0;height:100%;top:0;grid-area:1/1/-1/-1;box-shadow:none}.two.wide .stage .hero{height:94%}
  .doll .slot{grid-column:var(--side);grid-row:var(--n);z-index:2;min-height:0;width:50px;display:block;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);background:#16142fd4}
  .doll .slot>span:last-child{position:absolute;width:1px;height:1px;overflow:hidden}.doll .slotpic,.slot.bare .slotpic,.slot.outfitslot .slotpic{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0;background:none;box-shadow:none;display:grid;place-items:center}.doll .slotpic .hero{width:100%;height:100%;object-fit:contain;padding:3px}
@@ -72,7 +72,7 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
  .shoppage{padding-top:0}.stage.fitting{position:sticky;top:calc(64px + var(--st));z-index:5;margin:0 -16px;height:clamp(250px,43svh,420px)}
  .page.hold{padding-top:12px;gap:12px}.hold .roomwrap>.roomview{margin:0 -16px;width:auto}
 }
-@media(max-width:899px) and (max-height:600px){.two.wide .doll,.stage.fitting{position:relative;top:0}}
+@media(max-width:899px) and (max-height:699px){.two.wide .doll,.stage.fitting{position:relative;top:0}}
 @media(min-width:900px){
  :root{--nav:0px}body>#toasts{left:112px}
  #nav{width:112px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:16px 8px;height:auto}#nav a{display:grid;justify-items:center;gap:4px;padding:8px 0;font:700 15px/1 "Alegreya Sans",sans-serif;order:1!important}#nav a[data-place=hero],#nav a[data-place=realm]{order:3!important}#nav .checkin{order:2!important;margin:4px auto;width:82px;height:86px;flex:none}#nav .brand{position:absolute;top:18px;left:0;right:0;text-align:center;font-size:27px;padding:0;background:none;color:var(--ink)}#nav .brand small,#nav .sideart{display:none}#nav .dot,#nav .dot.demo{position:absolute;top:2px;left:auto;right:4px}
@@ -110,3 +110,6 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 .makertabs{border:0}.makertabs button{border:0;border-radius:0;clip-path:var(--facet);background:var(--slab)}.makertabs [aria-pressed=true]{background:var(--ink);color:#1a1636}
 .itemfacts{border:0;gap:4px;background:none}.itemfacts>div{border:0;background:var(--slab)}#sheet .stage,#sheet .preview{border:0;border-radius:0}
 :root[data-graphics=low] :is(.item .pic::before,.rays){animation:none!important}
+/* what the keyboard or a script scrolls to is never left under the sticky hero */
+@media(max-width:899px) and (min-height:700px){.two.wide .doll button{scroll-margin:calc(76px + var(--st)) 0 100px}.two.wide .wardrobe button{scroll-margin:calc(80px + var(--st) + clamp(344px,47svh,470px)) 0 110px}#shop-list button,.shoppage :is(input,select){scroll-margin:calc(80px + var(--st) + clamp(250px,43svh,420px)) 0 110px}}
+@media(max-width:899px) and (max-height:699px){.heropage button,.shoppage button{scroll-margin:80px 0 110px}}
