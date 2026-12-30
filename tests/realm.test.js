@@ -111,8 +111,8 @@ test('plans are kept apart from outfits, count what was bought, and can hold thi
 // ---- pets, trails, progress
 test('every pet moves in its own way, answers, comes back to rest, and floats only if it can', () => {
   const ways = new Set(); for (const [id, p] of Object.entries(PETS)) {
-    const run = Array.from({ length: 600 }, (_, i) => petPose(id, i * 40).pose.join()); assert.ok(new Set(run).size > 3, `${id} stands still`); ways.add(`${p.idle}|${p.every}|${p.petted}|${p.played}`);
-    for (const kind of Object.keys(EMOTES)) { const seen = new Set(Array.from({ length: 60 }, (_, i) => petPose(id, 100, kind, i * 40).pose.join())); assert.ok(seen.size > 3, `${id} ignores ${kind}`); for (const x of seen) for (const v of x.split(',')) assert.ok(Math.abs(v) <= 14, `${id} leaps out of the picture`); assert.deepEqual(petPose(id, 100, kind, 9e4), petPose(id, 100)); }
+    const run = Array.from({ length: 600 }, (_, i) => petPose(id, i * 40).join()); assert.ok(new Set(run).size > 30, `${id} stands still`); ways.add(`${p.idle}|${p.every}|${p.petted}|${p.played}`);
+    for (const kind of Object.keys(EMOTES)) { const seen = Array.from({ length: 80 }, (_, i) => petPose(id, 100 + i * 40, { kind, at: 100 })); assert.ok(new Set(seen.map(String)).size > 12, `${id} ignores ${kind}`); for (const x of seen) for (const v of x.slice(0, 6)) assert.ok(Math.abs(v) <= 16, `${id} leaps out of the picture`); assert.deepEqual(petPose(id, 9e4, { kind, at: 100 }), petPose(id, 9e4)); }
   } assert.equal(ways.size, Object.keys(PETS).length, 'no two pets behave alike'); assert.deepEqual(COSMETICS.filter(c => c.slot === 'pet').map(c => c.id).sort(), Object.keys(PETS).sort());
   for (const g of Object.values(GEAR)) assert.ok(g.reward ? !g.price : g.price > 0, g.id);
 });

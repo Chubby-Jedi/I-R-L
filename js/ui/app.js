@@ -23,7 +23,7 @@ import * as fel from './fellowship.js';
 import { createDemoSocial } from '../social/demo.js';
 import { shares } from '../social/privacy.js';
 import { praise } from '../data/praise.js';
-import { petFeels, startHeroes, swingHeld, warm } from './heroes.js';
+import { heroFeels, petFeels, startHeroes, swingHeld, warm } from './heroes.js';
 import { setGraphics } from './graphics.js';
 import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core/custom.js';
 import { PLAN } from './weekly.js';
@@ -122,7 +122,6 @@ function finish(what, from, again = false, on = []) {
   const { entry } = r, total = entry.coins + entry.bonus, climbed = cat => r.tiers.reduce((n, t) => n + (!cat || t.path.cat === cat ? t.prize : 0), 0), gained = entry.xp + climbed(), trained = entry.xp + climbed(entry.cat), c = CATEGORIES[entry.cat], stat = game.statOf(store.state.catXp[entry.cat]);
   stampCheck(from, c.color); flourish(from, entry.cat, c.color); if (gained) xpTrail(from);
   if (gained) coinBurst(from, total, r.tiers.length ? [] : [[`+${trained} ${c.stat}`, c.color], [`+${gained} XP`, '#9fd0ff']]);
-  $('.stage .hero')?.classList.add('cheer');
   for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) el.classList.add('just');
   const start = r.statUp ? 0 : was.into / was.need * 100, end = stat.into / stat.need * 100;
   const meter = gained ? `<span class="meter"><span>${c.stat} ${stat.level}</span><span class="bar" style="--c:${c.color};--from:${start}%"><i class="grow-in" style="width:${end}%"></i></span></span>` : '';
@@ -137,7 +136,7 @@ function finish(what, from, again = false, on = []) {
   const celebrate = { label: 'Celebrate', icon: 'star', keep: true, run: () => { if (store.state.history.some(e => e.id === entry.id)) openSheet(view.celebrate(store.state, r)); } }, boostable = !['easy', 'quick'].includes(entry.effort) && boostState(store.state, entry, Date.now()) === 'ready';
   if (milestone) ui.party = r;
   toast(lead, pay, [...(milestone ? [celebrate] : []), ...(boostable ? [{ label: 'Went all out?', icon: 'star', run: () => openBoost(entry.id) }] : []), { label: 'Undo', icon: 'undo', run: () => undo(entry.id) }], milestone ? 14000 : known.length ? 9000 : 6000, meter, milestone || r.levelUp || r.ach.length ? 'deed win' : 'deed', entry.id, said ? [said, ...known] : known);
-  petFeels(milestone || r.levelUp || r.ach.length || r.tiers.length ? 'party' : 'cheer');
+  { const joy = milestone || r.levelUp || r.ach.length || r.tiers.length ? 'party' : 'cheer'; petFeels(joy); heroFeels(joy); }
   if (r.tiers.length) view.tierUp(store.state, r.tiers);
   party(r, entry); // light and sound for the eyes only: it lies over the page and never takes a tap
   return true;

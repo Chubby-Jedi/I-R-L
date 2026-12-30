@@ -1,12 +1,14 @@
 // Paints every <canvas data-hero> on the page, and keeps large ones alive.
 import { BY_ID } from '../data/cosmetics.js';
 import { LIGHT } from '../data/light.js';
-import { relight } from './relight.js';
 import { graphics } from './graphics.js';
 import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 import { unpack } from '../core/png.js';
-import { hasAir, petAir, petLimb, petPose, signsFor, MOOD_FOR } from './petmoves.js';
+import { hasAir, petAir, petLids, petPose, signsFor, answerTime, MOOD_FOR } from './petmoves.js';
+import { ACTS, STILL, heroPose, trail } from './motion.js';
+import { SHEEN_STEPS, buildHero, buildLids, buildPet, bytesOf, drawHero, drawPet, petFiles, polish, scrap, weaponAt } from './puppet.js';
+import { every, fineness, strain } from './clock.js';
 import { PETS } from '../data/pets.js';
 import { resize } from '../core/shrink.js';
 import { STANDINS, standinFor } from '../data/standins.js';
@@ -17,10 +19,9 @@ const source = path => globalThis.IRL_ART?.[path] ?? ART + path;
 const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w), height: Math.max(1, h) });
 // THE ONE RULE HERE: once a canvas has been copied to another, it is never changed again. iPhones may copy late, and then the copy shows
 // whatever the canvas holds by that time. A shared canvas once put the hat slot's sample where the hero's head belonged.
-// So every hero has canvases of its own, pictures that never move are written pixel by pixel, and nothing is copied at all.
+// So pictures that never move are written pixel by pixel and copy nothing, and the parts of a moving hero (ui/puppet.js) are painted once and only read after that.
 // Phones give all canvases together a fixed amount of memory and free it late, so canvases are handed back as soon as late copies are done.
-const free = s => { if (s) s.width = s.height = 0; }, retire = s => { if (s) setTimeout(free, 1000, s); };
-function release(c) { retire(c.body); retire(c.shut); c.pet?.forEach(retire); c.held?.forEach(retire); c.body = c.held = c.shut = c.pet = null; }
+const free = s => { if (s) s.width = s.height = 0; };
 // True when reading a canvas gives back exactly what was drawn. See core/png.js for when it does not.
 let honest;
 function readsTrue() {
@@ -118,63 +119,41 @@ function finishedPic(key, make) {
   for (const [k, x] of kept) { if (keptBytes <= KEEP) break; kept.delete(k); keptBytes -= x.data.length; }
   return image;
 }
-// light: the scene the hero stands in. Big pictures are lit for it. Small ones and the Low setting stay as they were drawn.
-const THIN = /dragon|wings|angel|phoenix|seraph|butterfly|fairy/;
-function stamp(who, eq, options, v, z, light) { // kept at the size it was drawn. Enlarging happens on the page, by whole pixels
-  const image = pixels(who, eq, options, v, Math.min(z, 1)), c = surface(image.width, image.height); if (light && LIGHT[light] && graphics() !== 'low') image.data.set(new Uint8ClampedArray(relight(new Uint32Array(image.data.buffer), image.width, image.height, LIGHT[light], { far: Math.max(5, 14 * Math.min(z, 1)), through: THIN.test(eq.back ?? '') ? .12 : 0 }).buffer)); c.getContext('2d').putImageData(image, 0, 0); return c;
-}
 // Legendary and Mythic things catch the light: every few seconds a band of it crosses them, and only the parts of them that show.
-const GREAT = { legendary: ['#fff0b8', '#ffd35c'], mythic: ['#ffd9f0', '#ff8ad0', '#9fe8ff'] }, SHEEN_EVERY = 5200, SHEEN_STEPS = 16;
-const greatIn = eq => Object.entries(eq).filter(([slot, id]) => !['aura', 'pet'].includes(slot) && GREAT[BY_ID[id]?.rarity]);
-const sheenAt = age => { const n = Math.floor(age % SHEEN_EVERY / 70); return age > 900 && n < SHEEN_STEPS ? n : -1; };
-function sheenMask(c, spec, still) {
-  const great = greatIn(spec.eq), out = [], z = Math.min(c.zoom, 1), all = l => still(l) || l.slot === 'held', whole = new Uint32Array(pixels(spec.who, spec.eq, { pick: all }, spec.view, z).data.buffer);
-  for (const [slot, id] of great) {
-    const image = pixels(spec.who, spec.eq, { pick: l => l.slot === slot }, spec.view, z), px = new Uint32Array(image.data.buffer); let any = 0; for (let i = 0; i < px.length; i++) if (px[i] && px[i] === whole[i]) any++; else px[i] = 0;
-    if (any) out.push(bands(px, image.width, image.height, GREAT[BY_ID[id].rarity]));
-  }
-  return out;
-}
-// Every step of the light is one small picture, cut to what it covers, made once. Showing a step is then a single copy.
-function bands(px, w, h, colors) {
-  const u = Math.max(2, Math.round(h / 150)), wide = Math.max(1, Math.round(h * .05 / u)) * u, tone = colors.map(c => (255 << 24 | parseInt(c.slice(5, 7), 16) << 16 | parseInt(c.slice(3, 5), 16) << 8 | parseInt(c.slice(1, 3), 16)) >>> 0);
-  return Array.from({ length: SHEEN_STEPS }, (_, step) => {
-    const at = (step + .5) / SHEEN_STEPS * (w + h), hits = []; let x0 = w, y0 = h, x1 = 0, y1 = 0;
-    for (let y = 0; y < h; y++) { const row = Math.floor(y / u) * u; for (let i = 0; i < colors.length; i++) { const from = Math.round((at - row - i * h * .05) / u) * u; for (let x = Math.max(0, from); x < Math.min(w, from + wide); x++) if (px[y * w + x]) { hits.push(x, y, tone[i]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } }
-    if (!hits.length) return null; const s = surface(x1 - x0 + 1, y1 - y0 + 1), g = s.getContext('2d'), image = g.createImageData(s.width, s.height), out = new Uint32Array(image.data.buffer);
-    for (let i = 0; i < hits.length; i += 3) out[(hits[i + 1] - y0) * s.width + hits[i] - x0] = hits[i + 2]; g.putImageData(image, 0, 0); return [s, x0, y0];
-  });
-}
-function sheen(g, c, step, k) {
-  g.globalAlpha = .42; g.globalCompositeOperation = 'lighter';
-  for (const steps of c.great) if (steps[step]) { const [s, x, y] = steps[step]; g.drawImage(s, 0, 0, s.width, s.height, x * k, y * k, s.width * k, s.height * k); }
-  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-}
-// A tap on the hero swings what they hold. The fast part leaves smear frames behind the weapon, and nothing else blurs.
-const SWING = 480, GRIP = [401, 402], ANGLES = [0, -.12, -.24, -.3, -.32, 0, .34, .5, .52, .44, .3, .18, .08, .02, 0];
-function swung(g, s, step, v, small, k) {
-  const at = ANGLES[Math.min(step, ANGLES.length - 1)], was = ANGLES[Math.max(0, step - 1)], fast = Math.abs(at - was) > .2, x = (GRIP[0] - v[0]) * small * k, y = (GRIP[1] - v[1]) * small * k;
-  const turn = (a, alpha) => { g.save(); g.globalAlpha = alpha; g.translate(x, y); g.rotate(a); g.translate(-x, -y); g.drawImage(s, 0, 0, s.width, s.height, 0, 0, s.width * k, s.height * k); g.restore(); };
-  if (fast) for (let i = 0; i < 5; i++) turn(was + (at - was) * i / 5, .1 + i * .09); turn(at, 1);
-}
-export function swingHeld(c) { if (c?.held && !(performance.now() - c.swungAt < SWING)) c.swungAt = performance.now(); }
+const GREAT = { legendary: ['#fff0b8', '#ffd35c'], mythic: ['#ffd9f0', '#ff8ad0', '#9fe8ff'] }, SHEEN_EVERY = 5200, SHEEN_LASTS = 1120;
+const greatIn = eq => Object.entries(eq).filter(([slot, id]) => !['aura', 'pet'].includes(slot) && GREAT[BY_ID[id]?.rarity]).map(([slot, id]) => [slot, BY_ID[id].rarity]);
 function strip(g, path, frame, v, z) {
-  const f = read(path); if (!f?.img) return;
+  const f = files.get(path); if (!f?.img) return; f.used = performance.now();
   const fw = frameWidth(path); g.drawImage(f.img, fw * frame, 0, fw, f.h, (CANVAS.center - fw / 2 - v[0]) * z, -v[1] * z, fw * z, f.h * z);
 }
 const FX = ['fx/level-up.behind.png', 'fx/level-up.front.png'];
 
-// A blink lasts 140 ms, every few seconds, and now and then twice in a row.
-const BLINKS = [2600, 6100, 6400, 10300, 14900], ROUND = 17000;
-const blinking = age => BLINKS.some(at => age % ROUND >= at && age % ROUND < at + 140);
-// The same hero with closed eyes. Only the eye layer differs, so hats, hair and glasses stay exactly where they are.
-function shutEyes(c, spec, still) {
-  if (c.shut) return true;
-  const who = { ...spec.who, eyes: 'closed' }, paths = filesOf(layersOf(who, spec.eq).filter(still));
-  if (!paths.map(p => read(p, c)).every(Boolean) && !paths.every(loaded)) return false;
-  c.shut = stamp(who, spec.eq, { pick: still }, spec.view, c.zoom, spec.light);
-  return true;
+// The puppets on hand. A redraw of the page finds its hero here and goes on in the middle of a breath. Nothing is composed twice.
+const puppets = new Map(), SPARE = 4;
+function puppet(key, make) {
+  let p = puppets.get(key); if (p) { puppets.delete(key); puppets.set(key, p); return p; }
+  p = make(); if (p) puppets.set(key, p); return p;
 }
+function clearOut(all) { const used = new Set([...live].flatMap(c => [c.keyH, c.keyP])); let spare = 0; for (const [k, p] of [...puppets].reverse()) if (!used.has(k) && ++spare > (all ? 0 : SPARE)) { puppets.delete(k); scrap(p); } }
+export const memory = () => ({ puppets: puppets.size, bytes: [...puppets.values()].reduce((n, p) => n + bytesOf(p), 0), living: live.size });
+
+// ---- what heroes and pets are doing right now. It belongs to the hero and not to a canvas, so it survives every redraw of the page.
+const deeds = new Map(); // role: { kind, at, next }. at is empty until somebody can see it
+const LINE = { swing: 1, show: 1, nod: 2, cheer: 3, party: 4 };
+function begin(role, kind) {
+  const d = deeds.get(role); if (d && (d.at === null || performance.now() - d.at < ACTS[d.kind])) { if (d.at === null ? LINE[kind] > LINE[d.kind] : kind !== d.kind) d.at === null ? d.kind = kind : d.next = kind; return; } // one thing at a time, so nothing jumps
+  deeds.set(role, { kind, at: null, asked: performance.now() });
+}
+function doing(role, now) {
+  let d = deeds.get(role); if (!d) return null; if (d.at === null) { if (now - d.asked > 12000) { deeds.delete(role); return null; } d.at = now; }
+  if (now - d.at >= ACTS[d.kind]) { if (!d.next) { deeds.delete(role); return null; } deeds.set(role, d = { kind: d.next, at: now }); }
+  return { kind: d.kind, since: now - d.at };
+}
+const GENTLE = /lantern|tome|book|balloon|umbrella|tankard|world|horn|relic|beacon|shield/;
+// A tap on the hero swings what they hold, or shows it. With empty hands they nod.
+export function swingHeld(c) { const held = c?.spec?.eq.held; if (c?.whose) begin(c.whose, !held ? 'nod' : GENTLE.test(held) ? 'show' : 'swing'); }
+// Something good happened: 'cheer', or 'party' for something great. The player's own hero is glad about it.
+export const heroFeels = kind => begin('me', kind);
 
 // The last finished picture of the player's own hero for each kind of frame. While new artwork is on its way, the new canvas shows
 // that one, so the hero never vanishes between two outfits. It steps aside only when the new picture is complete. Pictures that show
@@ -185,84 +164,95 @@ function borrow(c, spec, z) {
   const pick = l => l.slot !== 'aura', paths = filesOf(layersOf(old.who, old.eq).filter(pick)); if (!paths.every(loaded)) return;
   const v = spec.view, small = Math.min(z, 1), image = pixels(old.who, old.eq, { pick }, v, small); c.width = image.width; c.height = image.height; c.getContext('2d').putImageData(image, 0, 0); c.stale = true; c.dataset.stale = '';
 }
-function paint(c) {
-  const spec = c.spec ??= JSON.parse(c.dataset.hero), v = spec.view, box = c.getBoundingClientRect();
-  const z = zoomFor((Math.min(box.width / v[2], box.height / v[3]) || .5) * devicePixelRatio), held = spec.eq.held && `items/held/${spec.eq.held}.png`, aura = spec.eq.aura && `items/aura/${spec.eq.aura}.png`;
-  const alone = l => !spec.solo || (l.slot === spec.solo && !l.tint), fresh = !c.body || c.zoom !== z;
-  // A dressed hero is already painted, so only a new or resized one needs its files. The whole hero appears at once, never half dressed.
-  if (fresh) { const paths = filesOf(layersOf(spec.who, spec.eq).filter(alone)); for (const p of paths) read(p, c); if (!paths.every(loaded)) { if (!c.body) borrow(c, spec, z); return; } }
+const isCalm = () => document.documentElement.classList.contains('calm') || reduced.matches, reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = h * 31 + s.charCodeAt(i) | 0; return Math.abs(h) % 97; };
+const lightOf = spec => spec.light && LIGHT[spec.light] && graphics() !== 'low' ? LIGHT[spec.light] : null;
+// Gets a canvas ready: its files, its size and its puppet. True when there is something to show. A dressed hero comes here again only to be resized.
+function dress(c) {
+  const spec = c.spec ??= JSON.parse(c.dataset.hero), v = spec.view, box = c.box ??= c.getBoundingClientRect(), real = (Math.min(box.width / v[2], box.height / v[3]) || .5) * devicePixelRatio, fit = zoomFor(real);
+  // What moves is drawn at the very size it is shown, so nothing is scaled twice. What stands still keeps whole pixels.
+  const z = !spec.rich ? fit : isCalm() ? Math.max(1, fit) : Math.max(.5, Math.round(Math.min(2, real) * fineness() * 32) / 32);
+  const aura = spec.eq.aura && `items/aura/${spec.eq.aura}.png`, alone = l => !spec.solo || (l.slot === spec.solo && !l.tint), rig = spec.rich && spec.eq.pet ? petFiles(spec.eq.pet) : [], lit = spec.rich ? lightOf(spec) : null;
+  if (c.zoom === z && c.dressed && c.lit === lit) return true;
+  // The whole hero appears at once, never half dressed.
+  const paths = [...filesOf(layersOf(spec.who, spec.eq).filter(alone)), ...rig]; for (const p of paths) read(p, c); if (!paths.every(loaded)) { if (!c.dressed) borrow(c, spec, z); return false; }
   if (aura && !loaded(aura)) read(aura, c); if (spec.fx) for (const p of FX) read(p, c);
-  const now = performance.now(), arm = held && files.get(held); if (arm) c.spin = Math.max(1, Math.floor(arm.w / WIDE)); const spin = held ? c.spin ?? 1 : 1;
-  const pet = spec.rich && (!spec.solo || spec.solo === 'pet') && spec.eq.pet; // a pet moves by itself, so it and the weapon in front of it are kept apart from the hero
-  const apart = spec.rich && !spec.solo && held && v[3] > 500; // a weapon that can be swung is kept apart too
-  const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && (spin > 1 || pet || apart)) && !(l.slot === 'pet' && pet);
-  if (fresh) {
-    release(c); const part = filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null); c.toggleAttribute('data-missing', part);
-    if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
-    c.zoom = z; c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); delete c.dataset.stale;
-    const frame = frameOf(c, spec); if (frame && !c.closest('[data-item]')) finished.set(frame, spec); // trying something on is not what the hero looks like
-    const weapon = l => alone(l) && l.slot === 'held';
-    if (!spec.rich) { // small pictures never move, and a full shop holds hundreds, so they keep nothing but their own pixels
-      const g = pen(c, z), draw = () => pixels(spec.who, spec.eq, { pick: still, tuck: spec.tuck }, v, z, spin > 1 && { frame: 0, pick: weapon });
-      g.putImageData(part ? draw() : finishedPic(`${z}|${spin}|${c.dataset.hero}`, draw), 0, 0);
-      g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
-      c.dataset.ready = ''; return;
-    }
-    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z, spec.light); c.shut = null; c.great = null; c.shines = v[3] > 500 && greatIn(spec.eq).length > 0; c.pet = pet ? [] : null; if (pet) petFrame(c, spec, 0);
-    // An animated weapon is painted over the finished hero, so it works with every body and outfit.
-    c.held = spin > 1 || held && (pet || apart) ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z, spec.light)) : null;
-    c.born ??= now; c.last = '';
+  const held = spec.eq.held && files.get(`items/held/${spec.eq.held}.png`), spin = held ? Math.max(1, Math.floor(held.w / WIDE)) : 1, part = paths.some(p => files.get(p) === null); c.toggleAttribute('data-missing', part);
+  if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
+  c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); delete c.dataset.stale;
+  const frame = frameOf(c, spec); if (frame && !c.closest('[data-item]')) finished.set(frame, spec); // trying something on is not what the hero looks like
+  if (!spec.rich) { // small pictures never move, and a full shop holds hundreds, so they keep nothing but their own pixels
+    const g = pen(c, z), weapon = l => alone(l) && l.slot === 'held', still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1), draw = () => pixels(spec.who, spec.eq, { pick: still, tuck: spec.tuck }, v, z, spin > 1 && { frame: 0, pick: weapon });
+    g.putImageData(part ? draw() : finishedPic(`${z}|${spin}|${c.dataset.hero}`, draw), 0, 0);
+    g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
+    c.zoom = z; c.dressed = true; c.dataset.ready = ''; return false;
   }
-  const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const beat = !calm ? Math.floor(now / TICK) : 0, breath = !calm && Math.floor(now / 900) % 2 ? 1 : 0;
-  const wink = !calm && !UNBLINKING.includes(spec.who.eyes) && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
-  const fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
-  const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
-  const felt = c.pet && mood && now - mood.at < MOOD_FOR && (!mood.pet || mood.pet === pet) ? mood : null, { pose, puff } = c.pet && !calm ? petPose(pet, now - c.born, felt?.kind, felt && now - felt.at) : { pose: [0, 0, 0, 0, 0, 0], puff: 0 }, limb = c.pet && !calm ? petLimb(pet, now - c.born, felt?.kind, felt && now - felt.at) : 0, air = c.pet && !calm && hasAir(pet) ? Math.floor((now - c.born) / 90) : 0, sign = felt ? calm ? 3 : Math.floor((now - felt.at) / 90) : -1;
-  const gleam = c.shines && !calm && graphics() !== 'low' ? sheenAt(now - c.born) : -1; if (gleam >= 0) c.great ??= sheenMask(c, spec, still);
-  const swing = c.swungAt && !calm && now - c.swungAt < SWING ? Math.floor((now - c.swungAt) / 34) : -1;
-  const key = `${swing}|${gleam}|${pose}|${limb}|${air}|${puff}|${sign}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
-  const g = pen(c, z); g.clearRect(0, 0, c.width, c.height);
-  if (aura) strip(g, aura, beat % count, v, z);
-  if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
-  shadow(g, spec, z);
-  const small = Math.min(z, 1), k = z / small, split = Math.round((WAIST - v[1]) * small), dip = Math.max(1, Math.round(2 * z));
-  for (const s of [wink ? c.shut : c.body, c.pet && petFrame(c, spec, limb), c.held?.[beat % c.held.length]]) if (s) {
-    if (swing >= 0 && c.held?.includes(s)) swung(g, s, swing, v, small, k);
-    else if (c.pet?.includes(s)) movePet(g, s, pet, pose, puff, sign, felt?.kind, v, small, k, dip, air && petAir(pet, air * 90));
-    else if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
-    else g.drawImage(s, 0, 0, s.width, s.height, 0, breath ? dip : 0, s.width * k, s.height * k);
+  const k = fit > 1 ? 2 : 1, { pet, aura: _, ...worn } = spec.eq, same = `${k}|${lit ? spec.light : ''}|${part ? c.dataset.hero + (c.nth ??= ++nth) : ''}`, { petGear, dye, ...look } = spec.who;
+  const keyH = spec.solo ? null : `${same}|${JSON.stringify([look, worn, dye])}`, keyP = pet && (!spec.solo || spec.solo === 'pet') ? `${same}|pet|${JSON.stringify([pet, petGear, look.build, look.frame])}` : null, great = v[3] > 500 && graphics() !== 'low' ? greatIn(spec.eq) : [];
+  c.hero = keyH && puppet(keyH, () => buildHero(compose, read, { who: spec.who, eq: worn }, { env: lit, k, spin, great, colors: GREAT })); c.pet = keyP && puppet(keyP, () => buildPet(compose, read, { who: spec.who, eq: { pet } }, { env: lit, k }));
+  c.keyH = keyH; c.keyP = keyP; c.lit = lit; c.k = k; c.zoom = z; c.fine = fineness(); c.dressed = true; c.last = ''; c.whose ??= !c.closest('#cast, .hero-card, .wishpic, .setpic') ? 'me' : c.dataset.hero; c.seed ??= c.whose === 'me' ? 0 : hash(c.whose); clearOut(); return true;
+}
+let nth = 0;
+// Eyelids are made when the first blink is due, and only if the closed eyes are there. Until then the hero simply does not blink.
+function lids(c, p, spec) { const who = { ...spec.who, eyes: 'closed' }, paths = filesOf(layersOf(who, spec.eq)); for (const q of paths) read(q); if (!paths.every(loaded)) return; p.lids = buildLids(compose, q => read(q), spec, { env: c.lit, k: c.k }); if (p.lids) p.all.push(p.lids); }
+// One picture of a hero at one moment. Everything in it follows from the time.
+function show(c, now) {
+  const spec = c.spec, v = spec.view, z = c.zoom, calm = isCalm(), low = graphics() === 'low', simple = low || strain() > 1, p = c.hero, pet = c.pet, id = spec.eq.pet;
+  const aura = spec.eq.aura && files.get(`items/aura/${spec.eq.aura}.png`), count = aura ? Math.max(1, Math.floor(aura.w / WIDE)) : 1, beat = calm ? 0 : Math.floor(now / TICK), fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
+  const mood = pet && feeling(id, now), sign = mood && now - mood.shown < MOOD_FOR ? calm ? 3 : (now - mood.shown) / 90 : -1;
+  if (calm) { const key = `${sign}|${!!aura}|${z}`; if (c.last === key) return; c.last = key; } else c.last = '';
+  const g = c.pen?.canvas === c ? c.pen : c.pen = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false;
+  if (aura) strip(g, `items/aura/${spec.eq.aura}.png`, beat % count, v, z); if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
+  const base = [z, 0, 0, z, -v[0] * z, -v[1] * z]; let wield;
+  g.imageSmoothingEnabled = !calm || z % 1 > 0; g.imageSmoothingQuality = 'low';
+  if (p) {
+    const what = calm ? null : doing(c.whose, now), held = !!p.held.length, how = { seed: c.seed, held, gentle: GENTLE.test(spec.eq.held ?? ''), grounded: p.grounded, free: p.free, simple }, pose = calm ? STILL : heroPose(now, { ...how, what });
+    if (p.blinks && p.lids === undefined && pose.lid > 0) lids(c, p, spec);
+    if (!calm && p.dull && strain() < 2 && now - (p.since ??= now) > 700) polish(p);
+    const gleam = p.sheen && !calm && strain() < 2 ? now % SHEEN_EVERY : 1e9, ghosts = what && held && !low ? trail(what).map(ms => weaponAt(p, heroPose(now - ms, { ...how, what: { ...what, since: what.since - ms } }))) : [];
+    shadow(g, spec, z, pose); wield = drawHero(g, base, p, pose, { frame: beat, sheen: gleam < SHEEN_LASTS ? Math.floor(gleam / SHEEN_LASTS * SHEEN_STEPS) : -1, trail: ghosts, simple });
   }
-  if (gleam >= 0) sheen(g, c, gleam, k);
-  if (fx < FX_FRAMES) strip(g, FX[1], fx, v, z);
-  c.dataset.ready = '';
+  if (pet) {
+    const t = now + hash(id) * 137, at = mood && { ...mood, at: mood.at + hash(id) * 137 }, pose = calm ? [0, 0, 0, 0, 0, 0, 0] : petPose(id, t, at); if (!p) shadowOf(g, pet, base, pose);
+    const spot = drawPet(g, base, pet, t, pose, { calm, simple, busy: !!at && t - at.at < answerTime(id, at.kind), lid: calm ? 0 : petLids(id, t, at) });
+    if (wield) wield(); g.setTransform(1, 0, 0, 1, 0, 0); around(g, id, spot, v, z, !calm && !low && strain() < 2 && hasAir(id) ? petAir(id, t) : [], sign, mood?.kind);
+  } else if (wield) wield();
+  g.setTransform(1, 0, 0, 1, 0, 0); if (fx < FX_FRAMES) { g.imageSmoothingEnabled = false; strip(g, FX[1], fx, v, z); }
+  c.dataset.ready ??= '';
 }
-// The pet with its wings or tail in one of their four places, painted the first time that is needed.
-function petFrame(c, spec, n) {
-  const path = `items/pet/${spec.eq.pet}.png`, f = files.get(path); if (n && (!f || f.w < WIDE * 4)) n = 0;
-  return c.pet[n] ??= stamp(spec.who, spec.eq, { frame: n, pick: l => l.slot === 'pet' }, spec.view, c.zoom, spec.light);
-}
+function paint(c) { if (dress(c)) show(c, performance.now()); }
+
 // Something happened that a pet has a feeling about: 'petted', 'played', 'cheer' or 'party'. Every living picture of it answers. See ui/petmoves.js.
-let mood = null; const PET_WAIST = 520, GROUND = 596;
-export const petFeels = (kind, pet) => { mood = { kind, pet, at: performance.now() }; };
-function movePet(g, s, id, [up, side, head, squash, lifted, flip], puff, sign, kind, v, small, k, dip, air) {
-  const at = PETS[id], neck = at?.neck[1] ?? PET_WAIST, cut = Math.round(((head || lifted ? neck : PET_WAIST) - v[1]) * small), x = ((at?.top[0] ?? 412) + 32 - v[0]) * small * k, floor = (GROUND - v[1]) * small * k;
-  g.save(); g.translate(x + side * dip, floor - up * dip); g.scale(flip ? -1 : 1, 1 - squash * .025); g.translate(-x, -floor); // feet stay on the ground while it flattens
-  if ((puff || head || lifted) && cut > 0 && cut < s.height) { // the head moves by itself, and it sits lower as it breathes out
-    g.drawImage(s, 0, cut, s.width, s.height - cut, 0, cut * k, s.width * k, (s.height - cut) * k); g.drawImage(s, 0, 0, s.width, cut, head * dip, (puff - lifted) * dip, s.width * k, cut * k + (lifted > 0 ? 1 : 0));
-  } else g.drawImage(s, 0, 0, s.width, s.height, 0, 0, s.width * k, s.height * k);
-  g.restore(); for (const [ax, ay, size, color, cross] of air || []) { const u = Math.max(1, Math.round(2 * small * k)), X = Math.round(x + ax * small * k), Y = Math.round(floor + (ay - up * 2) * small * k); g.fillStyle = color; if (cross) { g.fillRect(X - u, Y, u * 3, u); g.fillRect(X, Y - u, u, u * 3); } else g.fillRect(X, Y, Math.max(1, Math.round(size * u * .7)), Math.max(1, Math.round(size * u * .7))); }
-  const list = signsFor(id, kind); if (sign < 0 || !list) return;
-  const px = Math.max(1, Math.round(3 * small * k)), top = ((at?.top[1] ?? 430) - v[1]) * small * k;
-  for (let n = 0; n < 3; n++) { const t = sign - n * 5; if (t < 0 || t > 14) continue; const m = n * 2 % list.length, rows = list[m], ox = Math.round(x + [-1, 1, 0][n] * 11 * px - 3.5 * px), oy = Math.max(px, Math.round(top - (5 + t * .9) * px));
-    for (const [d, color] of [[1, '#2a1638'], [0, list[m + 1]]]) { g.fillStyle = color; rows.forEach((r, y) => { for (let i = 0; i < 7; i++) if (r[i] === '#') g.fillRect(ox + (i - d) * px, oy + (y - d) * px, px * (1 + 2 * d), px * (1 + 2 * d)); }); } }
+// The same thing again, while it is still answering, is remembered once and comes after. Something else melts into it from wherever the pet is at that moment.
+let any = null; const moods = new Map();
+export function petFeels(kind, pet) {
+  const now = performance.now(); if (!pet) { any = { kind, at: now }; for (const id of moods.keys()) petFeels(kind, id); return; }
+  const m = moods.get(pet), t = now + hash(pet) * 137, off = hash(pet) * 137, busy = m && now - m.at < answerTime(pet, m.kind);
+  if (busy && m.kind === kind) { m.again = true; if (now - m.shown > 700) m.shown = now; return; }
+  moods.set(pet, { kind, at: now, shown: now, from: petPose(pet, t, m && { ...m, at: m.at + off }) });
 }
-const WAIST = 372, SHADOW = Array.from({ length: 10 }, (_, i) => [582 + i * 2, Math.round(116 * Math.sqrt(1 - ((i - 4.5) / 5.6) ** 2))]); // a soft oval under the feet
+function feeling(id, now) {
+  let m = moods.get(id); if (!m && any && now - any.at < 400) moods.set(id, m = { kind: any.kind, at: any.at, shown: any.at, from: null });
+  if (m && !m.at) return null; if (!m) { moods.set(id, { kind: '', at: 0, shown: 0 }); return null; }
+  const over = now - m.at - answerTime(id, m.kind); if (over > 0 && m.again) moods.set(id, m = { kind: m.kind, at: now, shown: now, from: null }); return over > 3000 && now - m.shown > MOOD_FOR ? null : m;
+}
+// What floats around a pet, and the little signs over its head.
+function around(g, id, { x: px0, floor: f0, up }, v, z, air, sign, kind) {
+  const at = PETS[id], x = (px0 - v[0]) * z, floor = (f0 - v[1]) * z;
+  for (const [ax, ay, size, color, cross] of air) { const u = Math.max(1, Math.round(2 * z)), X = Math.round(x + ax * z), Y = Math.round(floor + (ay - up * 2) * z); g.fillStyle = color; if (cross) { g.fillRect(X - u, Y, u * 3, u); g.fillRect(X, Y - u, u, u * 3); } else g.fillRect(X, Y, Math.max(1, Math.round(size * u * .7)), Math.max(1, Math.round(size * u * .7))); }
+  const list = signsFor(id, kind); if (sign < 0 || !list) return;
+  const px = Math.max(1, Math.round(3 * z)), top = ((at?.top[1] ?? 430) - v[1]) * z;
+  for (let n = 0; n < 3; n++) { const t = sign - n * 5; if (t < 0 || t > 14) continue; const m = n * 2 % list.length, rows = list[m], ox = Math.round(x + [-1, 1, 0][n] * 11 * px - 3.5 * px), oy = Math.max(px, Math.round(top - (5 + t * .9) * px));
+    g.globalAlpha = Math.min(1, t * 2, (14 - t) * .7); for (const [d, color] of [[1, '#2a1638'], [0, list[m + 1]]]) { g.fillStyle = color; rows.forEach((r, y) => { for (let i = 0; i < 7; i++) if (r[i] === '#') g.fillRect(ox + (i - d) * px, oy + (y - d) * px, px * (1 + 2 * d), px * (1 + 2 * d)); }); } g.globalAlpha = 1; }
+}
+const SHADOW = Array.from({ length: 10 }, (_, i) => [582 + i * 2, Math.round(116 * Math.sqrt(1 - ((i - 4.5) / 5.6) ** 2))]); // a soft oval under the feet
 function shadow(g, { view: v, solo }, z) { if (v[3] > 500 && !solo) for (const [y, r] of SHADOW) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); } }
+function shadowOf(g, pet, base, [up, side]) { const k = 1 - Math.min(.4, Math.max(0, up) * .03); g.setTransform(...base); g.fillStyle = 'rgba(10,4,24,.32)'; for (let i = 0; i < 7; i++) { const r = Math.round(62 * k * Math.sqrt(1 - ((i - 3) / 3.7) ** 2)); g.fillRect(pet.x + side * 2 - r, 587 + i * 2, r * 2, 2); } }
 
 // Visible heroes are painted before the browser shows the page, so nothing flickers. The rest wait for scrolling.
 const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); queue(e.target); } }, { rootMargin: '900px' });
-const resized = new ResizeObserver(list => { for (const e of list) if (e.target.body) attempt(e.target); });
+const resized = new ResizeObserver(list => { for (const e of list) { e.target.box = e.contentRect.width ? e.contentRect : null; if (e.target.dressed) attempt(e.target); } });
+const seen = new IntersectionObserver(list => { for (const e of list) e.target.off = !e.isIntersecting; }, { rootMargin: '40px' }); // what nobody can see does not move
 let todo = new Set(), booked = false;
 function queue(c) {
   todo.add(c); if (booked) return; booked = true;
@@ -275,17 +265,18 @@ function queue(c) {
 // One picture that cannot be painted must never stop the ones after it. Out of memory is the usual reason, so it frees some and tries again.
 function attempt(c) {
   try { paint(c); c.tries = 0; } catch (e) {
-    release(c); c.zoom = 0; for (const x of live) if (!x.isConnected) { release(x); free(x); live.delete(x); resized.unobserve(x); }
+    c.zoom = 0; for (const x of live) if (!x.isConnected) drop(x); clearOut(true);
     c.tries = (c.tries ?? 0) + 1; if (c.tries < 6) setTimeout(() => c.isConnected && queue(c), 150 * c.tries); else console.warn('Could not paint a hero', e.message);
   }
 }
+const drop = c => { live.delete(c); todo.delete(c); resized.unobserve(c); seen.unobserve(c); near.unobserve(c); c.hero = c.pet = c.keyH = c.keyP = null; c.dressed = false; free(c); };
 function adopt(changes = []) {
-  for (const m of changes) for (const n of m.removedNodes) if (n.nodeType === 1) for (const c of n.matches('canvas[data-hero]') ? [n] : n.querySelectorAll('canvas[data-hero]')) if (!c.isConnected) { live.delete(c); resized.unobserve(c); near.unobserve(c); release(c); free(c); }
+  for (const m of changes) for (const n of m.removedNodes) if (n.nodeType === 1) for (const c of n.matches('canvas[data-hero]') ? [n] : n.querySelectorAll('canvas[data-hero]')) if (!c.isConnected) drop(c);
   // Plain pictures say that they are loading in the same way. One that is ready already, because it was shown before, never does.
   for (const m of document.images) if (!m.complete && !('loading' in m.dataset)) { m.dataset.loading = ''; const done = () => { delete m.dataset.loading; }; m.addEventListener('load', done, { once: true }); m.addEventListener('error', done, { once: true }); }
   for (const c of document.querySelectorAll('canvas[data-hero]:not([data-seen])')) {
     c.dataset.seen = ''; const b = c.getBoundingClientRect(), rich = c.dataset.hero.includes('"rich":true');
-    if (rich) live.add(c); if (rich) resized.observe(c);
+    if (rich) { live.add(c); c.box = b.width ? b : null; resized.observe(c); seen.observe(c); }
     if (rich || (b.bottom > 0 && b.top < innerHeight && b.height)) attempt(c); else near.observe(c);
   }
 }
@@ -296,5 +287,6 @@ export function warm(items) {
 }
 export function startHeroes() {
   new MutationObserver(list => adopt(list)).observe(document.body, { childList: true, subtree: true }); adopt();
-  setInterval(() => { if (!document.hidden) for (const c of live) c.isConnected ? c.body && attempt(c) : (live.delete(c), resized.unobserve(c)); }, 40);
+  // Heroes behind an open dialog wait. They go on from the time, so nobody notices that they did.
+  every('hero', now => { const open = document.querySelector('dialog[open]'); for (const c of live) { if (!c.isConnected) { drop(c); continue; } if (c.off || (open && !open.contains(c))) continue; if (c.dressed) try { if (c.lit !== lightOf(c.spec) || c.fine !== fineness()) attempt(c); else show(c, now); } catch { c.dressed = false; queue(c); } } });
 }

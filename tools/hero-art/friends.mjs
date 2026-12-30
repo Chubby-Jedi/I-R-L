@@ -1,5 +1,5 @@
 // The rewards for inviting friends: a hatchling, a cape, wings, a sky whale and the mythic aura.
-import {nudge,draw,poly,blob,oval,tube,cut,meet,both,fill,line,hash,gem,sparkle,place,seam} from './kit.mjs';
+import {part,nudge,draw,poly,blob,oval,tube,cut,meet,both,fill,line,hash,gem,sparkle,place,seam} from './kit.mjs';
 const S=Math.sin,Q=Math.cos,TAU=Math.PI*2,gold={mat:'metal',r:4,sh:3,ol:1.6};
 const mist=(s,thin)=>({m:(x,y)=>(thin?Math.floor(x*2)%2==0&&Math.floor(y*2)%2==0:(Math.floor(x*2)+Math.floor(y*2))%2==0)&&s.m(x,y),b:s.b});
 const eye=(x,y,a,b,ramp)=>{fill(oval(x,y,a+1.1,b+1.1),'ink',0);fill(oval(x,y,a,b),ramp,(u,v)=>v<y-b*.2?2.4:v<y+b*.4?5:7.4);fill(oval(x+a*.05,y+b*.05,a*.5,b*.62),'ink',0);fill(oval(x-a*.34,y-b*.42,a*.36,b*.3),'white',9);fill(oval(x+a*.38,y+b*.46,a*.18,b*.15),'white',9)};
@@ -8,10 +8,10 @@ const star=(x,y,r,ramp='gold')=>draw(poly(Array.from({length:10},(_,i)=>{const a
 export const friends={
 'pet/friend-dragon'(_,f=0){const flap=[0,-.34,-.17,.3][f],sway=[0,3,1.5,-2.4][f];
  // tail and wings behind the shell
- draw(tube([[186,284],[198,282],[203+sway*.3,270],[199+sway,260]],t=>5-t*3.4),'green',{mat:'satin',r:5,tex:scale});draw(poly([[199,262],[193.6,256],[199,247],[205,255]].map(([x,y])=>[x+sway,y])),'gold',{r:3,sh:1});
- for(const s of[-1,1]){const m=v=>place(0,0,flap,v.map(([x,y])=>[x-15,y-254])).map(([x,y])=>[172+s*(15+x),254+y]);draw(blob(m([[15,250],[21,235],[33,229],[31,240],[35,247],[27,250],[27,257],[17,259]])),'orange',{mat:'satin',r:6,ol:1.8});for(const p of[[[16,253],[23,240],[31,232]],[[17,256],[25,248],[33,247]]])line(m(p),-2.4,1.5)}
+part('tail'); draw(tube([[186,284],[198,282],[203+sway*.3,270],[199+sway,260]],t=>5-t*3.4),'green',{mat:'satin',r:5,tex:scale});draw(poly([[199,262],[193.6,256],[199,247],[205,255]].map(([x,y])=>[x+sway,y])),'gold',{r:3,sh:1});
+part('wings'); for(const s of[-1,1]){const m=v=>place(0,0,flap,v.map(([x,y])=>[x-15,y-254])).map(([x,y])=>[172+s*(15+x),254+y]);draw(blob(m([[15,250],[21,235],[33,229],[31,240],[35,247],[27,250],[27,257],[17,259]])),'orange',{mat:'satin',r:6,ol:1.8});for(const p of[[[16,253],[23,240],[31,232]],[[17,256],[25,248],[33,247]]])line(m(p),-2.4,1.5)}
  // body, then the shell it has not quite left
- draw(blob([[153,262],[158,250],[172,246],[186,250],[191,262],[190,284],[172,290],[154,284]]),'green',{mat:'satin',r:14,soft:5,tex:scale});draw(blob([[162,258],[172,254],[182,258],[183,280],[172,284],[161,280]]),'straw',{mat:'cloth',r:10,sh:0,ol:1.2,lo:2.4});
+part('body'); draw(blob([[153,262],[158,250],[172,246],[186,250],[191,262],[190,284],[172,290],[154,284]]),'green',{mat:'satin',r:14,soft:5,tex:scale});draw(blob([[162,258],[172,254],[182,258],[183,280],[172,284],[161,280]]),'straw',{mat:'cloth',r:10,sh:0,ol:1.2,lo:2.4});
  const zig=[[147,266],[152,271],[157,264],[163,272],[169,265],[175,273],[181,265],[187,271],[192,264],[197,267]];
  draw(poly([...zig,[198,276],[194,288],[186,295],[172,297.4],[158,295],[150,288],[146,276]]),'linen',{mat:'satin',r:16,soft:6,sh:5});line(zig,['white',9],1.6,{straight:true,dy:1.6});
  for(const[x,y,a,b]of[[156,281,3.6,3],[170,287,4.4,3.2],[184,280,3.4,4],[164,276.6,1.8,1.6],[192,275,1.8,2],[178,291,2,1.6]])fill(oval(x,y,a,b),'pink',(u,v)=>u+v<x+y-1?5.4:3.6,{on:true});line([[176,274],[179,280],[176,285],[180,290]],-3,1.5,{straight:true});
@@ -26,12 +26,12 @@ export const friends={
  // the sneeze
  for(const[x,y,r]of[[146,246,2.6],[141,241,1.8],[143,234,1.2]]){fill(oval(x,y,r+1),'orange',4);fill(oval(x,y,r),'straw',8.6)}},
 'pet/friend-whale'(_,f=0){nudge(-6);const wag=[0,.2,.1,-.16][f],tw=v=>place(190,254,wag,v.map(([x,y])=>[x-190,y-254]));
- fill(mist(oval(173,247,38,38),true),'blue',6);
+part('base'); fill(mist(oval(173,247,38,38),true),'blue',6);
  // a cloud to rest on
  for(const[x,y,a,b]of[[150,284,12,8],[196,284,11,7],[173,287,20,8.6],[162,280,11,8],[185,280,11,8]])draw(oval(x,y,a,b),'steel',{mat:'cloth',r:9,lo:5,hi:9.4,sh:0,ol:1.8});for(const[x,y,a,b]of[[152,283,9,5.6],[173,285,17,6],[194,283,8,5]])fill(oval(x,y,a,b),'steel',(u,v)=>v<y-1?9:8,{on:true});
  // tail
- draw(tube(tw([[186,256],[197,248],[199,236]]),t=>10-t*6.4),'blue',{mat:'satin',r:9,sh:0});for(const s of[-1,1])draw(blob(tw([[199,238],[199+s*4,227],[199+s*(s<0?17:8),218],[199+s*(s<0?14:8),230],[199+s*5,239]])),'blue',{mat:'satin',r:5,sh:3});
- draw(blob([[138,248],[141,232],[153,222],[170,220],[186,228],[195,243],[193,258],[180,270],[160,273],[144,266]]),'blue',{mat:'satin',r:24,soft:6,lo:.8,hi:8});
+part('tail'); draw(tube(tw([[186,256],[197,248],[199,236]]),t=>10-t*6.4),'blue',{mat:'satin',r:9,sh:0});for(const s of[-1,1])draw(blob(tw([[199,238],[199+s*4,227],[199+s*(s<0?17:8),218],[199+s*(s<0?14:8),230],[199+s*5,239]])),'blue',{mat:'satin',r:5,sh:3});
+part('body'); draw(blob([[138,248],[141,232],[153,222],[170,220],[186,228],[195,243],[193,258],[180,270],[160,273],[144,266]]),'blue',{mat:'satin',r:24,soft:6,lo:.8,hi:8});
  const belly=blob([[138,253],[150,259],[166,259],[178,255],[186,262],[176,270],[160,272.6],[145,266.6]]);fill(meet(belly,blob([[139,248],[141,232],[153,222],[170,220],[186,228],[195,243],[193,258],[180,269.4],[160,272.2],[144,265.4]])),'linen',(u,v)=>v>267?5:v>262?7:8.4,{on:true});for(let i=0;i<4;i++)line([[142+i*3,257+i*2.6],[156,262+i*2.6],[175-i*2,259+i*3]],-2,1.3);
  // the night it carries on its back
  for(const[x,y,r]of[[157,229,2],[168,226,1.2],[178,234,2.4],[187,243,1.4],[166,236,1],[149,235,1],[185,254,1]])sparkle(x,y,r,'white');line([[157,229],[168,226],[178,234],[187,243]],['teal',7],1,{straight:true});for(const[x,y,r]of[[157,229,2],[178,234,2.4]])sparkle(x,y,r,'white');
@@ -68,7 +68,7 @@ export const friends={
 // Twenty-five lights climb one winding road to the same star. Each walks into the next one's place, so the loop never ends.
 'aura/friend-aura':Object.assign(function(t){
  const at=u=>{const a=-TAU*.2+u*TAU*2.25,w=96-u*26;return[80+Q(a)*w,284-u*236+S(a)*(13-u*5)]};
- fill(mist(oval(80,150,104,138),true),'violet',4);fill(mist(oval(80,120,72,96),true),'blue',4.6);
+part('base'); fill(mist(oval(80,150,104,138),true),'violet',4);fill(mist(oval(80,120,72,96),true),'blue',4.6);
  // northern lights
  for(let i=0;i<64;i++){const x=-44+i*3.94,k=S(TAU*(i/21+t))*13+S(TAU*(i/9-t))*5,top=78+k+Math.abs(i-32)*.9,h=(62+18*S(TAU*(i/13+t)))*Math.sqrt(Math.max(0,1-((i-31.5)/32)**2));fill(mist(poly([[x,top],[x+4,top],[x+4,top+h],[x,top+h]]),(i+1)%3==0),i%16<8?'teal':'pink',(u,v)=>{const q=(v-top)/h;return q<.15?8:q<.45?6:q<.75?4.4:3},{})}
  for(let i=0;i<40;i++){const x=-44+hash(i)*248,y=16+hash(i,4)*190,k=(i+Math.round(t*8))%8;if(k)sparkle(x,y,k<3?1.8:.8,i%4?'white':'gold',9)}
@@ -78,7 +78,7 @@ export const friends={
  // the road, far side first
  const road=(from,to)=>{for(let j=0;j<240;j++){const u=j/240,[x,y]=at(u),back=S(-TAU*.2+u*TAU*2.25)<0;if(back!=from)continue;fill(mist(oval(x,y+3,5.4-u*1.6,2.4)),back?'violet':'teal',back?6:7.6);if(j%6==0)fill(oval(x,y+3,1.6,.9),'gold',back?5:8.4)}};
  const walker=(i,back)=>{const u=(i+t)/25,[x,y]=at(u);if((S(-TAU*.2+u*TAU*2.25)<0)!=back)return;const k=(1.16-u*.42)*(back?.82:1),b=Math.abs(S(TAU*(t+i*.31)))*1.4,c=u<.34?'orange':u<.67?'pink':'teal',V=v=>v.map(([p,q])=>[x+p*k,y-b+q*k]);
-  fill(mist(oval(x,y-b-6*k,10*k,11*k)),'gold',7);draw(blob(V([[-3.4,2],[-3.8,-5],[0,-8.4],[3.8,-5],[3.4,2]])),c,{mat:'satin',r:3*k,lo:2.4,sh:0,ol:1.3});draw(oval(x,y-b-10.4*k,3*k),'straw',{mat:'satin',r:2.6*k,lo:4,sh:0,ol:1.2});
+ part('base'); fill(mist(oval(x,y-b-6*k,10*k,11*k)),'gold',7);draw(blob(V([[-3.4,2],[-3.8,-5],[0,-8.4],[3.8,-5],[3.4,2]])),c,{mat:'satin',r:3*k,lo:2.4,sh:0,ol:1.3});draw(oval(x,y-b-10.4*k,3*k),'straw',{mat:'satin',r:2.6*k,lo:4,sh:0,ol:1.2});
   line(V([[3,-5],[6.4,-9]]),['ink',0],1.5,{free:true,straight:true});fill(oval(x+6.6*k,y-b-8*k,2.6*k,3*k),'orange',5);fill(oval(x+6.6*k,y-b-8*k,1.7*k,2.1*k),'white',9)};
  road(true);for(let i=24;i>=0;i--)walker(i,true);road(false);for(let i=24;i>=0;i--)walker(i,false);
  // where the road begins

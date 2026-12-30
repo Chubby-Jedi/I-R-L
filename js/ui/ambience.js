@@ -2,7 +2,8 @@
 // Everything is worked out from the clock, so nothing is stored, and any number of canvases stay in step.
 import { AMBIENCE } from '../data/ambience.js';
 import { still } from './dom.js';
-import { density, frameGap, graphics } from './graphics.js';
+import { density, graphics } from './graphics.js';
+import { every, strain } from './clock.js';
 const W = 480, H = 300, TAU = Math.PI * 2;
 const dice = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); }; // the same number for the same input
 const flicker = (t, i) => .72 + .16 * Math.sin(t * 7.3 + i * 5) + .12 * Math.sin(t * 13.7 + i * 9);
@@ -28,11 +29,11 @@ const EFFECT = {
     at.forEach(([x, y, r], i) => { const f = slow ? .7 + .3 * Math.sin(t * 1.3 + i * 1.7) : flicker(t, i); for (const [k, a] of [[1, .05], [.68, .07], [.4, .1]]) { g.fillStyle = `rgba(${color},${(a * f * deep).toFixed(3)})`; disc(g, x, y, Math.round(r * k * (.9 + .1 * f))); } });
   },
   drift(g, t, { kind, n, colors, area: [ox, oy, w, h] }) {
-    n = Math.ceil(n * density()); for (let i = 0; i < n; i++) { const x = dice(i + 1) * w, y = dice(i + 51) * h, own = kind === 'leaf' || kind === 'petal' || kind === 'snow'; g.globalAlpha = 1; DRIFT[kind](g, { x: own ? x : ox + x, y: own || kind === 'bubble' ? y : oy + y, ox, oy, w, h }, i, t, colors[i % colors.length]); }
+    n = Math.ceil(n * density() * [1, .7, .4, .3, .3][strain()]); for (let i = 0; i < n; i++) { const x = dice(i + 1) * w, y = dice(i + 51) * h, own = kind === 'leaf' || kind === 'petal' || kind === 'snow'; g.globalAlpha = 1; DRIFT[kind](g, { x: own ? x : ox + x, y: own || kind === 'bubble' ? y : oy + y, ox, oy, w, h }, i, t, colors[i % colors.length]); }
   },
   // Water carries its reflections along: every line of the painting slides a little to and fro, more so toward the front.
   water(g, t, { areas }, img) {
-    if (graphics() === 'low' || !img?.complete || !img.naturalWidth) return; const k = img.naturalWidth / W; g.globalAlpha = 1;
+    if (graphics() === 'low' || strain() > 1 || !img?.complete || !img.naturalWidth) return; const k = img.naturalWidth / W; g.globalAlpha = 1;
     for (const [x, y, w, h, power = 1] of areas) for (let j = 0; j < h; j += 1) { const d = j / h, dx = half(Math.sin(t * 2.1 + (y + j) * .9) * (.5 + d * 1.7) * power); if (dx) g.drawImage(img, (x + 3) * k, (y + j) * k, (w - 6) * k, k, x + 3 + dx, y + j, w - 6, 1); }
   },
   twinkle(g, t, { n, area: [x, y, w, h], colors }) {
@@ -79,17 +80,13 @@ export function paintAir(c, t) {
   const g = c.getContext('2d'); g.setTransform(FINE, 0, 0, FINE, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.clearRect(0, 0, W, H); const img = c.previousElementSibling;
   for (const [name, options] of AMBIENCE[c.dataset.air] ?? []) { g.globalAlpha = 1; EFFECT[name](g, t, options, img); }
 }
-// Six, twelve or thirty frames a second by the Graphics setting, only for what is on screen. With reduced motion, one calm frame and then nothing.
+// As often as ui/clock.js allows, only for what is on screen, and never behind an open dialog. With reduced motion, one calm frame and then nothing.
 export function startAmbience() {
-  let last = 0;
-  requestAnimationFrame(function tick(now) {
-    requestAnimationFrame(tick);
-    if (now - last < frameGap()) return; last = now;
-    const calm = still();
-    for (const c of document.querySelectorAll('canvas[data-air]')) {
-      if (calm && c.dataset.held) continue;
-      const b = c.getBoundingClientRect(); if (!b.height || b.bottom < 0 || b.top > innerHeight) continue;
-      paintAir(c, calm ? 2 : now / 1000); if (calm) c.dataset.held = '1'; else delete c.dataset.held;
-    }
+  const all = new Set(), eye = new IntersectionObserver(list => { for (const e of list) e.target.on = e.isIntersecting; });
+  const find = () => { for (const c of all) if (!c.isConnected) { all.delete(c); eye.unobserve(c); c.width = c.height = 0; } for (const c of document.querySelectorAll('canvas[data-air]')) if (!all.has(c)) { all.add(c); c.on = true; eye.observe(c); if (still()) paintAir(c, 2); } };
+  new MutationObserver(find).observe(document.body, { childList: true, subtree: true }); find();
+  every('air', now => {
+    if (!all.size) return; const calm = still(), open = document.querySelector('dialog[open]');
+    for (const c of all) { if (!c.on || (open && !open.contains(c)) || (calm && c.dataset.held)) continue; paintAir(c, calm ? 2 : now / 1000); if (calm) c.dataset.held = '1'; else delete c.dataset.held; }
   });
 }

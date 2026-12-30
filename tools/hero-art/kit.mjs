@@ -13,7 +13,9 @@ export const mix7=(a,n=N)=>Array.from({length:n},(_,i)=>{const p=i*(a.length-1)/
 const fine=r=>r.flatMap((c,i)=>i?[c.map((v,k)=>Math.round((r[i-1][k]+v)/2)),c]:[c]);
 export const RGB=Object.fromEntries(names.map(n=>[n,fine(mix7(R7[n].split(' ').map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)))))]));
 const pack=c=>(255<<24|c[2]<<16|c[1]<<8|c[0])>>>0,PK=names.map(n=>RGB[n].map(pack)),ID=Object.fromEntries(names.map((n,i)=>[n,i+1]));
-let W,H=608,OFF,A,S;
+let W,H=608,OFF,A,S,WANT=null,MUTE=false;
+// part('tail') says what the next strokes belong to. With only('tail') everything else is left out, so a moving part gets a picture of its own.
+export const only=n=>{WANT=n;MUTE=false},part=n=>{MUTE=WANT!==null&&WANT!==n};
 export function begin(wide){W=wide?512:320;OFF=wide?48:0;A=new Uint8Array(W*H);S=new Float32Array(W*H)}
 export function end(){const o=new Uint32Array(W*H);for(let i=0;i<o.length;i++)if(A[i])o[i]=PK[A[i]-1][Math.max(0,Math.min(N*2-2,Math.round(S[i]*2)))];return{w:W,h:H,px:o}}
 // ---- shapes: each is {m(x,y), b:[x0,y0,x1,y1]} in template units
@@ -56,6 +58,7 @@ export const hash=(x,y=0)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return 
 //  mat  material   r  roundness in units   lo,hi  tone range   folds [[path,width,height]]   tex (x,y,tone)=>change, in output pixels
 //  ol   outline px outside   sh  cast shadow px on what lies below   on  paint only over existing paint   g  brighter or darker
 export function draw(s,ramp,{mat='cloth',r=14,lo=.6,hi=8.6,folds=[],tex,ol=2,sh=5,on=false,g=0,soft=3,clean=1,edge=1}={}){
+  if(MUTE)return;
   if(ramp=='red'&&mat=='cloth')g-=.15; // reds stay crimson instead of drifting to coral
   const pad=8,x0=Math.floor((s.b[0]+OFF)*2)-pad,y0=Math.floor(s.b[1]*2)-pad,w=Math.ceil((s.b[2]+OFF)*2)+pad-x0,h=Math.ceil(s.b[3]*2)+pad-y0,M=new Uint8Array(w*h);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const X=x+x0,Y=y+y0;if(s.m((X+.5)/2-OFF,(Y+.5)/2)&&!(on&&(X<0||Y<0||X>=W||Y>=H||!A[Y*W+X])))M[y*w+x]=1}
@@ -79,7 +82,7 @@ export function draw(s,ramp,{mat='cloth',r=14,lo=.6,hi=8.6,folds=[],tex,ol=2,sh=
 }
 export const nudge=d=>{OFF+=d};
 export const raw=()=>({A,S,W,H,OFF,ID,names});
-const each=(b,f)=>{for(let y=Math.max(0,Math.floor(b[1]*2)-3);y<=Math.min(H-1,Math.ceil(b[3]*2)+3);y++)for(let x=Math.max(0,Math.floor((b[0]+OFF)*2)-3);x<=Math.min(W-1,Math.ceil((b[2]+OFF)*2)+3);x++)f(x,y,y*W+x,(x+.5)/2-OFF,(y+.5)/2)};
+const each=(b,f)=>{if(MUTE)return;for(let y=Math.max(0,Math.floor(b[1]*2)-3);y<=Math.min(H-1,Math.ceil(b[3]*2)+3);y++)for(let x=Math.max(0,Math.floor((b[0]+OFF)*2)-3);x<=Math.min(W-1,Math.ceil((b[2]+OFF)*2)+3);x++)f(x,y,y*W+x,(x+.5)/2-OFF,(y+.5)/2)};
 // flat fill, one tone or one tone per pixel
 export const fill=(s,ramp,t,{on=false,within}={})=>each(s.b,(x,y,o,u,v)=>{if(s.m(u,v)&&(!on||A[o])&&(!within||within.m(u,v))){A[o]=ID[ramp];S[o]=typeof t=='function'?t(u,v,x,y):t}});
 // change the tone of what is already there
@@ -92,7 +95,7 @@ export const groove=(p,{w=2,d=-3,u=2,...o}={})=>{line(p,u,Math.max(1,w*.7),{...o
 export const seam=(p,ramp='linen',t=7,{gap=6,len=4,...o}={})=>{const q=spline(p,true,30);let run=0;for(let i=1;i<q.length;i++){const l=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1])*2;if(run%(gap+len)<len)line([q[i-1],q[i]],[ramp,t],1.2,{straight:true,...o});run+=l}};
 export const between=(a,b,n,f)=>{for(let i=0;i<n;i++){const k=n>1?i/(n-1):.5;f(a.map(([x,y],j)=>[x+(b[j][0]-x)*k,y+(b[j][1]-y)*k]),k,i)}};
 export const strands=(a,b,n,{seed=1,s=[-1,1],w=1.4,...o}={})=>between(a,b,n,(p,k,i)=>{const h=hash(i,seed),q=spline(p,true,8),c=Math.floor(h*.35*q.length),e=Math.ceil((1-hash(i+9,seed)*.35)*q.length);line(q.slice(c,e),s[i%s.length],w*(.7+h*.6),{taper:2,straight:true,...o})});
-export const sparkle=(x,y,r,ramp='white',t=9)=>{const u=Math.round((x+OFF)*2),v=Math.round(y*2),n=Math.round(r*2),put=(a,b)=>{if(a>=0&&b>=0&&a<W&&b<H){A[b*W+a]=ID[ramp];S[b*W+a]=t}};for(let i=-n;i<=n;i++){const k=Math.max(0,Math.round((n-Math.abs(i))**1.6/n**1.6*n*.32));for(let j=-k;j<=k;j++){put(u+i,v+j);put(u+j,v+i)}}};
+export const sparkle=(x,y,r,ramp='white',t=9)=>{if(MUTE)return;const u=Math.round((x+OFF)*2),v=Math.round(y*2),n=Math.round(r*2),put=(a,b)=>{if(a>=0&&b>=0&&a<W&&b<H){A[b*W+a]=ID[ramp];S[b*W+a]=t}};for(let i=-n;i<=n;i++){const k=Math.max(0,Math.round((n-Math.abs(i))**1.6/n**1.6*n*.32));for(let j=-k;j<=k;j++){put(u+i,v+j);put(u+j,v+i)}}};
 // a cut stone. shape 'd' diamond, 'o' oval
 export function gem(x,y,a,b,ramp,{kind='d',ol=2,sh=3,set}={}){const D=(u,v)=>kind=='d'?Math.abs(u)+Math.abs(v):Math.hypot(u,v),sH=k=>({m:(X,Y)=>D((X-x)/(a+k),(Y-y)/(b+k))<=1,b:[x-a-k,y-b-k,x+a+k,y+b+k]});if(set)draw(sH(set[1]),set[0],{mat:'metal',r:3,ol,sh});
   draw(sH(0),ramp,{r:4,ol:set?1:ol,sh:set?0:sh});fill(sH(0),ramp,(X,Y)=>{const u=(X-x)/a,v=(Y-y)/b,q=D(u,v);if(q<.42)return u+v<-.12?8:u+v<.12?6.5:5;const n=Math.floor((Math.atan2(v,u)+Math.PI)/(Math.PI/4)+(kind=='d'?0:.5))%8;return[7,8.4,7,5,3,1.6,2.4,4.4][n]-(q>.88?1.4:0)});

@@ -233,6 +233,30 @@ function spreadOut(layer, look, file, frame, tones, face) {
   return { x: x0, y: top, w, h: rows, idx, pal };
 }
 
+// ---- the puppet: the same layers, sorted into the parts that move by themselves. js/ui/puppet.js moves them.
+// Where an arm ends and the chest begins, as [x, y] on the left side of the plain body, and the places the parts turn on.
+const SEAM = [[242, 230], [240, 244], [229, 262], [227, 310], [229, 350], [226, 372], [224.4, 404], [221, 408], [212, 414], [204, 421]], REACH = 422, SHOULDER = [212, 262], CUFF = 372;
+export const PUPPET = ['back', 'mane', 'tail', 'torso', 'armL', 'armR', 'cap', 'over', 'head']; // back to front
+const STIFF = ['jacket-poncho']; // one piece of cloth from hand to hand: the arms stay under it
+export const armsFree = eq => !STIFF.includes(eq.jacket);
+const seamAt = y => { let i = 1; while (i < SEAM.length - 1 && y > SEAM[i][1]) i++; const [a, b] = SEAM[i - 1], [c, d] = SEAM[i]; return a + (c - a) * Math.max(0, Math.min(1, (y - b) / (d - b))); };
+// Where a point of the plain body lies on this one, whatever its height and build.
+export function pointOn(who, x, y) {
+  const look = { ...DEFAULT_LOOK, ...who }, d = x - MID, px = Math.abs(d) < INNER ? x : MID + Math.sign(d) * (Math.abs(d) + spread(look, y)); if (!HEIGHTS[look.height]) return [px, y];
+  const rows = rowsOf(look), i = rows.findIndex(r => r >= y); return [px, (i < 0 ? rows.length : i) + H - rows.length];
+}
+export function jointsOf(who) {
+  const at = (x, y) => pointOn(who, x, y), [sx, sy] = at(...SHOULDER), grip = at(401, 402);
+  return { armL: [sx, sy], armR: [2 * MID - sx, sy], grip, neck: at(MID, 236)[1], waist: at(MID, 376)[1], chest: at(MID, 300)[1], elbow: [at(206, 332)[0], at(206, 332)[1]], hand: at(198, 398), crown: at(MID, 150)[1], ground: 592, beside: Math.max(0, spread({ ...DEFAULT_LOOK, ...who }, 370)) };
+}
+const seams = new Map();
+function seamsOf(look) { // for every row of the finished canvas: the last column of the left arm, or -1. The right arm mirrors it
+  const key = `${look.build}|${look.frame}|${look.height}`; let s = seams.get(key); if (s) return s;
+  s = new Int16Array(H + 80).fill(-1); for (let y = SEAM[0][1]; y < REACH; y++) { const [x, to] = pointOn(look, seamAt(y), y); s[to + 40] = Math.round(x); }
+  let last = -1; for (let y = 0; y < s.length; y++) if (s[y] >= 0) last = s[y]; else if (last >= 0 && s.indexOf(-1, y) >= 0 && s.slice(y).some(v => v >= 0)) s[y] = last;
+  seams.set(key, s); return s;
+}
+
 // Remembers placed layers, so trying on a hat redraws a hat and not a whole hero.
 export function createComposer(limit = 120) {
   const kept = new Map(), numbers = new WeakMap(); let count = 0;
@@ -247,13 +271,59 @@ export function createComposer(limit = 120) {
   // read(path) returns a file, or nothing if it has not arrived. pick(layer) can limit what is drawn. into: a canvas to reuse.
   // room: empty rows above the usual top edge, for tall heroes and tall hats.
   // rows: only fill in from one height to another, for a close-up. It may start above the canvas: a negative start would make fill() count from the end and wipe nothing.
-  return function compose(who, eq, read, { frame = 0, pick = () => true, into, room = 0, rows: [top, end] = [0, H + room] } = {}) {
+  const reach = (look, layer, read, frame) => { const file = read(layer.path); return file && placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0, (layer.tones ?? []).map(read).filter(Boolean), layer.within && read(layer.within)); };
+  function compose(who, eq, read, { frame = 0, pick = () => true, swap, into, room = 0, rows: [top, end] = [0, H + room] } = {}) {
     const look = { ...DEFAULT_LOOK, ...who }, out = into ? into.fill(0, Math.max(0, top) * W, Math.max(0, end) * W) : new Uint32Array(W * (H + room));
-    for (const layer of layersOf(look, eq)) {
-      const file = pick(layer) && read(layer.path); if (!file) continue;
-      const at = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0, (layer.tones ?? []).map(read).filter(Boolean), layer.within && read(layer.within)), { w, h, idx, pal } = at, x = at.x + (layer.dx ?? 0), y = at.y + room + (layer.dy ?? 0), a = Math.max(0, -x), b = Math.min(w, W - x);
+    for (let layer of layersOf(look, eq)) {
+      if (!pick(layer)) continue; if (swap) layer = { ...layer, path: swap(layer.path) };
+      const at = reach(look, layer, read, frame); if (!at) continue;
+      const { w, h, idx, pal } = at, x = at.x + (layer.dx ?? 0), y = at.y + room + (layer.dy ?? 0), a = Math.max(0, -x), b = Math.min(w, W - x);
       for (let r = Math.max(0, top - y), last = Math.min(h, end - y); r < last; r++) { const to = (y + r) * W + x, from = r * w; for (let c = a; c < b; c++) { const v = idx[from + c]; if (v) out[to + c] = pal[v]; } }
     }
     return out;
+  }
+  // The parts of one hero. bufs: one cleared Uint32Array per part, W wide with `room` rows above, and with `tags` the number of the slot each pixel came from.
+  // At rest, all parts on top of each other give the picture that compose() makes, except that hands lie over a wide skirt and not under it.
+  compose.split = (who, eq, read, room, bufs, tags, slots) => {
+    const look = { ...DEFAULT_LOOK, ...who }, seam = seamsOf(look), free = armsFree(eq), y0 = y => pointOn(look, MID, y)[1], cuff = y0(CUFF), pad = y0(288), low = y0(424), [jx, jy] = pointOn(look, ...SHOULDER), edge = new Int16Array(H + 80).fill(9999);
+    for (const layer of layersOf(look, eq)) {
+      const { slot, path } = layer; if (slot === 'aura' || slot === 'pet' || slot === 'held') continue;
+      const at = reach(look, layer, read, 0); if (!at) continue; const { w, h, idx, pal } = at, a = Math.max(0, -at.x), b = Math.min(w, W - at.x), tag = slots ? slots.indexOf(slot) + 1 : 0, front = path.endsWith('.front.png');
+      const part = slot === 'back' ? front ? 'over' : 'back' : slot === 'neck' ? 'over' : slot === 'tail' ? 'tail' : path.endsWith('.behind.png') || path.endsWith('horns-antennae.png') ? 'mane' : ['body', 'gloves', 'pants', 'shoes', 'shirt', 'jacket'].includes(slot) ? 'torso' : 'head';
+      const limb = slot === 'body' || slot === 'gloves', cloth = slot === 'shirt' || slot === 'jacket', splits = free && part === 'torso' && (limb || cloth); let padded = false;
+      if (slot === 'body') for (let r = 0; r < h; r++) { const y = at.y + r; for (let c = a; c < b; c++) if (idx[r * w + c]) { edge[y + 40] = at.x + c; break; } }
+      if (cloth && splits) { let n = 0; for (let r = 0; r < h; r++) { const y = at.y + r, e = edge[y + 40]; if (y < pad && y > pad - 70 && e < 9999) for (let c = a; c < b && at.x + c < e - 7; c++) if (idx[r * w + c]) n++; } padded = n > 1800; } // shoulder pieces stay on the shoulder when the arm goes up
+      for (let r = 0; r < h; r++) {
+        const y = at.y + r, row = (y + room) * W; if (row < 0 || y >= H) continue; const s = splits ? seam[y + 40] : -1;
+        for (let c = a; c < b; c++) {
+          const v = idx[r * w + c]; if (!v) continue; const x = at.x + c, i = row + x; let to = part;
+          if (s >= 0 && (x <= s || x >= 2 * MID - 1 - s)) {
+            const arm = x <= s ? 'armL' : 'armR';
+            if (padded && (y < jy || (y < pad + 16 && ((Math.abs(x + .5 - MID) - MID + jx) / 50) ** 2 + ((y - jy) / 40) ** 2 < 1))) { to = 'cap'; if ((Math.abs(x + .5 - MID) - MID + jx) ** 2 + (y - jy) ** 2 < 1300) { bufs[arm][i] = pal[v]; if (tags) tags[arm][i] = tag; } } else if (limb || y < cuff || bufs[arm][i] || (y < low && Math.abs(x + .5 - MID) > MID - jx + 2)) to = arm; // a wide cuff goes with the hand, a wide skirt does not
+            if (to === arm && (Math.abs(x + .5 - MID) - MID + jx) ** 2 + (y - jy) ** 2 < 441) { bufs.torso[i] = pal[v]; if (tags) tags.torso[i] = tag; } // the round of the shoulder, so a raised arm leaves no hole
+          }
+          bufs[to][i] = pal[v]; if (tags) tags[to][i] = tag;
+        }
+      }
+    }
+    // An arm is what hangs together with its shoulder. Crumbs of a hip or a hem on its side of the line go back to the body, and crumbs of a cuff on the body go to the arm.
+    if (free) for (const arm of ['armL', 'armR']) {
+      const side = arm === 'armL' ? -1 : 1, move = (from, to, i) => { bufs[to][i] = bufs[from][i]; if (tags) tags[to][i] = tags[from][i]; bufs[from][i] = 0; }, y1 = Math.min(H + room, low + room + 14), heapsOf = (px, y0, out) => {
+        const seen = new Uint8Array(px.length), heaps = [];
+        for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
+          const i = y * W + x; if (!px[i] || seen[i] || (out && (x + .5 - MID) * side < out)) continue; const heap = [i]; seen[i] = 1;
+          for (let n = 0; n < heap.length && heap.length < 9e4; n++) for (const d of [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]) { const j = heap[n] + d; if (px[j] && !seen[j]) { seen[j] = 1; heap.push(j); } }
+          heaps.push(heap);
+        }
+        return heaps;
+      }, mine = heapsOf(bufs[arm], y0(SEAM[0][1]) + room - 6), most = Math.max(0, ...mine.map(h => h.length));
+      for (const heap of mine) if (heap.length < most) for (const i of heap) move(arm, 'torso', i);
+      for (const heap of heapsOf(bufs.torso, cuff + room - 30, MID - jx - 14)) if (heap.length < 260) for (const i of heap) move('torso', arm, i);
+      // Where they were cut apart both get an edge. The body's lies under the arm, so at rest nobody sees it.
+      const px = bufs[arm], edge = v => (0xff000000 | (v >> 16 & 255) * .42 << 16 | (v >> 8 & 255) * .34 << 8 | (v & 255) * .4) >>> 0, cuts = [];
+      for (let y = Math.max(1, jy + room + 14); y < y1; y++) for (let x = 2; x < W - 2; x++) { const i = y * W + x; if (px[i] && !bufs.torso[i] && bufs.torso[i - side]) cuts.push(i); }
+      for (const i of cuts) { bufs.torso[i] = edge(px[i]); if (tags) tags.torso[i] = 0; if (px[i + side] && !bufs.torso[i + side]) { bufs.torso[i + side] = 0xff38162a; if (tags) tags.torso[i + side] = 0; } px[i] = edge(px[i]); }
+    }
   };
+  return compose;
 }

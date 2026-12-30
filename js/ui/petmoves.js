@@ -1,6 +1,9 @@
-// How pets move. A move is a list of steps [up, side, head, squash, lift, flip] with a length per step in milliseconds:
-// up: off the ground. side: whole body. head: the head alone, sideways. squash: how much flatter it is. lift: head or lid raised. flip: facing the other way.
+// How pets move. A move is a list of keyframes [up, side, head, squash, lift, flip, roll] with a time between two of them in milliseconds. ui/puppet.js shows the curve that
+// goes through them, so there is no such thing as a step: 
+// up: off the ground. side: whole body. head: the head alone, sideways. squash: how much flatter it is. lift: head or lid raised. flip: facing the other way. roll: turned over, in degrees.
 import { PETS } from '../data/pets.js';
+import { curve, smooth } from './motion.js';
+const TAU = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k;
 const seq = (step, ...rows) => ({ step, rows });
 const MOVES = {
   hop: seq(70, [0, 0, 0, 2], [3], [5], [6], [5], [3], [0, 0, 0, 1], [0], [2], [3], [2], [0]),
@@ -22,7 +25,13 @@ const MOVES = {
   // moves only one pet knows
   knead: seq(130, [0, -1, 0, 1], [0, 1, 0, 2], [0, -1, 0, 1], [0, 1, 0, 2], [0, -1, 1, 1], [0, 1, 1, 2], [0, -1, 0, 1], [0, 0, 0, 0, 1]),
   stalk: seq(100, [0, 0, 0, 4], [0, -1, 0, 5], [0, 0, 0, 5], [0, -1, 0, 5], [0, -2, 0, 5], [0, -3, 0, 5], [5, -6], [9, -9], [6, -11], [0, -12, 0, 5], [0, -11, -2, 1], [0, -11, 2, 1], [0, -8], [0, -4], [0]),
-  rollover: seq(105, [0, 1, 0, 3], [0, 3, 0, 7], [0, 5, 0, 10, 0, 1], [0, 6, 0, 11, 0, 1], [0, 5, 0, 10, 0, 1], [0, 6, 0, 11, 0, 1], [0, 3, 0, 7], [0, 1, 0, 3], [2]),
+  rollover: seq(150, [0, 1, 0, 4], [0, 4, 0, 5, 0, 0, -35], [1, 7, 0, 2, 0, 0, -100], [1, 8, 0, 1, 0, 0, -168], [0, 7, 1, 2, 0, 0, -190], [0, 8, -1, 1, 0, 0, -166], [0, 7, 1, 2, 0, 0, -190], [0, 8, -1, 1, 0, 0, -168], [1, 6, 0, 2, 0, 0, -95], [0, 3, 0, 5, 0, 0, -25], [0, 0, 0, 3]),
+  look: seq(330, [0, 0, -1.4], [0, 0, -2.6], [0, 0, -2.6], [0, 0, 0], [0, 0, 2.6], [0, 0, 2.6], [0, 0, 1]),
+  bow: seq(170, [0, 0, 0, 3], [0, -1, -2, 7], [0, -1, -2.4, 8.5], [0, 1, -2, 8], [0, -1, -2.4, 8.5], [0, 1, -2, 8], [0, 0, 0, 3], [1, 0, 0, -1]),
+  sit: seq(260, [0, 0, 0, 2], [0, 0, 0, 5], [0, 0, 1.5, 5], [0, 0, 1.5, 5], [0, 0, -1, 4], [0, 0, 0, -1.5]),
+  groom: seq(150, [0, 0, 1], [0, 0, 3, 2, -1], [0, 0, 2.4, 2, .5], [0, 0, 3.2, 2, -1], [0, 0, 2.4, 2, .5], [0, 0, 3.2, 2, -1], [0, 0, 2.4, 2, .5], [0, 0, 1]),
+  hover: seq(210, [0, 0, 0, 4], [3], [6, 1], [7, 0], [6, -1], [7, 0], [6, 1], [3], [0, 0, 0, 4], [0, 0, 0, 1]),
+  jiggle: seq(85, [0, 0, 0, 3], [0, 0, 0, -3], [0, 0, 0, 4], [0, 0, 0, -3.5], [0, 0, 0, 3], [0, 0, 0, -2], [0, 0, 0, 1.4], [0, 0, 0, -.8]),
   fetch: seq(75, [2, -3], [0, -6], [3, -9], [0, -12, 0, 2], [0, -12, 0, 4], [2, -10, 0, 0, 0, 1], [0, -7, 0, 0, 0, 1], [3, -4, 0, 0, 0, 1], [0, 0, 0, 0, 0, 1], [0, 0, 1, 0, 1], [0, 0, -1, 0, 1], [0]),
   melt: seq(230, [0, 0, 0, 1], [0, 0, 0, 3], [0, 0, 0, 5], [0, 0, 0, 7], [0, 0, 0, 8], [0, 0, 0, 8], [0, 0, 0, 5], [0, 0, 0, 2]),
   nudge: seq(260, [0, 0, 0, 1], [0, -1, 0, 1], [0, -2, 0, 1], [0, -3, 0, 1], [0, -3, 0, 2], [0, -2, 0, 1], [0]),
@@ -48,18 +57,18 @@ const MOVES = {
   glow: seq(170, [0, 0, 0, 0, 1], [1, 0, 0, 0, 2], [1, 0, 0, 0, 3], [2, 0, 0, 0, 3], [1, 0, 0, 0, 2], [0, 0, 0, 1], [0]),
   flutter: seq(65, [0, 0, 0, 4], [4], [7], [6], [9], [8], [11], [9, 1], [11, 1], [8, -1], [9, -1], [5], [2], [0, 0, 0, 5], [0, 0, 0, 2], [0]),
 };
-// The four frames of a pet's picture: 0 at rest, 1 wings or tail one way, 2 halfway there, 3 the other way.
-// Each line is what a pet does with them when left alone: the frames, how long each one lasts, and how long the whole pause is.
-const FLAP = [1, 2, 0, 3, 3, 0, 2], LIMB = {
-  'pet-dog': [[2, 1, 2, 0, 3, 0, 2, 1, 2, 0, 3, 0, 2, 1, 2, 0, 3, 0], 85, 3600], 'pet-cat': [[2, 1, 1, 1, 2, 0, 3, 3, 3, 0], 260, 3400], 'pet-loaf': [[2, 1, 2, 0], 300, 5200],
-  'pet-owl': [[2, 1, 1, 2], 160, 6400], 'journey-owl': [[2, 1, 2, 0, 3, 0], 150, 4200], 'journey-dragon': [[2, 1, 1, 1, 2, 0, 3, 3, 0], 190, 4600], 'friend-dragon': [[2, 1, 2, 0, 3, 0, 2, 1, 2, 0], 80, 3000],
-  'journey-fox': [[2, 1, 1, 2, 0, 3, 3, 0], 240, 2600], 'journey-sprite': [[1, 2, 0, 3, 0, 2], 70, 420], 'friend-whale': [[2, 1, 1, 2, 0, 3, 3, 0], 220, 1760],
-  'acc-drake': [[2, 1, 2, 0, 3, 3, 0, 2, 1, 2, 0, 3, 0], 130, 4400], 'pet-dragon': [[2, 1, 1, 2, 0, 3, 3, 3, 3, 0], 200, 5200], 'pet-griffin': [[2, 1, 2, 0, 3, 3, 3, 0], 150, 4800], 'pet-phoenix': [[2, 1, 2, 0, 3, 0, 2, 1, 2, 0, 3, 0], 105, 3400],
-};
-export function petLimb(id, age, kind, since) {
-  const [frames, step, every] = LIMB[id] ?? []; if (!frames) return 0;
-  if (kind && since < 1900) return id === 'pet-cat' || id === 'pet-loaf' ? [2, 1, 2, 0, 3, 0][Math.floor(since / 130) % 6] : FLAP[Math.floor(since / 75) % FLAP.length];
-  return frames[Math.floor((age % every) / step)] ?? 0;
+// ---- tails and wings, apart from the rest. Everything here is a value from -1 to 1 for ui/puppet.js to turn into angles.
+// A tail: how long one wag takes, how much of the time it wags, and how much it moves when left alone. A wing: how long one beat takes, how long a flutter lasts, and how often there is one.
+const WAG = { 'pet-dog': [330, 1, .55], 'pet-cat': [2600, 0, .8], 'pet-loaf': [3400, 0, .5], 'journey-fox': [2300, 0, .8], 'friend-dragon': [700, .6, .4], 'friend-whale': [2400, 0, .9], 'pet-dragon': [2500, 0, .7], 'acc-drake': [1700, .3, .6], 'pet-griffin': [2100, 0, .7], 'pet-phoenix': [2700, 0, 1] };
+const BEAT = { 'pet-owl': [300, 900, 6400], 'journey-owl': [420, 840, 4200], 'journey-dragon': [620, 1240, 4600], 'friend-dragon': [300, 900, 3000], 'journey-sprite': [170, 1e9, 1e9], 'acc-drake': [420, 1260, 4400], 'pet-dragon': [640, 1280, 5200], 'pet-griffin': [440, 1320, 4800], 'pet-phoenix': [330, 1320, 3800] };
+export function petLimbs(id, t, pose, busy) {
+  const out = { tail: 0, tip: 0, wing: 0 }, wag = WAG[id], beat = BEAT[id], fast = busy ? 1 : 0;
+  if (wag) { const [each, often, idle] = wag, lively = often ? mix(idle * .35, 1, smooth(Math.sin(t / 1500) * often + often - .3)) : idle, k = Math.max(lively, fast), pace = t / each * TAU; out.tail = Math.sin(pace) * k; out.tip = Math.sin(pace - 1.5) * k; if (id === 'pet-cat') out.tip += Math.max(0, Math.sin(t / 900)) ** 8 * Math.sin(t / 70) * .5; }
+  if (beat) {
+    const [each, long, every] = beat, at = t % every, flutter = every > 1e8 ? 1 : at < long ? smooth(at / 160) * smooth((long - at) / 220) : 0, lift = Math.min(1, Math.max(0, pose[0]) / 4), k = Math.max(flutter * .8, lift, fast * .75), rest = Math.sin(t / 1500) * .12; // off the ground means flying
+    out.wing = mix(rest, Math.sin(t / (lift > .3 ? Math.min(each, 240) : each) * TAU), Math.min(1, k)); if (k > .02 && k < 1) out.wing = rest * (1 - k) + Math.sin(t / each * TAU) * k;
+  }
+  return out;
 }
 // What drifts around the pets with magic in them. way: up, down or round. Small, few, and never in front of a face for long.
 const AIR = {
@@ -79,19 +88,37 @@ export function petAir(id, age) {
   }
   return out;
 }
-const BOB = [0, 1, 2, 3, 3, 2, 1, 0], REST = [0, 0, 0, 0, 0, 0], full = r => REST.map((v, i) => r?.[i] ?? v);
-const at = (m, t) => { const i = Math.floor(t / m.step); return i >= 0 && i < m.rows.length ? full(m.rows[i]) : null; };
-// kind: petted, played, cheer (something good happened) or party (something great did). since: how long ago that was.
-export function petPose(id, age, kind, since) {
-  const p = PETS[id]; if (!p) return { pose: REST, puff: Math.floor(age / 1150) % 2 };
-  const floats = p.idle === 'bob', base = floats ? [BOB[Math.floor(age / 260) % BOB.length], 0, 0, 0, 0, 0] : REST, add = r => r && r.map((v, i) => v + (i < 5 ? base[i] : 0));
-  if (kind) {
-    const list = { petted: [p.petted], played: [p.played, p.played], cheer: [floats ? 'sway' : p.idle === 'sigh' ? 'sigh' : 'hop'], party: [p.played, 'hop', p.petted] }[kind] ?? []; let t = since;
-    for (const name of list) { const m = MOVES[name], long = m.step * m.rows.length; if (t < long) return { pose: add(at(m, t)) ?? base, puff: 0 }; t -= long + 120; }
-  }
-  const idle = MOVES[p.idle], r = idle && at(idle, age % p.every - p.every * .55);
-  return r ? { pose: r, puff: 0 } : { pose: base, puff: floats ? 0 : Math.floor(age / (p.idle === 'sigh' ? 1900 : p.idle === 'wiggle' ? 700 : 1150)) % 2 };
+const REST = [0, 0, 0, 0, 0, 0, 0], full = r => REST.map((v, i) => r?.[i] ?? v), add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
+const paths = new Map(), listOf = name => { let p = paths.get(name); if (!p) { const rows = [REST, ...MOVES[name].rows.map(full), REST]; paths.set(name, p = REST.map((_, i) => rows.map(r => r[i]))); } return p; };
+export const moveTime = name => MOVES[name].step * (MOVES[name].rows.length + 1);
+// A move at a moment: a curve through its steps, from rest and back to rest. A turn goes all the way round at an even pace.
+const during = (name, t) => { const at = t / MOVES[name].step, lines = listOf(name); return lines.map((l, i) => i === 5 ? mix(l[Math.min(l.length - 1, Math.floor(at))], l[Math.min(l.length - 1, Math.floor(at) + 1)], smooth(at % 1)) : i === 6 && l.every(v => !v) ? 0 : curve(l, at)); };
+// What a pet does when nobody is looking, one thing after another. The first is its favorite.
+const PASTIME = {
+  'pet-dog': ['wiggle', 'look', 'bow', 'wiggle', 'sit', 'tilt'], 'pet-cat': ['stretch', 'look', 'knead', 'groom'], 'pet-loaf': ['sigh', 'look', 'sigh'], 'pet-owl': ['tilt', 'fluff', 'look', 'hover'], 'journey-owl': ['tick', 'look', 'wind'], 'pet-slime': ['boing', 'jiggle', 'look', 'melt'],
+  'pet-mimic': ['chomp', 'look', 'grin'], 'pet-dragon': ['rear', 'look', 'sigh', 'stretch'], 'acc-drake': ['rear', 'look', 'hop', 'stretch'], 'journey-dragon': ['rear', 'look', 'bask'], 'friend-dragon': ['hop', 'tilt', 'wiggle', 'look'], 'journey-fox': ['stretch', 'look', 'lean', 'bow'],
+  'pet-griffin': ['preen', 'look', 'stretch', 'hover'], 'pet-phoenix': ['flap', 'preen', 'hover', 'look'],
+};
+const floats = id => PETS[id].idle === 'bob', drift = t => { const a = Math.sin(t / 660) * 1.5 + 1.5, b = Math.sin(t / 1470) * .8; return [a, b, 0, 0, 0, 0, 0]; };
+function idle(id, t) {
+  const p = PETS[id]; if (floats(id)) return drift(t);
+  const list = PASTIME[id] ?? [p.idle], n = Math.floor(t / p.every), at = t - n * p.every - p.every * .4, name = list[n % list.length]; return at > 0 && at < moveTime(name) ? during(name, at) : REST;
 }
+const answer = (id, kind) => { const p = PETS[id]; return { petted: [p.petted], played: [p.played, p.played], cheer: [floats(id) ? 'sway' : p.idle === 'sigh' ? 'sigh' : 'hop'], party: [p.played, 'hop', p.petted] }[kind] ?? []; };
+export const answerTime = (id, kind) => answer(id, kind).reduce((n, m) => n + moveTime(m) + 90, 0);
+function answering(id, kind, since) { let t = since; for (const name of answer(id, kind)) { const long = moveTime(name); if (t < long) return during(name, t); if ((t -= long + 90) < 0) return REST; } return null; }
+// mood: { kind, at, from } or null. kind: petted, played, cheer (something good happened) or party (something great did). from: the pose it was in when that began.
+// Every change of mind is a movement too: the old pose melts into the new one, so nothing ever jumps.
+export function petPose(id, t, mood) {
+  if (!PETS[id]) return REST; const own = idle(id, t); if (!mood) return own;
+  const since = t - mood.at, long = answerTime(id, mood.kind); if (since < 0) return own;
+  if (since < long) { const now = add(answering(id, mood.kind, since) ?? REST, floats(id) ? drift(t) : REST), k = smooth(since / (200 + Math.abs(mood.from?.[6] ?? 0) * 2.2)); return mood.from && k < 1 ? now.map((v, i) => mix(mood.from[i] ?? 0, v, k)) : now; }
+  const k = smooth((since - long) / 420); return k < 1 ? own.map((v, i) => mix(floats(id) ? drift(t)[i] : 0, v, k)) : own;
+}
+const PACE = { sigh: 4200, wiggle: 1700, boing: 2300 };
+export const petBreath = (id, t) => .5 - .5 * Math.cos(t / (PACE[PETS[id]?.idle] ?? 2900) * TAU);
+// Lids: a slow blink now and then, and eyes that close with pleasure when it is petted.
+export function petLids(id, t, mood) { const p = (t + 900) % 5300, b = p < 220 ? Math.sin(p / 220 * Math.PI) ** .6 : 0, since = mood?.kind === 'petted' ? t - mood.at : -1; return since > 0 && since < 1700 ? Math.max(b, smooth(since / 180) * smooth((1700 - since) / 220)) : b; }
 // Little signs over its head.
 const heart = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'], star = ['...#...', '..###..', '#######', '.#####.', '.##.##.', '#.....#'], note = ['...###.', '...#.##', '...#..#', '...#...', '.###...', '.###...'];
 // What each pet has on its mind, for the moves that answer a hand or a game.
