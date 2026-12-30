@@ -143,3 +143,4 @@ body>#toasts.up{top:var(--top,64px);bottom:auto;border-top:0;border-bottom:1px s
 @media(max-width:899px){.chips.slots{scroll-snap-type:x proximity;scroll-padding:0 30px;overscroll-behavior-x:contain;-webkit-mask:linear-gradient(90deg,#0000,#000 14px calc(100% - 26px),#0000);mask:linear-gradient(90deg,#0000,#000 14px calc(100% - 26px),#0000);padding:4px 24px 8px 12px;margin:-4px -4px -8px;scrollbar-width:none}.chips.slots .chip{scroll-snap-align:start}}
 @media(max-width:374px){.hub.places{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .btn.replace span{display:grid;text-align:left}.btn.replace small{font-weight:400;font-size:16px;line-height:1.2}
+.tierart.scene{width:210px;height:196px;margin-top:-44px;align-items:end}.tierart.scene canvas{position:absolute;inset:0 0 auto;width:210px;height:210px;image-rendering:pixelated}.tierart.scene .badgeart{--size:78px;margin-bottom:-6px}

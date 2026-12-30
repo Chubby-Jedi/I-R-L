@@ -55,7 +55,7 @@ export function party(r, entry) {
   const set = r.titles.find(t => t.set), c = CATEGORIES[entry.cat];
   if (set) return setDone(set); if (festivalFor([...r.items, ...r.titles])) return;
   if (r.levelUp) return festival('level', { name: `Level ${r.levelUp}`, eyebrow: next('say-level', SAY.level), level: r.levelUp });
-  if (r.statUp && r.statUp % 5 === 0) return festival('stat', { name: `${c.stat} ${r.statUp}`, eyebrow: 'Stat milestone', color: c.color, level: r.statUp });
+  if (r.statUp && r.statUp % 5 === 0) return festival('stat', { name: `${c.stat} ${r.statUp}`, eyebrow: 'Stat milestone', color: c.color, cat: entry.cat, level: r.statUp });
   const o = occasion(r, entry); if (!o || still()) return;
   const box = document.createElement('div'), plan = PLANS[o.kind], shape = next(o.kind, plan.shapes), n = [0, 12, 24, 40][o.size]; box.className = `party p-${o.kind} size${o.size}`; box.dataset.shape = shape; box.style.setProperty('--c', o.colors[0]);
   const x = innerWidth / 2, y = Math.min(innerHeight * .34, 300);

@@ -2,24 +2,10 @@
 // a legendary find and a mythic one. (A finished path tier has its medal in climb.js.) They are over in about two seconds, lie over
 // the page without ever taking a tap, and stand still as one picture when motion is reduced.
 import { $, esc, still } from './dom.js';
+import { C, GOLD, INK, N, S, SHIELD, TAU, art, back, circle, dip, hash, mix, number, out, part, px, ramp, rays, ring, spark } from './brush.js';
+import { MILESTONES } from './milestones.js';
 
-const N = 144, TAU = Math.PI * 2, STEPS = 30, STEP = 75; // a small canvas, shown enlarged so its pixels stay square
-const S = Math.sin, C = Math.cos, clamp = v => Math.max(0, Math.min(1, v)), part = (t, a, b) => clamp((t - a) / (b - a)), out = v => 1 - (1 - v) ** 3, hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const back = v => 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2; // arrives a little too far, then settles
-const INK = '#2a1638', GOLD = ['#8a4a16', '#d98a22', '#ffcb4e', '#fff0b0'];
-let g; const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
-// Rows of characters, each standing for a color. A dot is nothing.
-const art = (rows, x, y, colors, k = 1) => rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') px(x + i * k, y + j * k, k, k, colors[r[i]] ?? INK); });
-const spark = (x, y, r, c) => { r = Math.round(r); if (r < 1) return px(x, y, 1, 1, c); px(x - r, y, r * 2 + 1, 1, c); px(x, y - r, 1, r * 2 + 1, c); if (r > 1) px(x - 1, y - 1, 3, 3, '#fffaf0'); };
-const RUNES = [['#.#', '##.', '#.#', '#..'], ['.#.', '###', '.#.', '#.#'], ['##.', '#.#', '##.', '#..'], ['#..', '##.', '#.#', '..#'], ['#.#', '.#.', '.#.', '###'], ['.##', '#..', '.#.', '##.']];
-const ring = (r, n, turn, c, squash = 1, k = 1, show = 1) => { for (let i = 0; i < n * show; i++) { const a = i / n * TAU + turn, x = 72 + C(a) * r, y = 66 + S(a) * r * squash; art(RUNES[i % 6], x - 1.5 * k, y - 2 * k, { '#': c }, k); } };
-const circle = (r, c, dash = 1, squash = 1, turn = 0) => { const n = Math.round(r * 6.3); for (let i = 0; i < n; i++) if (dash === 1 || i % dash) { const a = i / n * TAU + turn; px(72 + C(a) * r, 66 + S(a) * r * squash, 1, 1, c); } };
-const rays = (r0, r1, n, turn, colors, wide = .12) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x - 72, dy = y - 66, r = Math.hypot(dx, dy); if (r < r0 || r > r1) continue; const a = ((Math.atan2(dy, dx) + turn) / TAU * n % 1 + 1) % 1; if (a < wide * 2 && (r < r1 * .6 || (x + y) % 2)) px(x, y, 1, 1, colors[Math.floor(((Math.atan2(dy, dx) + turn) / TAU * n % n + n) % n) % colors.length]); } };
-const SHIELD = ['.kkkkkkkkkkkkkkk.', 'kddddddddddddddsk', 'kdbbbbbbbbbbbbbsk', 'kdbhhbbbbbbbbbbsk', 'kdbhbbbbbbbbbbbsk', 'kdbhbbbbbbbbbbbsk', 'kdbbbbbbbbbbbbbsk', 'kdbbbbbbbbbbbbbsk', 'kdbbbbbbbbbbbbbsk', 'kdbbbbbbbbbbbbbsk', 'kdbbbbbbbbbbbbbsk', '.kdbbbbbbbbbbbsk.', '.kdbbbbbbbbbbbsk.', '..kdbbbbbbbbbsk..', '...kdbbbbbbbsk...', '....kddbbbssk....', '.....kkdsskk.....', '.......kkk.......'];
-const DIGIT = ['###|#.#|#.#|#.#|###', '.#.|##.|.#.|.#.|###', '###|..#|###|#..|###', '###|..#|.##|..#|###', '#.#|#.#|###|..#|..#', '###|#..|###|..#|###', '###|#..|###|#.#|###', '###|..#|..#|.#.|.#.', '###|#.#|###|#.#|###', '###|#.#|###|..#|###'].map(d => d.split('|'));
-const number = (n, x, y, k, c) => { const s = String(n), w = s.length * 4 * k - k; [...s].forEach((d, i) => { const X = x - w / 2 + i * 4 * k; for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1], [1, 1]]) art(DIGIT[d], X + dx, y + dy, { '#': INK }, k); art(DIGIT[d], X, y, { '#': c }, k); }); };
-const mix = (a, b, t) => { const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), [x, y] = [p(a), p(b)]; return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
-const ramp = c => [mix(c, '#1a1038', .55), mix(c, '#1a1038', .2), c, mix(c, '#ffffff', .55)];
+const STEPS = 30, STEP = 75;
 
 const SCENES = {
   // A beam from the ground, a turning ring of runes, and the shield with the new level coming down through it.
@@ -30,14 +16,8 @@ const SCENES = {
     const y = -40 + 78 * back(part(t, .12, .45)), k = 3; art(SHIELD, 72 - 25, y, { k: INK, d: GOLD[2], s: GOLD[1], b: '#3b62cc', h: '#a9cbff' }, k); if (t > .3) number(o.level ?? '', 72, y + 14, String(o.level).length > 2 ? 3 : 4, '#fff6d8');
     if (t > .45 && t < .62) rays(30, 30 + 40 * part(t, .45, .6), 12, 0, [GOLD[3], GOLD[2]], .06);
   },
-  // Splinters of the stat's own color fly in and grow into one cut crystal.
-  stat(t, o) {
-    const c = ramp(o.color), grow = back(part(t, .3, .58));
-    for (let i = 0; i < 26; i++) { const k = part(t, hash(i) * .22, .32 + hash(i) * .22), a = hash(i + 9) * TAU + k * 2.4, r = 66 * (1 - out(k)); if (k > 0 && k < 1) { const x = 72 + C(a) * r, y = 62 + S(a) * r; px(x, y - 1, 1, 3, c[3]); px(x - 1, y, 3, 1, c[2]); } }
-    if (grow > 0) { const h = 34 * grow, w = 19 * grow; for (let y = -h; y <= h; y++) { const q = y < -h * .45 ? (y + h) / (h * .55) : (h - y) / (h * 1.45), W = w * q; for (let x = -Math.round(W) - 1; x <= W + 1; x++) { const edge = Math.abs(x) > W - .5, u = x / (W || 1); px(72 + x, 62 + y, 1, 1, edge ? INK : y < -h * .45 ? (u < -.3 ? c[3] : u < .4 ? c[2] : c[1]) : u < -.55 ? c[2] : u < 0 ? (y > h * .4 ? c[2] : c[3]) : u < .55 ? c[1] : c[0]); } } }
-    const f = part(t, .56, .8); if (f > 0 && f < 1) { circle(20 + f * 44, c[3], 2); circle(14 + f * 36, c[2], 3); }
-    if (t > .55) { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + t, b = S(t * 20 + i * 2); if (b > -.2) spark(72 + C(a) * 46, 62 + S(a) * 42, 1 + b * 2, i % 2 ? c[3] : c[2]); } number(o.level ?? '', 72, 54, 3, '#fffaf0'); }
-  },
+  // Every stat has a scene of its own, with the new number on a plaque under it.
+  stat(t, o) { (MILESTONES[o.cat] ?? MILESTONES.home)(t, ramp(o.color)); const k = back(part(t, .42, .6)); if (k > 0) { const w = 17 * k, c = ramp(o.color); px(72 - w - 1, 116, w * 2 + 2, 24, INK); px(72 - w, 117, w * 2, 22, c[0]); px(72 - w, 117, w * 2, 2, GOLD[2]); px(72 - w, 137, w * 2, 2, GOLD[1]); if (k > .8) number(o.level ?? '', 72, 120, String(o.level).length > 2 ? 2 : 3, '#fff6d8'); } },
   // Six lights, one for each piece, circle in and close a wreath. A banner unrolls under it.
   set(t, o) {
     const c = ramp(o.color), n = o.pieces ?? 6, close = out(part(t, 0, .5)), done = part(t, .46, .62);
@@ -71,6 +51,11 @@ const SCENES = {
     if (t > .5) for (let i = 0; i < 16; i++) { const b = S(t * 24 + i * 1.7); if (b > 0) spark(10 + hash(i) * 124, 8 + hash(i + 20) * 112, 1 + b * 3, HUES[i % 6]); }
   },
 };
+// The scene of one stat alone, for the card of a finished tier. Stops by itself.
+export function milestone(c, cat, color) {
+  c.width = c.height = N; const pen = c.getContext('2d'), draw = i => { dip(pen); pen.clearRect(0, 0, N, N); MILESTONES[cat](i / STEPS, ramp(color)); };
+  let i = still() ? Math.round(STEPS * .74) : 0; draw(i); if (still()) return; const timer = setInterval(() => { if (++i > STEPS || !c.isConnected) return clearInterval(timer); draw(i); }, STEP);
+}
 export const FESTIVALS = Object.keys(SCENES);
 let live = null;
 export const endFestival = () => { clearInterval(live?.timer); clearTimeout(live?.end); live?.el.remove(); live = null; };
@@ -79,7 +64,7 @@ export function festival(kind, { name, eyebrow = '', ...o }) {
   if (!SCENES[kind]) return; endFestival(); document.querySelector('#fx .party')?.remove();
   const el = document.createElement('div'), c = document.createElement('canvas'), calm = still(); el.className = `festival f-${kind}${calm ? ' quiet' : ''}`; el.dataset.kind = kind; if (o.color) el.style.setProperty('--c', o.color);
   c.width = c.height = N; el.append(c); el.insertAdjacentHTML('beforeend', `<p class="eyebrow">${esc(eyebrow)}</p><p class="big">${esc(name)}</p>`); el.setAttribute('role', 'status'); $('#fx').append(el);
-  const pen = c.getContext('2d'), draw = i => { g = pen; g.clearRect(0, 0, N, N); SCENES[kind](i / STEPS, o); }; let i = calm ? Math.round(STEPS * .74) : 0; draw(i);
+  const pen = c.getContext('2d'), draw = i => { dip(pen); pen.clearRect(0, 0, N, N); SCENES[kind](i / STEPS, o); }; let i = calm ? Math.round(STEPS * .74) : 0; draw(i);
   live = { el, timer: calm ? 0 : setInterval(() => { if (++i > STEPS) return clearInterval(live?.timer); draw(i); }, STEP), end: setTimeout(endFestival, calm ? 2200 : STEPS * STEP + 350) };
 }
 // Things a player now owns that were not theirs a moment ago: the best of them sets the scene.

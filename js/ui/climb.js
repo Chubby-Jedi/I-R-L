@@ -11,6 +11,7 @@ import { EFFORTS } from '../data/config.js';
 import { ROAD, STOPS, TRAILS } from '../data/trails.js';
 import { bar, emblem, pressed } from './parts.js';
 import { picture } from './badges.js';
+import { milestone } from './festival.js';
 
 // A tier's place on its path decides its medal: copper, silver, gold, amethyst, sunfire.
 export const TIER_RANK = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
@@ -73,12 +74,12 @@ export function pathSheet(s, id, now) {
   <div class="acts"><button class="btn" data-act="follow" data-id="${id}" ${pressed(following)}>${icon('pin')}${following ? 'Pinned to Home' : 'Pin to Home'}</button><button class="btn" data-act="hidepath" data-id="${id}" ${pressed(away)}>${icon(away ? 'eye' : 'eyeoff')}${away ? 'Show again' : 'Not for me'}</button></div>`;
 }
 
-// The moment itself: the new medal lands in the middle of the screen with light behind it, says its line, and leaves by itself.
+// The moment itself: the category's own scene plays, the new medal lands in front of it, the card says its line, and leaves by itself.
 // It never covers a button for longer than a breath, and a tap goes straight through it.
 export function tierUp(s, tiers) {
   const t = tiers.at(-1), p = t.path, next = currentTier(s, p), el = document.createElement('div');
   el.className = `tierup k-${TIER_RANK[t.n - 1]} ${next ? '' : 'roadsend'}`; el.setAttribute('role', 'status'); el.style.setProperty('--c', CATEGORIES[p.cat].color);
-  el.innerHTML = `<span class="tierart"><span class="beams"></span>${tierBadge(t)}<span class="motes" aria-hidden="true">${[...Array(next ? 10 : 18)].map((_, i) => `<i style="--a:${i * (next ? 36 : 20)}deg"></i>`).join('')}</span></span>
+  el.innerHTML = `<span class="tierart scene"><canvas aria-hidden="true"></canvas>${tierBadge(t)}</span>
   <p class="eyebrow">${next ? `Tier ${t.n} finished` : 'Path complete'}</p><p class="big">${esc(p.name)}</p><p>${prize(tiers.reduce((n, x) => n + x.prize, 0))}</p>${next ? `<p class="unlocks">Now open: ${esc(tierText(s, next))}</p>` : '<p class="unlocks">Every tier is yours</p>'}`;
-  $('#fx .tierup')?.remove(); $('#fx').append(el); setTimeout(() => el.remove(), still() ? 2800 : 2400);
+  $('#fx .tierup')?.remove(); $('#fx').append(el); milestone(el.querySelector('canvas'), p.cat, CATEGORIES[p.cat].color); setTimeout(() => el.remove(), still() ? 2800 : 2400);
 }
