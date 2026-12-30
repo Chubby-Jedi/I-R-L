@@ -13,7 +13,7 @@ import { owns, grantTitles } from './game.js';
 import { cleanColors } from './colors.js';
 import { freshMore, cleanMore } from './more.js';
 import { GOODS } from '../data/goods.js';
-import { settleWishes } from './wishes.js';
+import { goalOf, settleWishes } from './wishes.js';
 import { REFERRALS } from '../data/referrals.js';
 
 const APP = 'i-r-l';
@@ -134,9 +134,9 @@ export function validate(raw) {
   if (isObj(raw.fellowship)) s.fellowship = { wins: int(raw.fellowship.wins, 0, 1e4) };
   if (isObj(raw.bought)) for (const id of s.purchased) if (okTime(raw.bought[id])) s.bought[id] = raw.bought[id];
   if (isObj(raw.wishes)) {
-    const real = v => (Array.isArray(v) ? v : []).filter(id => has(BY_ID, id)), w = s.wishes;
+    const real = v => (Array.isArray(v) ? v : []).filter(id => goalOf(id)), w = s.wishes;
     w.ids = uniq(real(raw.wishes.ids)).slice(0, LIMITS.wishes); w.main = w.ids.includes(raw.wishes.main) ? raw.wishes.main : w.ids[0] ?? null;
-    if (Array.isArray(raw.wishes.got)) w.got = raw.wishes.got.filter(g => isObj(g) && has(BY_ID, g.id) && okTime(g.t)).map(g => ({ id: g.id, t: g.t })).slice(-LIMITS.wishes);
+    if (Array.isArray(raw.wishes.got)) w.got = raw.wishes.got.filter(g => isObj(g) && goalOf(g.id) && okTime(g.t)).map(g => ({ id: g.id, t: g.t })).slice(-LIMITS.wishes);
   }
   s.colors = cleanColors(raw.colors);
   if (Array.isArray(raw.titles)) s.titles = uniq(['newcomer', ...raw.titles.filter(t => has(TITLE, t))]);

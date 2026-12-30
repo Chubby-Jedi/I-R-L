@@ -30,14 +30,14 @@ const hero = (coins = 0, xp = 0) => Object.assign(newSave(NOW), { onboarded: tru
 // ---- saves
 test('a save from before all this loads with quiet defaults, and nothing in it changes', () => {
   const s = hero(321, 800); complete(s, 'dishes', NOW - DAY); s.purchased.push('hat-tophat'); const old = structuredClone(s); for (const k of ['stronghold', 'journal', 'pets', 'plans']) delete old[k];
-  const next = validate(structuredClone(old)); assert.deepEqual([next.stronghold, next.journal, next.pets, next.plans], [{ rooms: {}, shared: false }, { due: {}, focus: { day: '', ids: [] } }, { wear: {} }, []]);
+  const next = validate(structuredClone(old)); assert.deepEqual([next.stronghold, next.journal, next.pets, next.plans], [{ rooms: {}, shared: false, home: null }, { due: {}, focus: { day: '', ids: [] } }, { wear: {} }, []]);
   for (const k of ['coins', 'xp', 'purchased', 'history', 'equipped', 'catXp', 'tiers', 'titles', 'achievements', 'outfits']) assert.deepEqual(next[k], old[k], k);
 });
 test('the new parts survive a save and a reload, and nonsense in them is dropped', () => {
   const s = hero(5000, 9000); assert.ok(buy(s, 'gear-bow', NOW).ok); s.pets.wear['pet-cat'] = 'gear-bow'; setDue(s, 'dishes', dayKey(NOW + DAY), NOW); toggleFocus(s, 'dishes', NOW); savePlan(s, 'Someday', { ...s.equipped, back: 'back-royal' in BY_ID ? 'back-royal' : 'set-royal-cape' }); s.stronghold.shared = true; furnish(s, 'hearth', standing(s, 'hearth'));
   const back = validate(structuredClone(s)); for (const k of ['stronghold', 'journal', 'pets', 'plans']) assert.deepEqual(back[k], s[k], k);
   Object.assign(s, { stronghold: { rooms: { hearth: { rug: 'constructor', window: 'dec-rug-rag' }, moon: {} }, shared: 'yes' }, journal: { due: { dishes: { day: '2027-02-31', set: 1 }, __proto__x: 4 }, focus: { day: 'x', ids: 'all' } }, pets: { wear: { 'pet-cat': 'toString', dog: 'gear-bow' } }, plans: [{ id: 'a b' }, null, { id: 'ok', equipped: { hat: 'pet-cat', shirt: 7 } }] });
-  const n = validate(structuredClone(s)); assert.deepEqual(n.stronghold, { rooms: {}, shared: false }); assert.deepEqual(n.journal, { due: {}, focus: { day: '', ids: [] } }); assert.deepEqual(n.pets.wear, {}); assert.equal(n.plans.length, 1); assert.equal(n.plans[0].equipped.hat, null); assert.equal(n.plans[0].equipped.shirt, DEFAULT_EQUIP.shirt);
+  const n = validate(structuredClone(s)); assert.deepEqual(n.stronghold, { rooms: {}, shared: false, home: null }); assert.deepEqual(n.journal, { due: {}, focus: { day: '', ids: [] } }); assert.deepEqual(n.pets.wear, {}); assert.equal(n.plans.length, 1); assert.equal(n.plans[0].equipped.hat, null); assert.equal(n.plans[0].equipped.shirt, DEFAULT_EQUIP.shirt);
 });
 
 // ---- Stronghold

@@ -11,7 +11,7 @@ export const okDay = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) &
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 
 export const freshMore = () => ({
-  stronghold: { rooms: {}, shared: false }, // what stands where. A place that was never touched shows the room's starting piece
+  stronghold: { rooms: {}, shared: false, home: null }, // what stands where. A place that was never touched shows the room's starting piece. home: the room behind the hero on Home, or null for the chosen scene
   journal: { due: {}, focus: { day: '', ids: [] } }, // due: { activity: { day, set } }. A deed logged after `set` meets it
   pets: { wear: {} }, // which accessory each pet has on
   plans: [], // outfits put together in the dressing room, owned or not. skip: pieces left off the bill. set: the themed set it came from
@@ -24,7 +24,7 @@ export function cleanRooms(raw) {
   return rooms;
 }
 export function cleanMore(raw, s, cleanOutfit) {
-  if (isObj(raw.stronghold)) s.stronghold = { rooms: cleanRooms(raw.stronghold.rooms), shared: raw.stronghold.shared === true };
+  if (isObj(raw.stronghold)) s.stronghold = { rooms: cleanRooms(raw.stronghold.rooms), shared: raw.stronghold.shared === true, home: has(ROOM, raw.stronghold.home) ? raw.stronghold.home : null };
   if (isObj(raw.journal)) {
     if (isObj(raw.journal.due)) for (const [id, d] of Object.entries(raw.journal.due).slice(-LIMITS.due)) if (okId(id) && isObj(d) && okDay(d.day) && Number.isFinite(d.set) && d.set > 0) s.journal.due[id] = { day: d.day, set: d.set };
     const f = raw.journal.focus; if (isObj(f) && okDay(f.day) && Array.isArray(f.ids)) s.journal.focus = { day: f.day, ids: [...new Set(f.ids)].filter(okId).slice(0, LIMITS.focus) };

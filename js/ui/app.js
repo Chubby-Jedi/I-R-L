@@ -10,7 +10,7 @@ import { createLiveSocial } from '../social/live.js';
 import { createStore, cleanActivity, parseSave, newSave, resetCharacter } from '../core/save.js';
 import * as game from '../core/game.js';
 import * as quests from '../core/quests.js';
-import { featureWish, settleWishes, toggleWish } from '../core/wishes.js';
+import { featureWish, goalOf, saveFor, settleWishes, toggleWish } from '../core/wishes.js';
 import * as tiers from '../core/tiers.js';
 import { GOODS } from '../data/goods.js';
 import { SETS } from '../data/sets.js';
@@ -38,6 +38,7 @@ import { petActions } from './pets.js';
 import { journalActions } from './journal.js';
 import { dueList, setDue } from '../core/journal.js';
 import { strongholdActions } from './stronghold.js';
+import { liveIn } from '../core/stronghold.js';
 import { askSheet } from './challenges.js';
 import { boostSheet } from './boost.js';
 import { colorControls, colorName, colorSheet, colorStage, newDye } from './colors.js';
@@ -92,7 +93,7 @@ function act(fn, quiet = false) {
   if (r?.ok !== false) account?.soon();
   render();
   if (r?.ok === false) toast(r.error); else warnIfUnsaved();
-  const wish = granted.length && `${granted.map(id => BY_ID[id].name).join(', ')} ${granted.length > 1 ? 'are' : 'is'} yours`;
+  const wish = granted.length && `${granted.map(id => goalOf(id).name).join(', ')} ${granted.length > 1 ? 'are' : 'is'} yours`;
   if (wish && quiet) r.wish = wish; else if (wish) toast('Wish granted', wish + '.', null, 5000, '', 'win');
   return r;
 }
@@ -402,7 +403,21 @@ const actions = {
   wishes: () => openSheet(view.wishSheet(store.state)),
   // The heart. Only the hearts on screen change, so a long shop list stays exactly where it is.
   wish: d => { const r = act(s => toggleWish(s, d.id)); if (!r.ok) return; if ($('#sheet [data-item]')?.dataset.item === d.id) { const y = scroller().scrollTop; openSheet(view.itemSheet(store.state, d.id)); scroller().scrollTop = y; $('#sheet [data-act=wish]')?.focus({ preventScroll: true }); } toast(r.on ? 'Added to your wishlist' : 'Taken off your wishlist', r.main ? 'It is featured on Home.' : '', null, 2500); },
-  unwish: d => { act(s => toggleWish(s, d.id)); openSheet(view.wishSheet(store.state)); }, feature: d => { const r = act(s => featureWish(s, d.id)); if (r.ok) { openSheet(view.wishSheet(store.state)); toast('Featured on Home', BY_ID[d.id].name, null, 2500); } },
+  unwish: d => { act(s => toggleWish(s, d.id)); openSheet(view.wishSheet(store.state)); }, feature: d => { const r = act(s => featureWish(s, d.id)); if (r.ok) { openSheet(view.wishSheet(store.state)); toast('Featured on Home', goalOf(d.id).name, null, 2500); } },
+  // Make something the goal on Home, or take it off again. The sheet it was pressed in stays open and where it was.
+  goalset: d => {
+    const off = store.state.wishes.main === d.id, r = act(s => off ? toggleWish(s, d.id) : saveFor(s, d.id)); if (r.ok === false) return;
+    const b = $(`#sheet [data-act=goalset][data-id="${CSS.escape(d.id)}"]`); if (b) { const t = document.createElement('template'); t.innerHTML = view.goalButton(store.state, d.id); b.replaceWith(t.content); $(`#sheet [data-act=goalset][data-id="${CSS.escape(d.id)}"]`)?.focus({ preventScroll: true }); }
+    toast(off ? 'No longer your goal' : 'Your new goal', off ? '' : `${goalOf(d.id).name} is on Home now.`, null, 2500);
+  },
+  // From a goal to the place where it can be had.
+  goalgo: d => {
+    const g = goalOf(d.id); if (!g) return; if (g.kind === 'item') return actions.view(d);
+    const go = (hash, then) => { if (sheetOpen()) closeSheet(); if (location.hash === `#${hash}`) return then(); addEventListener('hashchange', () => setTimeout(then), { once: true }); location.hash = hash; };
+    if (g.kind === 'set') return go('sets', () => actions.setview({ id: g.set }));
+    if (g.kind === 'room') return go('stronghold', () => { actions.holdroom({ id: g.c.room }); actions.holdpeek({ id: g.id }); });
+    if (store.state.equipped.pet) { actions.pet(); actions.petwear({ id: g.id }); $('#sheet .chosen')?.scrollIntoView({ block: 'center' }); } else { toast('This needs a pet', 'Accessories are tried on together with a pet. Take one along first.', null, 4500); ui.slot = 'pet'; location.hash = 'avatar'; }
+  },
   view: d => openSheet(view.itemSheet(store.state, d.id)),
   closer: d => { ui.closer = { how: d.key || 'item', zoom: 1 }; openSheet(view.closerSheet(store.state, d.id, ui.closer)); },
   zoom: d => { ui.closer.zoom = Math.max(1, Math.min(4, ui.closer.zoom + Number(d.key))); openSheet(view.closerSheet(store.state, d.id, ui.closer)); const box = $('#sheet .closer'); box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2; box.scrollTop = (box.scrollHeight - box.clientHeight) / 2; ($(`#sheet [data-act=zoom][data-key="${d.key}"]:not(:disabled)`) ?? $('#sheet [data-act=zoom]:not(:disabled)'))?.focus({ preventScroll: true }); },
@@ -412,7 +427,7 @@ const actions = {
     toast(`${r.item.name} is yours`, [...r.ach.map(a => `Achievement: ${won(a)}`), ...r.titles.map(t => `New title: ${t.name}`)].join('. ') || worn(d.id) || 'Your hero is wearing it now.'); petFeels(['epic', 'legendary', 'mythic'].includes(r.item.rarity) ? 'party' : 'cheer'); $('.stage .hero')?.classList.add('cheer'); boughtParty([r.item], r.titles);
   },
   equip: d => {
-    const r = act(s => game.wear(s, d.id));
+    const r = act(s => { if (BY_ID[d.id]?.slot === 'background') liveIn(s, null); return game.wear(s, d.id); }); // choosing a scene takes the hero out of their room
     if (r.ok) { if (sheetOpen()) closeSheet(); const hid = worn(d.id); toast(`${BY_ID[d.id].name} equipped`, hid, null, hid ? 5000 : 2500); }
   },
   unequip: d => act(s => game.equip(s, d.key, null)),
@@ -479,7 +494,7 @@ document.addEventListener('change', async e => {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'new-name') actions['rename-yes'](); if (e.key === 'Enter' && e.target.id === 'log-q') { e.preventDefault(); $('#log-free [data-act=free]')?.focus(); $('#log-free')?.scrollIntoView({ block: 'nearest' }); } });
 // Artwork the player is likely to see next, fetched while nothing else is going on: what they own, then the pieces of their outfits, plans and wishes, the sets, and the first pages of the shop.
 const small = c => !c.pieces && !['background', 'aura'].includes(c.slot);
-const warmUp = () => { if (navigator.connection?.saveData) return; const s = store.state, mine = COSMETICS.filter(c => small(c) && c.rarity !== 'starter' && game.owns(s, c.id)); const soon = [...s.outfits, ...s.plans].flatMap(o => Object.values(o.equipped)).concat(s.wishes.ids, Object.values(SETS).flatMap(x => x.pieces)).map(id => BY_ID[id]).filter(c => c && small(c)); warm([...mine, ...soon, ...view.shopFirst(s, 60).filter(small)]); };
+const warmUp = () => { if (navigator.connection?.saveData) return; const s = store.state, mine = COSMETICS.filter(c => small(c) && c.rarity !== 'starter' && game.owns(s, c.id)); const soon = [...s.outfits, ...s.plans].flatMap(o => Object.values(o.equipped)).concat(s.wishes.ids.flatMap(id => goalOf(id)?.c.pieces ?? id), Object.values(SETS).flatMap(x => x.pieces)).map(id => BY_ID[id]).filter(c => c && small(c)); warm([...mine, ...soon, ...view.shopFirst(s, 60).filter(small)]); };
 addEventListener('hashchange', () => { hold(false); ui.shopMax = 48; if (tab() === 'fellowship') { sync(); if (ui.fel === 'invite') loadInvite(); } render(); scrollTo(0, 0); });
 // Another tab changed the save.
 addEventListener('storage', e => { if (e.key === (account?.key ?? SAVE_KEY) || e.key === null) { store.load(); shown.coins = store.state.coins; render(); } });

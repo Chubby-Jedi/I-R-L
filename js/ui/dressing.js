@@ -5,7 +5,8 @@ import { SETS } from '../data/sets.js';
 import { TITLES } from '../data/progression.js';
 import { LIMITS } from '../data/config.js';
 import { bill, within, dropPlan, onlySet, pieces, planSet, planState, sameLook, savePlan, setLook, setState, setsWith, withSet } from '../core/dressing.js';
-import { canWish, toggleWish, wished } from '../core/wishes.js';
+import { canWish, setGoal, toggleWish, wished } from '../core/wishes.js';
+import { goalButton } from './wishes.js';
 import { levelOf, owns } from '../core/game.js';
 import { lookOf } from '../core/colors.js';
 import { hero } from '../core/art.js';
@@ -77,7 +78,7 @@ export function setSheet(s, id) {
   <ul class="setpieces">${x.pieces.map(p => { const c = BY_ID[p], own = owns(s, p); return `<li class="k-${c.rarity} ${own ? 'have' : ''}"><button data-act="view" data-id="${p}" aria-label="${esc(c.name)}, ${own ? 'owned' : 'missing'}"><span class="pic">${preview(s, c)}${own ? icon('check') : ''}</span><b>${esc(c.name)}</b><small>${own ? 'Owned' : reason(s, c)}</small></button></li>`; }).join('')}</ul>
   ${x.scene ? `<button class="linkrow panel sceneline" data-act="view" data-id="${x.scene.id}"><span class="pic">${preview(s, x.scene)}</span><span class="grow"><b>${esc(x.scene.name)}</b><small>The scene behind it. Optional, not part of the set. ${owns(s, x.scene.id) ? 'Yours' : reason(s, x.scene)}</small></span></button>` : ''}
   <section class="panel setprize ${x.done ? 'got' : ''}"><h3>${x.done ? 'You earned' : 'For the whole set'}</h3><div class="prizes"><button class="setaura k-${aura.rarity}" data-act="view" data-id="${aura.id}" aria-label="Look at the aura ${esc(aura.name)}"><span class="pic">${preview(s, aura)}</span><span><b>${esc(aura.name)}</b><small>${RARITIES[aura.rarity].name} aura</small></span></button><p><b class="goldtext">"${esc(title.name)}"</b><small>${RARITIES[title.rarity].name} title</small></p></div></section>
-  ${x.done ? `<button class="btn good wide" data-act="setwear" data-id="${id}" ${glowing ? 'disabled' : ''}>${glowing ? 'You are wearing it' : wearing ? 'Put on its aura too' : 'Wear the whole set'}</button>${replaceButton(s, id)}` : `<button class="btn gold wide" data-act="settry" data-id="${id}">${icon('shirt')}Try it in the Dressing Room</button>`}<p class="soft">Pieces you already own count. Mix them with anything. A set changes how you look and nothing else.</p>`;
+  ${x.done ? `<button class="btn good wide" data-act="setwear" data-id="${id}" ${glowing ? 'disabled' : ''}>${glowing ? 'You are wearing it' : wearing ? 'Put on its aura too' : 'Wear the whole set'}</button>${replaceButton(s, id)}` : `<button class="btn gold wide" data-act="settry" data-id="${id}">${icon('shirt')}Try it in the Dressing Room</button>${goalButton(s, setGoal(id))}`}<p class="soft">Pieces you already own count. Mix them with anything. A set changes how you look and nothing else.</p>`;
 }
 export const setLine = (s, id) => setsWith(id).map(k => { const x = setState(s, k); return `<button class="btn wide setlink" data-act="setview" data-id="${k}" style="--k:${x.color}">${icon('crown')}Part of the ${x.name} set <span class="num">${x.have.length}/${x.all}</span></button>`; }).join('');
 

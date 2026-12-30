@@ -15,7 +15,7 @@ export function nextUp(s, sum, max = 6) {
   for (const k in CATEGORIES) { const xp = s.catXp[k], lv = statOf(xp).level, t = TITLES.find(t => t.stat === k && t.level > lv); if (t && xp) add('stat', k, `${CATEGORIES[k].stat} ${t.level}`, xp, statXpAt(t.level), `the title "${t.name}"`); }
   const lv = levelOf(s.xp).level, h = Object.keys(heroAt).map(Number).filter(n => n > lv).sort((a, b) => a - b)[0]; if (h) add('hero', String(h), `Hero level ${h}`, lv, h, heroAt[h].prize, { item: heroAt[h].item });
   for (const id in SETS) { const n = SETS[id].pieces.filter(p => owns(s, p)).length; if (n) add('set', id, `The ${SETS[id].name} set`, n, SETS[id].pieces.length, `the title "${SETS[id].title}"`); }
-  if (s.wishes.main) { const w = wishState(s, s.wishes.main, sum), x = w.steps.find(q => !q.done) ?? w.steps[0]; if (x) add('wish', w.c.id, w.c.name, Math.min(x.value, x.target), x.target, 'your featured wish'); }
+  if (s.wishes.main) { const w = wishState(s, s.wishes.main, sum), x = w.steps.find(q => !q.done) ?? w.steps[0]; if (x) add('wish', w.id, w.name, Math.min(x.value, x.target), x.target, 'your featured wish'); }
   // The closest first, but no more than two of a kind, so the list never turns into one long column of the same thing.
   const seen = {}; return out.sort((a, b) => b.part - a.part).filter(x => (seen[x.kind] = (seen[x.kind] ?? 0) + 1) <= 2).slice(0, max);
 }

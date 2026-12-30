@@ -25,5 +25,11 @@ export function furnish(s, room, plan) {
   }
   s.stronghold.rooms[room] = next; return { ok: true };
 }
+// The room behind the hero on Home, or nothing when a scene is there. A room lost to an undo steps aside until it is back. Who may visit is another setting, and this one does not touch it.
+export const homeRoom = s => { const id = s.stronghold.home; return id && ROOM[id] && stageOf(s, id) ? id : null; };
+export function liveIn(s, room) {
+  if (room && (!ROOM[room] || !stageOf(s, room))) return fail('That room is not open yet.');
+  s.stronghold.home = room || null; return { ok: true };
+}
 // Starting pieces come with the house. They are counted apart from everything that was collected.
 export const holdings = s => { const list = DECOR.filter(c => c.rarity !== 'starter'); return { have: list.filter(c => owns(s, c.id)).length, all: list.length, starters: DECOR.length - list.length }; };

@@ -5,7 +5,7 @@ import { partsOf } from '../core/colors.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead } from './dom.js';
 import { setLine } from './dressing.js';
-import { heart, wishButton } from './wishes.js';
+import { goalButton, heart, wishButton } from './wishes.js';
 import { ACH, card, figure, more, need, preview, pressed, rarityTag } from './parts.js';
 import { CROPS, hero, scene } from '../core/art.js';
 import { lookOf } from '../core/colors.js';
@@ -54,7 +54,7 @@ export function itemSheet(s, id) {
   // What would cover the piece is put aside on the picture only, and the page says so.
   const show = showOff(s.equipped, c), names = ids => ids.map(x => esc(BY_ID[x].name)).join(' and '), over = on ? coveredBy(s, c) : { by: [] }, aside = names(show.off),
     note = over.by.length ? `Right now ${over.all ? 'this is' : 'most of this is'} hidden under your ${names(over.by)}.` : aside && !on ? `Shown without your ${aside}, so you can see all of it.` : '', dye = own && partsOf(id) ? `<button class="btn wide" data-act="dye" data-id="${id}">${icon('palette')}Change colors</button>` : '';
-  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}</div><div class="underpic"><span class="trying">${own ? (on ? 'You are wearing this' : 'In your wardrobe') : 'Just trying it on'}</span><button class="chip small" data-act="closer" data-id="${id}">${icon('search')}Look closer</button></div>${note ? `<p class="soft aside">${icon('eye')}${note}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${own ? '' : heart(s, c, true)}${own || c.pieces ? '' : `<button class="btn wide" data-act="fitadd" data-id="${id}">${icon('shirt')}Add to the Dressing Room</button>`}${dye}${setLine(s, id)}`;
+  return `${sheetHead(c.name)}<div class="preview tallp framed k-${c.rarity}" data-item="${id}">${figure({ ...s, equipped: show.equipped }, `Your hero wearing ${esc(c.name)}`)}</div><div class="underpic"><span class="trying">${own ? (on ? 'You are wearing this' : 'In your wardrobe') : 'Just trying it on'}</span><button class="chip small" data-act="closer" data-id="${id}">${icon('search')}Look closer</button></div>${note ? `<p class="soft aside">${icon('eye')}${note}</p>` : ''}${c.desc ? `<p class="flavor">${esc(c.desc)}</p>` : ''}${facts}${set}${act}${own ? '' : `${heart(s, c, true)}${goalButton(s, id)}`}${own || c.pieces ? '' : `<button class="btn wide" data-act="fitadd" data-id="${id}">${icon('shirt')}Add to the Dressing Room</button>`}${dye}${setLine(s, id)}`;
 }
 
 // The artwork itself, as large as the player likes: the item alone, or up close on the hero. Nothing is bought or worn from here.

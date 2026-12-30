@@ -24,7 +24,7 @@ const pick = (id, label, value, rows) => `<label class="f">${label}<select id="$
 const search = (id, value, label) => `<input type="search" id="${id}" aria-label="${label}" placeholder="${label}" value="${esc(value)}" maxlength="40" autocomplete="off" enterkeyhint="search">`;
 const none = text => `<div class="panel empty"><p>${text}</p></div>`;
 
-const GO = { achievement: x => `data-act="toach" data-id="${x.id}"`, stat: x => `data-act="tostat" data-id="${x.id}"`, hero: x => x.item ? `data-act="view" data-id="${x.item}"` : 'data-act="totitles"', set: x => `data-act="setview" data-id="${x.id}"`, wish: x => `data-act="view" data-id="${x.id}"` }, MARK = { achievement: 'trophy', stat: 'star', hero: 'crown', set: 'shirt', wish: 'heart' };
+const GO = { achievement: x => `data-act="toach" data-id="${x.id}"`, stat: x => `data-act="tostat" data-id="${x.id}"`, hero: x => x.item ? `data-act="view" data-id="${x.item}"` : 'data-act="totitles"', set: x => `data-act="setview" data-id="${x.id}"`, wish: x => `data-act="goalgo" data-id="${x.id}"` }, MARK = { achievement: 'trophy', stat: 'star', hero: 'crown', set: 'shirt', wish: 'heart' };
 function overview(s, ui, now, sum) {
   const l = levelOf(s.xp), next = nextUp(s, sum), at = { day: dayKey(now), week: weekKey(now) }, steps = indexSteps(s), all = collection(s);
   const active = PATHS.filter(p => !s.paths.hidden.includes(p.id) && currentTier(s, p) && (s.paths.follow.includes(p.id) || s.tiers[p.tiers[0].key] || steps.get(p.id)?.length)).map(p => pathState(s, p, at, steps)).sort((a, b) => s.paths.follow.includes(b.p.id) - s.paths.follow.includes(a.p.id) || b.value / b.tier.need - a.value / a.tier.need);

@@ -1,13 +1,14 @@
 // The Stronghold screen: rooms, their upgrades, and decorating. What is being tried lives in ui.hold and is written to the save only by Save.
 import { festival } from './festival.js';
 import { ROOMS, ROOM, HOLD, KINDS, fits, slotsAt, stageId } from '../data/stronghold.js';
-import { RARITIES } from '../data/cosmetics.js';
-import { choices, furnish, holdings, nextStage, stageOf, standing } from '../core/stronghold.js';
+import { BY_ID, RARITIES } from '../data/cosmetics.js';
+import { choices, furnish, holdings, homeRoom, liveIn, nextStage, stageOf, standing } from '../core/stronghold.js';
 import { levelOf, owns, priceOf } from '../core/game.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead, openSheet, closeSheet, toast, $ } from './dom.js';
 import { bar, need, pressed } from './parts.js';
 import { decorPicture, emptyRoom, roomView } from './room.js';
+import { goalButton } from './wishes.js';
 
 export const freshHold = () => ({ room: 'hearth', edit: false, plan: null, slot: '', max: 24 });
 const cost = c => `${c.price.toLocaleString()} ${coin}<span class="sr"> coins</span>`;
@@ -46,7 +47,7 @@ export function stronghold(s, ui) {
   ${edit ? '' : roomTabs(s, h)}
   <div class="holdgrid ${edit ? 'editing' : ''}"><div class="roomwrap">${n ? roomView(h.room, n, placed, { who: edit ? null : s, label: `Your ${r.name}`, trying: tried.some(x => x.id === h.slot) ? h.slot : '', over: edit ? spots(r, h, n) : '' }) : roomView(h.room, 1, {}, { cls: 'shut', label: `${r.name}, not open yet`, over: `<span class="shutsign">${icon('lock')}<b>${r.name}</b><small>${missing(s, HOLD[stageId(r.id, 1)]) || 'Ready to open'}</small></span>` })}
   ${edit ? `<div class="acts holdacts"><button class="btn" data-act="holdcancel">Cancel</button><button class="btn gold" data-act="holdsave">${icon('check')}Save room</button></div>${chosen(s, h)}${tried.length ? `<small class="soft" role="status">${plural(tried.length, 'piece')} on trial. Saving keeps only what you own.</small>` : ''}`
-    : n ? `<div class="underpic"><span><b>${r.stages[n - 1][0]}</b> <small class="soft">${r.stages[n - 1][3]}</small></span><button class="btn gold" data-act="holdedit">${icon('hammer')}Decorate</button></div>` : ''}</div>
+    : n ? `<div class="underpic"><span><b>${r.stages[n - 1][0]}</b> <small class="soft">${r.stages[n - 1][3]}</small></span><button class="btn gold" data-act="holdedit">${icon('hammer')}Decorate</button></div><div class="acts holdhome"><button class="btn wide" data-act="holdlive" data-id="${homeRoom(s) === h.room ? '' : h.room}" ${pressed(homeRoom(s) === h.room)}>${icon(homeRoom(s) === h.room ? 'check' : 'home')}${homeRoom(s) === h.room ? 'Behind your hero on Home. Go back to a scene' : 'Use this room on Home'}</button></div>` : ''}</div>
   ${edit ? tray(s, h) : `<div class="list">${upgrade(s, h)}${reaching(s)}</div>`}</div></div>`;
 }
 // The next few decorations, best first: what can be bought this minute, then what is closest in coins, then what a level or two brings.
@@ -64,7 +65,7 @@ function reaching(s) {
 const peekSheet = (s, id) => {
   const c = HOLD[id], stop = missing(s, c), had = stageOf(s, c.room), placed = standing(s, c.room);
   return `${sheetHead(c.name)}${roomView(c.room, c.stage, placed, { label: `${c.name}, a look ahead` })}<p class="soft">${c.says} ${had ? `Everything you placed stays where it is. ${extra(c)}` : `It opens with ${plural(slotsAt(c.room, 1).length, 'place')} to decorate.`} It changes nothing about your rewards.</p>
-  ${owns(s, id) ? '<p class="goldtext">This is yours.</p>' : stop ? `<button class="btn wide" disabled>${icon('lock')}${cost(c)}. ${stop}</button>` : `<button class="btn gold wide" data-act="holdbuild" data-id="${id}">${had ? 'Upgrade' : 'Open'} for ${cost(c)}</button>`}<button class="btn wide" data-act="close">Not now</button>`;
+  ${owns(s, id) ? '<p class="goldtext">This is yours.</p>' : stop ? `<button class="btn wide" disabled>${icon('lock')}${cost(c)}. ${stop}</button>` : `<button class="btn gold wide" data-act="holdbuild" data-id="${id}">${had ? 'Upgrade' : 'Open'} for ${cost(c)}</button>`}${goalButton(s, id)}<button class="btn wide" data-act="close">Not now</button>`;
 };
 const shareSheet = s => `${sheetHead('Who can visit?')}<p>Friends in your Fellowship can look at your rooms when this is on. They see the rooms and what stands in them, and nothing about your coins or your tasks. Some pieces are rewards, so a visitor can tell you earned them.</p><label class="switch"><input type="checkbox" id="hold-share" ${s.stronghold.shared ? 'checked' : ''}>Friends can visit my Stronghold</label><button class="btn wide" data-act="close">Done</button>`;
 
@@ -97,6 +98,8 @@ export function strongholdActions({ ui, state, act, render, acquire, someone }) 
     holdbuy: async d => { const x = h(), r = await acquire(d.id); if (!r?.ok) return; toast(`${HOLD[d.id].name} is yours`, 'Save the room to leave it standing here.', null, 4000); if (h() === x) again('[data-act=holdsave]'); },
     holdpeek: d => { if (HOLD[d.id]?.kind === 'room') openSheet(peekSheet(state(), d.id)); },
     holdbuild: async d => { const c = HOLD[d.id], r = await acquire(d.id); if (!r?.ok) return; closeSheet(); if (h().room !== c.room) ui.hold = { ...freshHold(), room: c.room }; render(); $('.roomview')?.classList.add('grand'); festival('room', { name: c.stage > 1 ? c.name : ROOM[c.room].name, eyebrow: c.stage > 1 ? 'Your room has grown' : 'A new room', stage: c.stage }); toast(c.stage > 1 ? `Behold the ${c.name}` : `${ROOM[c.room].name} opened`, c.stage > 1 ? 'Looks like you did something with your life.' : 'It is a little bare. Decorate has opinions about that.', null, 5000, '', 'win'); },
+    // Which room, or none, is behind the hero on Home. It says nothing about who may visit.
+    holdlive: d => { const r = act(s => liveIn(s, d.id)); if (r?.ok === false) return; toast(d.id ? `Home is now the ${ROOM[d.id].name}` : 'Your scene is back on Home', d.id ? `Only you see this. Your rooms are ${state().stronghold.shared ? 'open to friends, as before' : 'still private'}.` : BY_ID[state().equipped.background]?.name ?? '', null, 3500); $(`[data-act=holdlive]`)?.focus({ preventScroll: true }); },
     holdshare: () => openSheet(shareSheet(state())),
     visit: d => { const p = someone(d.id); if (p?.hold) openSheet(visitSheet(p, d.key)); },
   };

@@ -235,7 +235,8 @@ export function owns(s, id) {
 }
 // Pieces already owned come off the price of a set.
 export const priceOf = (s, c) => Math.max(0, c.price - (c.pieces ?? []).reduce((n, id) => n + (owns(s, id) ? BY_ID[id].price : 0), 0));
-export const wearing = (s, c) => c.pieces ? c.pieces.every(id => s.equipped[BY_ID[id].slot] === id) : s.equipped[c.slot] === c.id;
+// A scene is not on show while the hero stands in a Stronghold room on Home, so it can be chosen again.
+export const wearing = (s, c) => c.slot === 'background' && s.stronghold?.home ? false : c.pieces ? c.pieces.every(id => s.equipped[BY_ID[id].slot] === id) : s.equipped[c.slot] === c.id;
 export function buy(s, id, now) {
   const c = BY_ID[id] ?? (Object.hasOwn(GOODS, id) ? GOODS[id] : null);
   if (!c) return fail('That item does not exist.');

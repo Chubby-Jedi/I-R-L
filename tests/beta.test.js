@@ -54,7 +54,7 @@ test('a preview changes nothing: not the outfit, not the coins, not what is owne
 
 test('the canvas-free decoder reads every picture exactly like the canvas would', async () => {
   const real = globalThis.fetch; globalThis.fetch = async u => { const b = readFileSync(u); return { arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
-  try { const all = readdirSync(PIX, { recursive: true }).filter(f => f.endsWith('.png')); assert.ok(all.length > 600);
+  try { const all = readdirSync(PIX, { recursive: true }).filter(f => f.endsWith('.png') && !/(^|[/\\])hold[/\\]/.test(f)); assert.ok(all.length > 600); // furniture is shown by the browser itself, never repainted
     for (const f of all) { const u = new URL(f, PIX), a = await unpack(u), b = readPng(readFileSync(u)); assert.deepEqual([a.w, a.h], [b.w, b.h], f); for (let i = 0; i < b.px.length; i++) if ((b.px[i] >>> 24 < 128 ? 0 : b.px[i]) !== a.px[i]) assert.fail(f); }
   } finally { globalThis.fetch = real; }
 });
