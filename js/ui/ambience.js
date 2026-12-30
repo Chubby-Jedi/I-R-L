@@ -77,7 +77,7 @@ function disc(g, x, y, r) { for (let j = -r; j <= r; j += 2) { const half = Math
 
 export const air = id => AMBIENCE[id] ? `<canvas class="scene pix air" data-air="${id}" width="${W * FINE}" height="${H * FINE}" aria-hidden="true"></canvas>` : '';
 export function paintAir(c, t) {
-  const g = c.getContext('2d'); g.setTransform(FINE, 0, 0, FINE, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.clearRect(0, 0, W, H); const img = c.previousElementSibling;
+  const g = c.getContext('2d'); g.setTransform(FINE, 0, 0, FINE, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.clearRect(0, 0, W, H); const img = c.parentElement?.querySelector(':scope > img.scene');
   for (const [name, options] of AMBIENCE[c.dataset.air] ?? []) { g.globalAlpha = 1; EFFECT[name](g, t, options, img); }
 }
 // As often as ui/clock.js allows, only for what is on screen, and never behind an open dialog. With reduced motion, one calm frame and then nothing.

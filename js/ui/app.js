@@ -28,6 +28,7 @@ import { setGraphics } from './graphics.js';
 import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core/custom.js';
 import { PLAN } from './weekly.js';
 import { startAmbience } from './ambience.js';
+import { startEven } from './even.js';
 import { coinSources, won } from './parts.js';
 import { SPENDS, aimedAt, afterPress, did, hold, isPressed, pressDone, sameSpot, settled, stray, tookMoves } from './steady.js';
 import { boughtParty, party, partyLine } from './party.js';
@@ -589,7 +590,7 @@ async function boot() {
 
 addEventListener('pointerdown', () => { const el = $('#fx .tierup'); if (el) el.classList.add('leaving'); }, true); // the medal gets out of the way of the next tap
 startHeroes();
-startAmbience();
+startAmbience(); startEven();
 startRoomLife();
 render();
 if (!landing()) sync();
