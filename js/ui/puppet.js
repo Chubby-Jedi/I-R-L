@@ -30,7 +30,7 @@ function cut(px, k, top = HEADROOM, keep) {
 }
 // A piece of a part, in its own pixels: columns a to b and rows c to d, without the air at its sides.
 function piece(g, p, a, b, c, d) {
-  if (!p.airy || d - c <= BAND) { const [u, v] = d - c > BAND * 2 ? [0, p.w] : reachOf(p, c, d); a = Math.max(a, u); b = Math.min(b, v); if (b > a) g.drawImage(p.s, a * p.k, c * p.k, (b - a) * p.k, (d - c) * p.k, p.x + a, p.y + c, b - a, d - c); return; }
+  if (!p.airy || d - c <= BAND) { const [u, v] = !p.runs || d - c > BAND * 2 ? [0, p.w] : reachOf(p, c, d); a = Math.max(a, u); b = Math.min(b, v); if (b > a) g.drawImage(p.s, a * p.k, c * p.k, (b - a) * p.k, (d - c) * p.k, p.x + a, p.y + c, b - a, d - c); return; }
   for (let y = c; y < d;) { const n = Math.floor(y / BAND), end = Math.min(d, (n + 1) * BAND), last = Math.min(d, end + 1), u = Math.max(a, p.runs[n * 2]), v = Math.min(b, p.runs[n * 2 + 1]); if (v > u) g.drawImage(p.s, u * p.k, y * p.k, (v - u) * p.k, (last - y) * p.k, p.x + u, p.y + y, v - u, last - y); y = end; }
 }
 function reachOf(p, c, d) { let a = p.w, b = 0; for (let n = Math.floor(c / BAND); n <= Math.min(p.runs.length / 2 - 1, Math.floor((d - .01) / BAND)); n++) { a = Math.min(a, p.runs[n * 2]); b = Math.max(b, p.runs[n * 2 + 1]); } return [a, b]; }

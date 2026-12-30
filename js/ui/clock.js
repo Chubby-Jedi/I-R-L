@@ -22,7 +22,7 @@ function tick(now) {
 // Once a second: were many frames late? Two bad seconds in a row ease the load. It comes back after a good while, and each relapse makes that while longer.
 function judge(gap, now) {
   if (gap < 1000) gaps.push(gap); if (now - second < 1000) return; second = now; if (gaps.length < 6) { gaps = []; return; }
-  const usual = Math.max(TYPICAL, [...gaps].sort((a, b) => a - b)[gaps.length >> 2]), late = gaps.filter(g => g > usual * 1.7 + 2).length / gaps.length, slow = usual > 40; gaps = [];
+  const usual = Math.max(TYPICAL, [...gaps].sort((a, b) => a - b)[gaps.length >> 2]), late = gaps.filter(g => g > usual * 1.4 + 2).length / gaps.length, slow = usual > 40 || gaps.reduce((a, b) => a + b, 0) / gaps.length > 36; gaps = [];
   if (late > .16 || slow) { good = 0; if ((++bad >= 2 || slow) && load < 4) { load++; bad = 0; patience = Math.min(60, patience * 1.6); show(); } } else { bad = 0; if (late < .04 && ++good >= patience && load) { load--; good = 0; show(); } }
 }
 const show = () => { document.documentElement.dataset.strain = load; };
