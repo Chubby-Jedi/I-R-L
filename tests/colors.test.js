@@ -25,7 +25,8 @@ function sameShading(a, b, name, least = 60) {
   for (let i = 0; i < a.length; i++) { if (!a[i] !== !b[i]) assert.fail(name + ' changed the shape'); if (a[i] === b[i]) continue; n++; const t = to.get(a[i]); if (t === undefined) to.set(a[i], b[i]); else if (t !== b[i]) assert.fail(name + ' painted one tone two ways'); }
   assert.ok(n >= least, `${name}: only ${n} pixels took the color`); return n;
 }
-const mostly = (before, px, color, name, share = .7) => { let n = 0, hit = 0; for (let i = 0; i < px.length; i++) if (px[i] !== before[i]) { n++; if (IS[color](rgb(px[i]))) hit++; } assert.ok(hit / n > share, `${name} looks ${color} in ${Math.round(hit / n * 100)}%`); };
+// Outlines are the darkest tone of their own piece, nearly black on any color, so they do not count.
+const mostly = (before, px, color, name, share = .7) => { let n = 0, hit = 0; for (let i = 0; i < px.length; i++) if (px[i] !== before[i] && lum(px[i]) > 60) { n++; if (IS[color](rgb(px[i]))) hit++; } assert.ok(hit / n > share, `${name} looks ${color} in ${Math.round(hit / n * 100)}%`); };
 
 test('red, blue, white and green recolor every hairstyle and keep its shading', () => {
   for (const hair of styles) {
@@ -87,5 +88,5 @@ test('colors survive saving, loading, a friend\'s screen and random rolls', () =
   const s = newSave(); Object.assign(s.look, { hair: FLAME, fireColor: BLUE, hairColor: BLUE, hairMix: 'tips', hairColor2: GREEN, beard: 'beard', beardColor: WHITE, horns: 'ram' }); setHornColor(s, '#a9d8ee'); const v = validate(JSON.parse(JSON.stringify(s)));
   assert.deepEqual(v.look, s.look); assert.deepEqual(v.colors, { 'horns-ram': ['#a9d8ee'] }); assert.deepEqual(cleanColors(wornColors(v)), v.colors); assert.deepEqual(draw(lookOf(v)), draw(lookOf(s)));
   assert.equal(cleanLook({ ...s.look, fireColor: 'url(x)' }).fireColor, 'original'); for (let i = 0; i < 50; i++) { const l = reroll(s.look, { locks: { fireColor: true } }); assert.equal(l.fireColor, BLUE); }
-  assert.equal(new Set(rampFor('hair', WHITE).map(String)).size, 10);
+  assert.equal(new Set(rampFor('hair', WHITE).map(String)).size, 19);
 });

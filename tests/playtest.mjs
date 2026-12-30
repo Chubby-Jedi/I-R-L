@@ -37,7 +37,7 @@ async function clicks(name, size) {
     await go(p, 'activities'); await slowPress(p, p.locator('#main [data-act=pinsheet]').first()); if (!await p.locator('#sheet').evaluate(d => d.open)) lost.push('pin'); await shut(p); await p.waitForTimeout(600);
     await slowPress(p, p.locator('#main [data-act=cat][data-id=health]').first()); if (await p.locator('#main [data-act=cat][data-id=health][aria-pressed=true]').count() !== 1) lost.push('category');
     await go(p, 'avatar'); await slowPress(p, p.locator('.doll [data-act=slot][data-id=hat]')); await p.waitForTimeout(600); await slowPress(p, p.locator('#main [data-act=equip][data-id=hat-wizard]')); if ((await save(p)).equipped.hat !== 'hat-wizard') lost.push('equip');
-    await slowPress(p, p.locator('#nav a[href="#progress"]')); if (await p.evaluate(() => location.hash) !== '#progress') lost.push('navigation');
+    await slowPress(p, p.locator('.subnav a[href="#progress"]')); if (await p.evaluate(() => location.hash) !== '#progress') lost.push('navigation');
     assert.deepEqual(lost, []);
   });
   await test('Equip on an item page works for someone who is quick', async () => {
@@ -45,7 +45,7 @@ async function clicks(name, size) {
     await tap(p.locator('#main [data-act=view][data-id=hat-wool]').first()); await p.waitForTimeout(300); await tap(p.locator('#sheet [data-act=equip]')); await p.waitForTimeout(100); assert.equal((await save(p)).equipped.hat, 'hat-wool');
   });
   await test('a double tap on an item in the shop still never buys it', async () => {
-    await go(p, 'shop'); const n = (await save(p)).purchased.length, l = p.locator('#main [data-act=view]').nth(4); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await go(p, 'shop'); const n = (await save(p)).purchased.length, l = p.locator('#main [data-act=try]').nth(4); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
     for (let i = 0; i < 3; i++) { if (size[1].hasTouch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await p.waitForTimeout(110); } assert.equal((await save(p)).purchased.length, n);
   });
   await test('five fast taps on Buy buy once and pay once', async () => {
@@ -106,7 +106,7 @@ async function features(name, size) {
     await go(p, 'shop'); const id = await p.locator('#main .item [data-act=wish]').first().getAttribute('data-id');
     await tap(p.locator(`#main .item [data-act=wish][data-id="${id}"]`)); await tap(p.locator('#main .item [data-act=wish]').nth(3)); let s = await save(p); assert.equal(s.wishes.ids.length, 2); assert.equal(s.wishes.main, id);
     await go(p, 'home'); const card = p.locator('#main .wishcard').first(); assert.match(await card.innerText(), /100/); assert.ok(await card.locator('canvas').count()); await p.reload(); await p.waitForTimeout(500); assert.equal((await save(p)).wishes.main, id, 'kept after a reload');
-    await patch(p, { coins: 9000 }); await go(p, 'shop'); await tap(p.locator(`#main .item .pic[data-id="${id}"], #main .item [data-id="${id}"].pic`).first()); await p.waitForTimeout(700); await tap(p.locator('#sheet [data-act=buy]').first()); await p.waitForTimeout(200); const sure = p.locator('#sheet [data-act=buy-yes], #sheet [data-act=buy]'); if (!(await save(p)).purchased.includes(id) && await sure.count()) await tap(sure.first()); await p.waitForTimeout(500);
+    await patch(p, { coins: 9000 }); await go(p, 'shop'); await tap(p.locator(`#main .item .pic[data-id="${id}"], #main .item [data-id="${id}"].pic`).first()); await p.waitForTimeout(700); await tap(p.locator('.fitting [data-act=view]')); await p.waitForTimeout(700); await tap(p.locator('#sheet [data-act=buy]').first()); await p.waitForTimeout(200); const sure = p.locator('#sheet [data-act=buy-yes], #sheet [data-act=buy]'); if (!(await save(p)).purchased.includes(id) && await sure.count()) await tap(sure.first()); await p.waitForTimeout(500);
     s = await save(p); assert.ok(s.purchased.includes(id)); assert.ok(!s.wishes.ids.includes(id)); await go(p, 'shop'); assert.equal(await p.locator(`#main .item [data-id="${id}"]`).count(), 0, 'owned items leave the shop');
   });
   await test('Leisure alone gives Leisure only, new suggestions keep finished work, and pins stay', async () => {

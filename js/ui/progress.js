@@ -67,7 +67,7 @@ const history = (s, f, now) => { const any = f.q || f.cat || f.from || f.to, max
 
 export function progress(s, ui, now) {
   const f = ui.prog ??= freshProgress(), sum = summarize(s);
-  return `<div class="page"><div class="head"><h1>Progress</h1><span class="headbtns"><a class="btn" href="#paths">${icon('peak')}Paths</a><a class="btn" href="#journal">${icon('scroll')}Journal</a></span></div>
+  return `<div class="page"><div class="head"><h1>Progress</h1></div>
   <div class="hometabs parts" role="group" aria-label="Parts of your progress">${PARTS.map(([k, n]) => `<button data-act="ptab" data-id="${k}" ${pressed(f.part === k)}>${n}</button>`).join('')}</div>
   ${{ overview: () => overview(s, ui, now, sum), stats: () => stats(s, ui), achievements: () => achievements(s, f, sum), titles: () => titles(s, f), history: () => history(s, f, now) }[f.part]()}</div>`;
 }

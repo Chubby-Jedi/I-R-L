@@ -34,12 +34,22 @@ export function shopList(s, ui) {
   <h2 class="mini">Rarity</h2><div class="chips" role="group" aria-label="Rarity"><button class="chip" data-act="rarity" data-id="all" ${pressed(ui.rarity === 'all')}>Any</button>${tiers.map(([k, n, count]) => `<button class="chip k-${k}" data-act="rarity" data-id="${k}" ${pressed(ui.rarity === k)}><i class="gemdot"></i>${n} <span class="num count">${count}</span></button>`).join('')}</div></div>
   ${ui.shop === 'earned' || ui.rarity === 'mythic' ? '<p class="soft">Coins cannot buy these. Each one waits at a stat milestone, a level or an achievement.</p>' : ''}
   <p class="sr" role="status">${filtered ? plural(list.length, 'item') : ''}</p>
-  ${list.length ? `<ul class="items">${list.slice(0, ui.shopMax).map(c => card(s, c)).join('')}</ul>${more('shopmore', list.length - ui.shopMax)}` : none()}`;
+  ${list.length ? `<ul class="items">${list.slice(0, ui.shopMax).map(c => tile(s, c, ui.tryOn)).join('')}</ul>${more('shopmore', list.length - ui.shopMax)}` : none()}`;
 }
-export const shop = (s, ui) => `<div class="page"><div class="head"><h1>Shop</h1><span class="headbtns">${wishButton(s)}<a class="btn" href="#avatar">${icon('helm')}What I own</a></span></div>
-  <div class="searchline"><input type="search" id="shop-q" aria-label="Search the shop" placeholder="Search items" value="${esc(ui.shopQ)}" maxlength="40" autocomplete="off" enterkeyhint="search"><button class="chip" data-act="afford" ${pressed(ui.afford)}>${coin}Affordable only</button></div>
-  <div id="shop-list" class="list">${shopList(s, ui)}</div></div>`;
+// The fitting room above the shelves: the hero in whatever was tapped last, with its price beside it.
+export function fitting(s, ui) {
+  const c = BY_ID[ui.tryOn], own = c && owns(s, c.id), price = c && priceOf(s, c), short = c && price - s.coins, shut = c && (c.reward || levelOf(s.xp).level < c.level);
+  const say = !c ? '' : own ? 'Yours' : shut ? need(c.reward ?? { level: c.level }) : short > 0 ? `${short.toLocaleString()} more coins to go` : '';
+  const act = !c ? '' : own ? (wearing(s, c) ? '<span class="on">Equipped</span>' : `<button class="btn good" data-act="equip" data-id="${c.id}">Equip</button>`) : shut || short > 0 ? '' : `<button class="btn gold" data-act="buy" data-id="${c.id}" aria-label="Buy ${esc(c.name)} for ${price} coins">Buy ${price.toLocaleString()} ${coin}</button>`;
+  return `<section class="stage fitting ${c ? `k-${c.rarity}` : ''}" aria-label="Fitting room">${figure(c ? { ...s, equipped: showOff(s.equipped, c).equipped } : s, c ? `Your hero trying on ${esc(c.name)}` : 'Your hero')}
+  <div class="fitbar">${c ? `<div class="grow"><small class="rar">${RARITIES[c.rarity].name}</small><b>${esc(c.name)}</b>${say ? `<small>${say}</small>` : ''}</div><button class="btn" data-act="view" data-id="${c.id}">Details</button>${act}` : '<p class="grow">Tap anything to try it on.</p>'}</div></section>`;
+}
+export const shop = (s, ui) => `<div class="page shoppage"><h1 class="sr">Shop</h1>${fitting(s, ui)}<div class="shelves">
+  <div class="searchline"><input type="search" id="shop-q" aria-label="Search the shop" placeholder="Search items" value="${esc(ui.shopQ)}" maxlength="40" autocomplete="off" enterkeyhint="search"><button class="chip" data-act="afford" ${pressed(ui.afford)}>${coin}<span>Affordable<span class="wideonly"> only</span></span></button>${wishButton(s)}</div>
+  <div id="shop-list" class="list">${shopList(s, ui)}</div></div></div>`;
 
+// One thing on a shelf: its picture, its rarity and its price. The name is on the fitting bar and read out here.
+const tile = (s, c, now) => { const price = priceOf(s, c), locked = c.reward || levelOf(s.xp).level < c.level; return `<li class="item tile k-${c.rarity}"><button class="pic ${locked ? 'locked' : ''}" data-act="try" data-id="${c.id}" ${pressed(now === c.id)} aria-label="Try on ${esc(c.name)}, ${RARITIES[c.rarity].name}, ${c.reward ? 'earned, never sold' : `${price} coins`}${!c.reward && locked ? `, opens at level ${c.level}` : ''}">${preview(s, c)}${locked ? icon('lock') : ''}<span class="tag"><i class="gemdot"></i><b class="num ${!locked && s.coins >= price ? '' : 'far'}">${c.reward ? 'Earned' : `${price.toLocaleString()} ${coin}`}</b></span></button>${heart(s, c)}</li>`; };
 const fact = (label, value, state = '') => `<div class="${state}"><dt>${label}</dt><dd>${value}</dd></div>`;
 export function itemSheet(s, id) {
   const c = BY_ID[id], own = owns(s, id), lv = levelOf(s.xp).level, on = wearing(s, c), price = priceOf(s, c), short = price - s.coins, tall = c.level > 1;

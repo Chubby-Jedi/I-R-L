@@ -62,7 +62,7 @@ async function tour(init, label) {
       await become(p, look, n % 2, '#home'); await p.waitForLoadState(); await look_(id, 'home');
       for (const [where, go] of [['avatar', () => p.evaluate(() => { location.hash = 'avatar'; })], ['slot', async () => { await p.locator('.doll [data-act=slot][data-id=hat]').click(); }], ['back', () => p.locator('.doll [data-act=slot][data-id=shirt]').click()],
         ['creator', async () => { await p.evaluate(() => scrollTo(0, 0)); await p.locator('[data-act=make]').first().click(); }], ['creator-face', () => p.locator('[data-act=section][data-id=face]').click()],
-        ['shop', () => p.evaluate(() => { location.hash = 'shop'; })], ['preview', async () => { await p.locator('#shop-list [data-act=view]').first().click(); }],
+        ['shop', () => p.evaluate(() => { location.hash = 'shop'; })], ['preview', async () => { await p.locator('#shop-list [data-act=try]').first().click(); await p.locator('.fitting [data-act=view]').click(); }],
         ['fellowship', async () => { await p.evaluate(() => { document.querySelector('#sheet [data-act=close]')?.click(); location.hash = 'fellowship'; }); }], ['profile', () => p.locator('[data-act=feltab][data-id=me]').click()]]) { await p.waitForTimeout(150); try { await go(); } catch (e) { bad.push(`${id} ${where}: ${e.message.split('\n')[0]}`); continue; } await look_(id, where); }
     }
     bad.push(...errors.map(e => 'page error: ' + e)); await c.close();

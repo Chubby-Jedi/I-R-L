@@ -22,6 +22,11 @@ const shot = async (p, n) => { if (shots) { await p.waitForTimeout(700); await p
 const local = p => p.evaluate(() => { const id = localStorage.getItem('irl.account'); return JSON.parse(localStorage.getItem(id ? 'irl.save3.' + id : 'irl.save3')); });
 const remote = async who => (await cloud.rpc(await cloud.user(who), 'my_account')).state;
 const signIn = async (p, who) => { cloud.state.next = who; await p.locator('.google:visible').first().click(); await p.waitForFunction(() => !location.search && document.querySelector('.google') === null || document.querySelector('dialog[open]')); };
+// Every screen is one place in the bar and then, for most, one tab under the heading. The tests take the same two steps as a player.
+const PLACE = { Home: 'Home', Activities: 'Quests', Journal: 'Quests', Paths: 'Quests', Avatar: 'Hero', Shop: 'Hero', 'Dressing Room': 'Hero', Sets: 'Hero', Collections: 'Hero', Progress: 'Hero', Stronghold: 'Realm', Fellowship: 'Realm' };
+const walk = async (p, n) => { await p.locator(`#nav [data-place=${PLACE[n].toLowerCase()}]`).click(); if (n !== 'Home') await p.locator('.subnav').getByRole('link', { name: n }).click(); };
+// In the shop the first tap puts a thing on and Details opens its page.
+const details = async (p, tile) => { await tile.click(); await p.locator('.fitting [data-act=view]').click(); };
 const calm = p => p.waitForSelector('#top .cloud.saved', { state: 'attached' });
 const begin = async (p, name) => { await p.fill('#hero-name', name); await p.click('[data-act=begin]'); await p.waitForTimeout(550); };
 const settled = async (p, who, test) => { for (let i = 0; i < 60; i++) { if (test(await remote(who))) return; await p.waitForTimeout(150); } throw new Error('the cloud never caught up'); };
@@ -56,13 +61,13 @@ await step('the reward claimed on one device cannot be claimed on the other', as
 });
 await step('a purchase and the new outfit reach the other device', async () => {
   const id = await cloud.user('ada'); await cloud.db.query(`update public.saves set extra_coins = extra_coins + 400, state = state || jsonb_build_object('coins', (state ->> 'coins')::int + 400), revision = revision + 1 where user_id = $1`, [id]);
-  await a.reload(); await calm(a); await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); await a.fill('#shop-q', 'top hat');
-  if (!await a.locator('dialog[open]').count()) await a.locator('.item [data-act=view][data-id=hat-tophat]').first().click(); const before = (await remote('ada')).coins; await a.evaluate(() => { const x = document.querySelector('dialog [data-act=buy]'); if (!x) throw new Error(document.querySelector('dialog').innerText); x.click(); x.click(); }); await a.getByText('is yours').waitFor(); await settled(a, 'ada', s => s.equipped.hat === 'hat-tophat');
+  await a.reload(); await calm(a); await walk(a, 'Shop'); await a.fill('#shop-q', 'top hat');
+  if (!await a.locator('dialog[open]').count()) await details(a, a.locator('.item [data-act=try][data-id=hat-tophat]').first()); const before = (await remote('ada')).coins; await a.evaluate(() => { const x = document.querySelector('dialog [data-act=buy]'); if (!x) throw new Error(document.querySelector('dialog').innerText); x.click(); x.click(); }); await a.getByText('is yours').waitFor(); await settled(a, 'ada', s => s.equipped.hat === 'hat-tophat');
   const now = await remote('ada'); assert.ok(now.purchased.includes('hat-tophat')); assert.ok(now.coins >= before - 150 && now.coins < before); await b.reload(); await calm(b); const s = await local(b); assert.equal(s.equipped.hat, 'hat-tophat'); assert.equal(s.coins, now.coins);
 });
 await step('a hybrid from the big creator survives a refresh and reaches the other device', async () => {
   const was = await remote('ada'), pick = async (tab, part, key, id) => { await a.click(`[data-act=section][data-id=${tab}]`); if (part) await a.click(`[data-act=part][data-id=${part}]`); await a.waitForTimeout(520); await a.click(`#maker [data-act=trait][data-key=${key}][data-id="${id}"]`); };
-  await a.locator('#nav').getByRole('link', { name: 'Avatar' }).click(); await a.click('[data-act=make]'); await a.click('[data-act=preset][data-id=demon]');
+  await walk(a, 'Avatar'); await a.click('[data-act=make]'); await a.click('[data-act=preset][data-id=demon]');
   const want = { nose: 'cat', eyeColor2: '#1fae5a', scar: 'eye', paint: 'mask', paintColor: '#33478f', hair: 'hair-afro', hairMix: 'split', hairColor2: '#7fe0be', beard: 'forked', beardColor: '#f7f7fb', horns: 'crystal', marks: 'phases', detail: 'gem' };
   for (const [tab, part, key] of [['face', 'shape', 'nose'], ['face', 'eyes', 'eyeColor2'], ['face', 'skin', 'scar'], ['face', 'makeup', 'paint'], ['face', 'makeup', 'paintColor'], ['hair', 'style', 'hair'], ['hair', 'color', 'hairMix'], ['hair', 'color', 'hairColor2'], ['hair', 'beard', 'beard'], ['hair', 'beard', 'beardColor'], ['extra', 'horns', 'horns'], ['extra', 'marks', 'marks'], ['extra', 'detail', 'detail']]) await pick(tab, part, key, want[key]);
   await pick('wear', '', 'pants', 'pants-joggers'); await a.click('[data-act=savelook]'); await settled(a, 'ada', s => s.look.detail === 'gem'); await a.reload(); await calm(a); await b.reload(); await calm(b);
@@ -70,7 +75,7 @@ await step('a hybrid from the big creator survives a refresh and reaches the oth
 });
 await step('deeds done offline survive and upload later, and work from both devices is kept', async () => {
   const start = (await remote('ada')).history.length; cloud.state.down = true; await log(a, 3); await a.waitForSelector('#top .cloud.offline', { state: 'attached' }); await shot(a, 'offline'); await a.reload(); await a.waitForSelector('#top .badge'); assert.equal((await local(a)).history.length, start + 1, 'kept through a reload');
-  await a.locator('#nav').getByRole('link', { name: 'Shop' }).click(); const coins = (await local(a)).coins; await a.locator('.item [data-act=view]').first().click(); const buy = a.locator('dialog [data-act=buy]'); if (await buy.count() && await buy.isEnabled()) { await a.waitForTimeout(650); await buy.click(); await a.getByText('Your progress is safe here').waitFor(); assert.equal((await local(a)).coins, coins); }
+  await walk(a, 'Shop'); const coins = (await local(a)).coins; await details(a, a.locator('.item [data-act=try]').first()); const buy = a.locator('dialog [data-act=buy]'); if (await buy.count() && await buy.isEnabled()) { await a.waitForTimeout(650); await buy.click(); await a.getByText('Your progress is safe here').waitFor(); assert.equal((await local(a)).coins, coins); }
   cloud.state.down = false; await log(b, 5); await settled(b, 'ada', s => s.history.length === start + 1); await a.evaluate(() => dispatchEvent(new Event('online'))); await settled(a, 'ada', s => s.history.length === start + 2); await calm(a);
   const s = await remote('ada'); assert.equal(new Set(s.history.map(e => e.id)).size, s.history.length); assert.equal(s.coins, (await local(a)).coins);
 });
@@ -118,7 +123,7 @@ await step('feedback with a screenshot arrives, and only an admin sees the readi
 });
 }
 if (['all', 'tasks'].includes(part)) {
-story = true; let one, two, id; const go = async (p, n) => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.waitForTimeout(550); await p.locator('#nav').getByRole('link', { name: n }).click(); }, tap = async (p, q) => { await p.waitForTimeout(550); await p.locator(q).first().click(); await p.waitForTimeout(150); };
+story = true; let one, two, id; const go = async (p, n) => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.waitForTimeout(550); await walk(p, n); }, tap = async (p, q) => { await p.waitForTimeout(550); await p.locator(q).first().click(); await p.waitForTimeout(150); };
 // A whole hero: painted, nothing missing, and a face where the face belongs.
 const whole = async (p, where) => { await p.waitForFunction(() => { const l = [...document.querySelectorAll('.stage canvas[data-hero]')]; return l.length && l.every(c => c.dataset.ready === ''); }); const r = await p.evaluate(() => [...document.querySelectorAll('.stage canvas[data-hero]')].map(c => { const v = JSON.parse(c.dataset.hero).view, z = c.width / v[2], d = c.getContext('2d').getImageData(...[250 - v[0], 150 - v[1], 76, 60].map(n => Math.round(n * z))).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 250) n++; return [n / (d.length / 4) > .97, 'missing' in c.dataset]; })); assert.ok(r.every(x => x[0] && !x[1]), where + ' ' + JSON.stringify(r)); };
 await step('the avatar is whole right after signing in, after a refresh and on a new device', async () => {
@@ -137,7 +142,7 @@ await step('an archived task is archived everywhere, and deleting it keeps what 
 });
 }
 if (['all', 'challenge'].includes(part)) {
-story = true; let one, two; const go = async (p, id) => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.waitForTimeout(550); await p.locator('#nav').getByRole('link', { name: 'Fellowship' }).click(); await p.waitForTimeout(400); await p.locator(`[data-act=feltab][data-id=${id}]`).first().click(); await p.waitForTimeout(700); }, tap = async (p, q) => { await p.waitForTimeout(550); await p.locator(q).first().click(); await p.waitForTimeout(500); };
+story = true; let one, two; const go = async (p, id) => { await p.evaluate(() => { const d = document.querySelector('#sheet'); if (d.open) d.close(); }); await p.waitForTimeout(550); await walk(p, 'Fellowship'); await p.waitForTimeout(400); await p.locator(`[data-act=feltab][data-id=${id}]`).first().click(); await p.waitForTimeout(700); }, tap = async (p, q) => { await p.waitForTimeout(550); await p.locator(q).first().click(); await p.waitForTimeout(500); };
 await step('two real friends start a challenge, finish it together, and each gets the reward once', async () => {
   one = await device(); await signIn(one, 'ola'); await calm(one); await begin(one, 'Ola'); two = await device({ width: 1280, height: 860 }); await signIn(two, 'pia'); await calm(two); await begin(two, 'Pia'); await settled(two, 'pia', s => s.onboarded); await settled(one, 'ola', s => s.onboarded);
   const [o, q] = [await cloud.user('ola'), await cloud.user('pia')]; await cloud.rpc(o, 'friend_request', { p_user: q }); await cloud.rpc(q, 'friend_respond', { p_user: o, p_accept: true }); await one.reload(); await calm(one);

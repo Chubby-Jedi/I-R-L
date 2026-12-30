@@ -66,9 +66,9 @@ test('every hat, shirt, jacket, pants, shoes, gloves, cape, wings and pair of ho
   assert.ok(Object.keys(PARTS).filter(k => k.startsWith('horns-')).length >= 15); assert.ok(SWATCHES.length >= 32); assert.equal(new Set(SWATCHES.map(c => c.hex)).size, SWATCHES.length);
   assert.ok(Object.values(PARTS).filter(p => p.length === 3).length > 100, 'many pieces have a third color');
 });
-test('new colors keep every shade: ten steps, each one lighter than the last', () => {
+test('new colors keep every shade: nineteen steps, each one lighter than the last', () => {
   const lum = v => (v & 255) * .3 + (v >> 8 & 255) * .59 + (v >> 16 & 255) * .11;
-  for (const hex of [...SWATCHES.map(c => c.hex), '#000000', '#ffffff', '#ff0000', '#0000ff', '#00ff00']) { const r = dyeRamp(hex); assert.equal(r.length, 10); for (let i = 1; i < 10; i++) assert.ok(lum(r[i]) >= lum(r[i - 1]), `${hex} step ${i}`); assert.ok(lum(r[9]) - lum(r[0]) > 45, `${hex} still has light and shadow`); }
+  for (const hex of [...SWATCHES.map(c => c.hex), '#000000', '#ffffff', '#ff0000', '#0000ff', '#00ff00']) { const r = dyeRamp(hex); assert.equal(r.length, 19); for (let i = 1; i < r.length; i++) assert.ok(lum(r[i]) >= lum(r[i - 1]), `${hex} step ${i}`); assert.ok(lum(r.at(-1)) - lum(r[0]) > 45, `${hex} still has light and shadow`); }
 });
 test('a color only touches its own material, on every race and build', () => {
   const compose = createComposer(), pack = h => (255 << 24 | parseInt(h.slice(5), 16) << 16 | parseInt(h.slice(3, 5), 16) << 8 | parseInt(h.slice(1, 3), 16)) >>> 0;

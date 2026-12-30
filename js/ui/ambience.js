@@ -9,6 +9,7 @@ const wrap = (v, m) => ((v % m) + m) % m;
 const dot = (g, x, y, c, w = 1, h = w) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
 
 // Each kind of drifting thing: how it moves and how it looks. p runs from 0 to 1 over one trip.
+import { frameGap } from './graphics.js';
 const DRIFT = {
   firefly(g, p, i, t, c) { const on = Math.sin(t * (1.1 + dice(i) * .9) + i * 3); if (on < -.1) return; const x = p.x + Math.sin(t * .5 + i) * 14, y = p.y + Math.cos(t * .37 + i * 2) * 9; g.globalAlpha = .22 * Math.max(0, on); dot(g, x - 2, y - 2, c, 6); g.globalAlpha = Math.min(1, on + .3); dot(g, x, y, c, 2); },
   mote(g, p, i, t, c) { g.globalAlpha = .25 + .4 * Math.abs(Math.sin(t * .8 + i * 2)); dot(g, p.x + Math.sin(t * .4 + i) * 12, p.y - wrap(t * (2 + dice(i) * 4), 40) + 20, c, dice(i + 9) > .7 ? 2 : 1); },
@@ -72,12 +73,12 @@ export function paintAir(c, t) {
   const g = c.getContext('2d'); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
   for (const [name, options] of AMBIENCE[c.dataset.air] ?? []) { g.globalAlpha = 1; EFFECT[name](g, t, options); }
 }
-// Twelve frames a second, only for what is on screen. With reduced motion, one calm frame and then nothing.
+// Six, twelve or thirty frames a second by the Graphics setting, only for what is on screen. With reduced motion, one calm frame and then nothing.
 export function startAmbience() {
   let last = 0;
   requestAnimationFrame(function tick(now) {
     requestAnimationFrame(tick);
-    if (now - last < 80) return; last = now;
+    if (now - last < frameGap()) return; last = now;
     const calm = still();
     for (const c of document.querySelectorAll('canvas[data-air]')) {
       if (calm && c.dataset.held) continue;

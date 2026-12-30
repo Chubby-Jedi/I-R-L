@@ -24,6 +24,7 @@ import { createDemoSocial } from '../social/demo.js';
 import { shares } from '../social/privacy.js';
 import { praise } from '../data/praise.js';
 import { petFeels, startHeroes, warm } from './heroes.js';
+import { setGraphics } from './graphics.js';
 import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core/custom.js';
 import { PLAN } from './weekly.js';
 import { startAmbience } from './ambience.js';
@@ -52,12 +53,15 @@ try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storag
 // A guest's save lives on this device. A signed-in player's store is the account's copy, kept in step by cloud/account.js.
 let guest = createStore(storage), store = guest, account = null;
 const demo = createDemoSocial(storage), live = createLiveSocial(call); let social = demo;
-const freshUi = () => ({ cat: 'home', logCat: '', slot: 'outfits', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, challenges: null, crew: [], shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, doneOpen: false, week: '', fel: 'feed', query: '', results: [] });
+const freshUi = () => ({ cat: 'home', logCat: '', slot: 'hat', free: { cat: 'home', effort: 'easy', picked: false, sure: '' }, make: null, shop: 'all', rarity: 'all', tryOn: '', shopQ: '', afford: false, road: '', pathCat: 'health', homeTab: 'daily', group: '', invite: null, challenges: null, crew: [], shopMax: 48, actQ: '', actMax: 20, logMax: 20, history: 20, doneOpen: false, week: '', fel: 'feed', query: '', results: [] });
 const ui = freshUi();
 let fellows = null; // latest social snapshot
-const TABS = [['home', 'Home', 'home'], ['activities', 'Activities', 'scroll'], ['avatar', 'Avatar', 'helm'], ['shop', 'Shop', 'shop'], ['progress', 'Progress', 'trophy'], ['fellowship', 'Fellowship', 'users']];
-const ROUTES = [...TABS.map(t => t[0]), 'journey', 'paths', 'journal', 'stronghold', 'collections', 'dressing', 'sets']; // pages without a tab of their own
-const parentOf = t => ({ journey: 'home', paths: 'home', journal: 'home', stronghold: 'home', collections: 'avatar', dressing: 'avatar', sets: 'avatar' })[t] ?? t;
+// Four places and one button. Every screen lives in one of the places, one tap below it.
+const PLACES = [['home', 'Home', 'home', []], ['quests', 'Quests', 'scroll', [['activities', 'Activities'], ['journal', 'Journal'], ['paths', 'Paths']]],
+  ['hero', 'Hero', 'helm', [['avatar', 'Avatar'], ['shop', 'Shop'], ['dressing', 'Dressing Room'], ['sets', 'Sets'], ['collections', 'Collections'], ['progress', 'Progress']]],
+  ['realm', 'Realm', 'castle', [['stronghold', 'Stronghold'], ['fellowship', 'Fellowship']]]];
+const placeOf = t => PLACES.find(p => p[3].some(x => x[0] === t)) ?? PLACES[0], lastIn = {}; // each place opens on the screen last used there
+const ROUTES = ['home', 'journey', ...PLACES.flatMap(p => p[3].map(x => x[0]))];
 const tab = () => ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
 let draft = null, pending = null, shown = { coins: store.state.coins }, today = dayKey(Date.now());
 
@@ -72,10 +76,15 @@ function render() {
   document.body.dataset.tab = landing() ? 'landing' : t;
   document.documentElement.classList.toggle('calm', s.settings.calm);
   if (landing()) { if (!$('.landing', main)) main.innerHTML = view.landing(cloudReady(), !!invitedBy()); $('#nav').innerHTML = $('#top').innerHTML = navShown = ''; return; }
+  const slid = $('.subnav')?.scrollLeft ?? 0;
   main.innerHTML = t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username, { guest: !account, error: ui.inviteError, button: view.googleButton }) : view[t](...(t === 'home' ? [s, now, !!account, ui] : ['avatar', 'shop', 'collections', 'stronghold', 'dressing', 'sets'].includes(t) ? [s, ui] : [s, ui, now]));
   if (inMain) ((key && $(key, main)) || main).focus({ preventScroll: true });
-  const nav = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + TABS.map(([id, n, i]) => `<a href="#${id}" ${id === parentOf(t) ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${id === 'fellowship' && fellows?.incoming.length ? `<i class="dot ${fellows.demo ? 'demo' : ''}">${fellows.incoming.length}${fellows.demo ? ' demo' : ''}<span class="sr"> friend requests</span></i>` : ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}Check In</button>` + view.sideArt;
+  const here = placeOf(t), kids = here[3]; if (kids.length) lastIn[here[0]] = t;
+  const waiting = fellows?.incoming.length ? `<i class="dot ${fellows.demo ? 'demo' : ''}">${fellows.incoming.length}${fellows.demo ? ' demo' : ''}<span class="sr"> friend requests</span></i>` : '', due = view.dueCount(s, now), news = { quests: due ? `<i class="dot">${due}<span class="sr"> due</span></i>` : '', realm: waiting };
+  if (kids.length && !ui.make) main.insertAdjacentHTML('afterbegin', `<nav class="subnav" aria-label="${here[1]}">${kids.map(([id, n]) => `<a href="#${id}" ${id === t ? 'aria-current="page"' : ''}>${n}${id === 'fellowship' ? waiting : ''}</a>`).join('')}</nav>`);
+  const nav = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + PLACES.map(([id, n, i, kids]) => `<a href="#${lastIn[id] ?? kids[0]?.[0] ?? id}" data-place="${id}" ${id === here[0] ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${news[id] ?? ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}<span>Check In</span></button>` + view.sideArt;
   if (nav !== navShown) $('#nav').innerHTML = navShown = nav; // left alone when nothing changed, so an open dialog can hand focus back to its button
+  const row = $('.subnav', main), on = row && $('[aria-current]', row); if (on) { row.scrollLeft = slid; const l = on.offsetLeft - 16, r = on.offsetLeft + on.offsetWidth + 40; if (l < row.scrollLeft) row.scrollLeft = l; else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth; }
   drawTop(); placeToasts();
 }
 function drawTop() {
@@ -316,7 +325,7 @@ const actions = {
   dye: d => { if (!partsOf(d.id) || (BY_ID[d.id] && !game.owns(store.state, d.id))) return; ui.dye = newDye(store.state, d.id); openSheet(colorSheet(store.state, ui.dye)); },
   dyepart: d => { ui.dye.part = Number(d.id); redrawDye(d); }, dyepick: d => { ui.dye.list[ui.dye.part] = isHex(d.id) ? d.id : null; redrawDye(d); }, dyereset: () => { ui.dye.list = ui.dye.list.map(() => null); redrawDye(); },
   dyesave: () => { const { id, list } = ui.dye, r = act(s => setColors(s, id, list)); if (!r.ok) return; closeSheet(); toast(list.some(Boolean) ? 'Colors saved' : 'Original colors restored', colorName(store.state, id), null, 2500); },
-  feedback: () => { ui.feedback = { kind: 'bug', text: '', shots: [], screen: ui.make ? 'Character creator' : TABS.find(t => t[0] === tab())?.[1] ?? tab()[0].toUpperCase() + tab().slice(1) }; openSheet(feedbackSheet(ui.feedback, !!account)); },
+  feedback: () => { ui.feedback = { kind: 'bug', text: '', shots: [], screen: ui.make ? 'Character creator' : PLACES.flatMap(p => p[3]).find(x => x[0] === tab())?.[1] ?? tab()[0].toUpperCase() + tab().slice(1) }; openSheet(feedbackSheet(ui.feedback, !!account)); },
   fbkind: d => { if (KINDS[d.id]) ui.feedback.kind = d.id; redrawFeedback(); }, fbdrop: d => { ui.feedback.shots.splice(Number(d.id), 1); redrawFeedback(); },
   fbcopy: async () => { ui.feedback.text = $('#fb-text').value; if (ui.feedback.text.trim().length < 3) { $('#fb-err').textContent = 'Write a few words first.'; return; } try { await navigator.clipboard.writeText(feedbackText(ui.feedback)); toast('Feedback copied', 'Paste it into a message.'); } catch { $('#fb-err').textContent = 'Copying was blocked. Select the text and copy it by hand.'; } },
   fblist: d => readFeedback(d.id), fbolder: d => readFeedback(ui.review.status, Number(d.id)),
@@ -419,6 +428,8 @@ const actions = {
     if (store.state.equipped.pet) { actions.pet(); actions.petwear({ id: g.id }); $('#sheet .chosen')?.scrollIntoView({ block: 'center' }); } else { toast('This needs a pet', 'Accessories are tried on together with a pet. Take one along first.', null, 4500); ui.slot = 'pet'; location.hash = 'avatar'; }
   },
   view: d => openSheet(view.itemSheet(store.state, d.id)),
+  // The fitting room above the shelves. The first tap puts a piece on, a second tap on the same piece opens its page. Nothing is bought or equipped.
+  try: d => { if (ui.tryOn === d.id) return openSheet(view.itemSheet(store.state, d.id)); ui.tryOn = d.id; const at = $('.fitting'); if (!at) return render(); at.outerHTML = view.fitting(store.state, ui); for (const b of document.querySelectorAll('#shop-list [data-act=try]')) b.setAttribute('aria-pressed', b.dataset.id === d.id); },
   closer: d => { ui.closer = { how: d.key || 'item', zoom: 1 }; openSheet(view.closerSheet(store.state, d.id, ui.closer)); },
   zoom: d => { ui.closer.zoom = Math.max(1, Math.min(4, ui.closer.zoom + Number(d.key))); openSheet(view.closerSheet(store.state, d.id, ui.closer)); const box = $('#sheet .closer'); box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2; box.scrollTop = (box.scrollHeight - box.clientHeight) / 2; ($(`#sheet [data-act=zoom][data-key="${d.key}"]:not(:disabled)`) ?? $('#sheet [data-act=zoom]:not(:disabled)'))?.focus({ preventScroll: true }); },
   buy: async d => {
@@ -434,6 +445,7 @@ const actions = {
   begin: () => { const name = $('#hero-name').value.trim().slice(0, LIMITS.playerNameLength) || 'Hero'; act(s => { commitDraft(s); s.name = name; s.onboarded = true; }); ui.make = null; closeSheet(); render(); },
   rename: () => openSheet(`<div class="head"><h2 id="sheet-title">Rename your hero</h2></div><label class="f">Name<input type="text" id="new-name" maxlength="${LIMITS.playerNameLength}" value="${esc(store.state.name)}" autocomplete="off"></label><div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="rename-yes">Save name</button></div>`),
   'rename-yes': () => { const n = $('#new-name').value.trim(); if (n) act(s => { s.name = n.slice(0, LIMITS.playerNameLength); }); closeSheet(); },
+  graphics: d => { setGraphics(d.id); for (const b of document.querySelectorAll('[data-act=graphics]')) b.setAttribute('aria-pressed', b.dataset.id === d.id); },
   settings: () => openSheet(view.settings(store.state, store.saved, !!store.backup(), account && { status: account.status, username: account.username, admin: account.admin })),
   export: () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(store.state)], { type: 'application/json' }));

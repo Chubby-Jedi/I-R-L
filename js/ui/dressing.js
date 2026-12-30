@@ -55,7 +55,7 @@ const planCard = (s, p) => { const b = { ...bill(s, p.equipped, p.skip) }, x = p
 export const plansList = s => s.plans.length ? `<ul class="items plans">${s.plans.map(p => planCard(s, p)).join('')}</ul>` : '';
 export function dressing(s, ui) {
   const f = ui.fit ??= freshFit(s), b = bill(s, f.eq, f.skip);
-  return `<div class="page dressing"><div class="head"><h1>Dressing Room</h1><span class="headbtns"><a class="btn" href="#sets">${icon('crown')}Sets</a><a class="btn" href="#avatar">${icon('helm')}Avatar</a></span></div>
+  return `<div class="page dressing"><div class="head"><h1>Dressing Room</h1></div>
   <div class="fitgrid"><div class="fitleft"><section class="stage round" aria-label="Your hero in the dressing room">${figure({ ...s, equipped: f.eq }, `Your hero trying on ${esc(pieces(f.eq).filter(c => !owns(s, c.id)).map(c => c.name).join(', ') || 'their own clothes')}`)}</section><div class="underpic"><span class="trying">${b.missing.length ? 'Just trying it on' : 'From your wardrobe'}</span></div>${wallet(s, f)}</div>
   <div class="list">${rack(s, f)}</div></div>
   <section class="list" id="plans"><div class="head"><div><h2>Planned outfits</h2><small class="soft">Looks to work toward. Outfits you own are saved on Avatar.</small></div><span class="soft num">${s.plans.length} of ${LIMITS.plans}</span></div>${plansList(s) || '<p class="soft">Try some things on, then choose Save as a plan.</p>'}</section></div>`;
@@ -68,7 +68,7 @@ const buySheet = (s, list, rest) => { const sum = list.reduce((n, c) => n + c.pr
 const setCard = (s, id) => { const x = setState(s, id); return `<li class="setcard ${x.done ? 'done' : ''}" style="--k:${x.color}"><button class="setpic" data-act="setview" data-id="${id}" aria-label="See the ${x.name} set">${figure({ ...s, equipped: setLook(s.equipped, id, false) }, `The ${x.name} set`, { rich: false })}</button><div class="list"><div><h2>${x.name}</h2><p class="flavor">${x.says}</p></div><div class="wishbar"><span class="top"><span>${x.done ? 'Set complete' : x.left ? `${money(x.left)} to go` : 'Collected'}</span><b class="num">${x.have.length}/${x.all}</b></span>${bar(x.have.length, x.all, x.color, `${x.name} pieces`)}</div><button class="btn ${x.done ? 'good' : 'gold'}" data-act="setview" data-id="${id}">${x.done ? 'Admire it' : 'See the set'}</button></div></li>`; };
 const group = (s, name, says, first) => `<section class="list"><div><h2>${name}</h2><small class="soft">${says}</small></div><ul class="setlist">${Object.keys(SETS).filter(id => !!SETS[id].first === first).map(id => setCard(s, id)).join('')}</ul></section>`;
 export function sets(s) {
-  return `<div class="page"><div class="head"><div><h1>Themed sets</h1><small class="soft">Collect every piece for a title and an aura that are never sold.</small></div><span class="headbtns"><a class="btn" href="#dressing">${icon('shirt')}Dressing Room</a><a class="btn" href="#avatar">${icon('helm')}Avatar</a></span></div>
+  return `<div class="page"><div class="head"><div><h1>Themed sets</h1><small class="soft">Collect every piece for a title and an aura that are never sold.</small></div></div>
   ${group(s, 'For your first days', 'A piece or two a day, and it is yours within the week or so.', true)}${group(s, 'The grand sets', 'Something to save for.', false)}</div>`;
 }
 export function setSheet(s, id) {

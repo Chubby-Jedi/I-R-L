@@ -15,7 +15,7 @@ function piece(s, { c, own }) {
 }
 export function collections(s, ui) {
   const all = collection(s), g = all.groups.find(x => x.id === ui.group) ?? all.groups[0], list = [...g.items].sort((a, b) => b.own - a.own);
-  return `<div class="page"><div class="head"><h1>Collections</h1><span class="headbtns">${wishButton(s)}<a class="btn" href="#avatar">${icon('helm')}Avatar</a></span></div>
+  return `<div class="page"><div class="head"><h1>Collections</h1><span class="headbtns">${wishButton(s)}</span></div>
   <section class="panel whole"><div class="head"><h2>${all.pct}% complete</h2><span class="soft num">${all.have} of ${all.all} items</span></div>${bar(all.have, all.all, 'var(--gold)', 'Whole collection')}
   <ul class="rarities">${all.rarities.map(r => `<li class="k-${r.id}"><span class="top"><span>${RARITIES[r.id].name}</span><b class="num">${r.have}/${r.all}</b></span>${bar(r.have, r.all, RARITIES[r.id].color, RARITIES[r.id].name)}</li>`).join('')}</ul>
   <ul class="marks">${TITLES.filter(t => t.collect).map(t => { const got = s.titles.includes(t.id); return `<li class="k-${t.rarity} ${got ? 'got' : ''}">${icon(got ? 'check' : 'lock')}<span><b>${t.collect}%</b> <span>${t.name}</span><span class="sr">${got ? ', earned' : ', not yet earned'}</span></span></li>`; }).join('')}</ul><p class="soft">New colors never count as new items.</p></section>
