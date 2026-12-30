@@ -137,7 +137,7 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 /* Activities on a phone: the first deed is near the top. The filters are one row, and the key to the marks is small */
 @media(max-width:899px){body[data-tab=activities] main .cats button:not(:nth-child(11)){padding:5px 2px 6px}body[data-tab=activities] main .cats .emblem{height:38px}body[data-tab=activities] main .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}body[data-tab=activities] main .chips .chip{padding:0 4px;font-size:14px;justify-content:center;text-align:center}body[data-tab=activities] .legend{font-size:13px;gap:2px 14px}}
 /* A picture with air at its sides keeps the hero's size and lets the stage cut off what is too much. */
-.stage>.hero.roomy{flex:none;max-width:none}
+.stage:has(>.roomy){container-type:inline-size}.stage>.hero.roomy{flex:none;max-width:144.4cqw;object-fit:contain;object-position:50% 100%}
 /* A pet plays with the toy beside it. */
 .placed.toyed{animation:toyed 2.4s ease-in-out;transform-origin:50% 100%}
 @keyframes toyed{0%,100%{transform:none}12%{transform:translate(-22%,-26%) rotate(-14deg)}26%{transform:translate(-34%,0) rotate(-26deg)}40%{transform:translate(-6%,-38%) rotate(12deg)}56%{transform:translate(20%,0) rotate(24deg)}70%{transform:translate(10%,-16%) rotate(6deg)}84%{transform:translate(2%,0) rotate(-4deg)}}
