@@ -39,6 +39,8 @@ function atRest(r, stage, placed, who) {
 }
 // A room with nothing of the player's in it, for small pictures.
 export const emptyRoom = (room, stage) => { const r = ROOM[room]; return `${roomPicture(room, stage)}${(r.fx?.[stage - 1] ?? []).filter(x => x[0] !== 'lamp').map(([id, x, y]) => moving(id, x, y, 2)).join('')}${slotsAt(room, stage).map(x => built(x, stage, false)).join('')}`; };
+// The hero up close, in front of their own room: the whole figure, what they hold and their pet, as large as the space allows.
+export const showcase = (room, stage, placed, who) => `<div class="showcase" role="group" aria-label="${esc(who.name)}'s hero, up close"><div class="homeroom" style="--hx:.5" aria-hidden="true">${roomView(room, stage, placed, { tall: true })}</div><div class="star">${hero(lookOf(who), { ...who.equipped, background: null }, { label: `${esc(who.name)}'s hero`, rich: true, light: room })}</div></div>`;
 // tall: with the ceiling above and the floor in front painted on, for a space that is taller than a room.
 // who: whose hero stands in the room, or null. trying: the place whose piece is only being tried on.
 export function roomView(room, stage, placed, { who = null, label = '', trying = '', over = '', cls = '', tall = false } = {}) {

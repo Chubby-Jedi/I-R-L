@@ -24,7 +24,7 @@ export function cleanRooms(raw) {
   return rooms;
 }
 export function cleanMore(raw, s, cleanOutfit) {
-  if (isObj(raw.stronghold)) s.stronghold = { rooms: cleanRooms(raw.stronghold.rooms), shared: raw.stronghold.shared === true, home: has(ROOM, raw.stronghold.home) ? raw.stronghold.home : null };
+  if (isObj(raw.stronghold)) { const dream = cleanRooms(raw.stronghold.dream); s.stronghold = { rooms: cleanRooms(raw.stronghold.rooms), shared: raw.stronghold.shared === true, home: has(ROOM, raw.stronghold.home) ? raw.stronghold.home : null, ...(Object.keys(dream).length ? { dream } : {}) }; } // dream: plans for later, with pieces that may not be owned
   if (isObj(raw.journal)) {
     if (isObj(raw.journal.due)) for (const [id, d] of Object.entries(raw.journal.due).slice(-LIMITS.due)) if (okId(id) && isObj(d) && okDay(d.day) && Number.isFinite(d.set) && d.set > 0) s.journal.due[id] = { day: d.day, set: d.set };
     const f = raw.journal.focus; if (isObj(f) && okDay(f.day) && Array.isArray(f.ids)) s.journal.focus = { day: f.day, ids: [...new Set(f.ids)].filter(okId).slice(0, LIMITS.focus) };
