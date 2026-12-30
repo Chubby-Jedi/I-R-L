@@ -45,6 +45,7 @@ export function toast(title, detail = '', actions, ms = 6000, meter = '', kind =
     el.append(b);
   }
   const box = toasts;
+  for (const old of [...box.children]) if (!old.querySelector('button')) old.remove(); // nothing to press on it, so the newer message takes its place
   if (box.children.length > 1) box.firstElementChild.remove();
   box.append(el);
   // It waits while someone is reading or reaching for it.
