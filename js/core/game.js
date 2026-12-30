@@ -270,10 +270,12 @@ export const tryOn = (eq, c) => ({ ...eq, ...(c.pieces ? Object.fromEntries(c.pi
 const coversOf = (eq, id) => Object.entries(eq).filter(([slot, x]) => x && x !== DEFAULT_EQUIP[slot] && COVERED[id]?.[x]).map(([slot, x]) => ({ slot, id: x, tenths: COVERED[id][x] })).sort((a, b) => b.tenths - a.tenths);
 // What to show when the point is to see this one item: worn, with whatever would cover much of it put aside. Only the picture changes.
 const MUCH = 4; // tenths
+// Gloves are the exception, both ways: a long sleeve over a glove is how they are worn, so trying on gloves never takes off a top, and the other way around.
+const TOPS = ['shirt', 'jacket'], together = (a, b) => a === 'gloves' || (TOPS.includes(a) && b === 'gloves');
 export function showOff(eq, c) {
   const worn = tryOn(eq, c), ids = c.pieces ?? [c.id], mine = new Set(ids.map(id => BY_ID[id].slot)), off = [];
-  for (const id of ids) for (const over = coversOf(worn, id).filter(x => !mine.has(x.slot)); over.reduce((n, x) => n + x.tenths, 0) >= MUCH;) { const x = over.shift(); off.push(x.id); worn[x.slot] = DEFAULT_EQUIP[x.slot]; }
-  return { equipped: worn, off };
+  for (const id of ids) for (const over = coversOf(worn, id).filter(x => !mine.has(x.slot) && !together(BY_ID[id].slot, x.slot)); over.reduce((n, x) => n + x.tenths, 0) >= MUCH;) { const x = over.shift(); off.push(x.id); worn[x.slot] = DEFAULT_EQUIP[x.slot]; }
+  return { equipped: worn, off, under: c.slot === 'gloves' ? coversOf(worn, c.id).filter(x => TOPS.includes(x.slot) && x.tenths >= MUCH).map(x => x.id) : [] };
 }
 // What really covers an item that is being worn right now. `all`: nothing of it is left to see. Anything less than most of it is not worth a word.
 export function coveredBy(s, c) {

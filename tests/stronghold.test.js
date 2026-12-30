@@ -29,3 +29,12 @@ test('what was placed before an upgrade stands there after it, and after a reloa
 test('the pieces a home comes with are not a collection', () => {
   const h = holdings(hero({ xp: 0 })); assert.equal(h.have, 0); assert.ok(h.starters > 0); assert.equal(h.all + h.starters, DECOR.length); for (const first of Object.values(STARTING)) for (const id of Object.values(first)) assert.ok(HOLD[id].price === 0 && !HOLD[id].reward);
 });
+test('the steps of a room add up, and looking at them changes nothing', async () => {
+  const { roomSteps } = await import('../js/core/stronghold.js'), { ROOMS, slotsAt } = await import('../js/data/stronghold.js'), { newSave } = await import('../js/core/save.js');
+  const s = newSave(0), was = JSON.stringify(s);
+  for (const r of ROOMS) {
+    const x = roomSteps(s, r.id), due = x.filter(y => !y.own).reduce((n, y) => n + y.c.price, 0); assert.equal(x.length, r.stages.length); assert.equal(x.at(-1).sum, due, r.id); assert.ok(x.at(-1).last);
+    assert.equal(x.reduce((n, y) => n + y.places.length, 0), slotsAt(r.id, r.stages.length).length); for (const y of x) assert.equal(y.kinds.reduce((n, [, k]) => n + k, 0), y.places.length);
+  }
+  assert.equal(JSON.stringify(s), was);
+});

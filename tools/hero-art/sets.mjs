@@ -40,7 +40,7 @@ export const sets={
 'pants/set-shadow-legs'(){legs('night',{lo:.4,hi:6.6,tex:weave},1);both((m,s)=>{draw(m(blob([[52,226],[63,221],[74.6,226],[75,246],[63,254],[51.6,246]])),'violet',{mat:'leather',r:6,sh:4,lo:.4,hi:6.4,tex:grain()});line(m([[63,223.4],[63,251]]),-2,1.6);for(const y of[230,244])line(m([[53,y],[63,y+3.4],[74,y]]),['steel',6],1.6);gem(...m([63,238]),3.4,4.6,'violet',{set:['steel',1.2],ol:1.2});for(let i=0;i<4;i++){const y=258+i*5;line(m([[50.4,y],[63,y+(i%2?3:-1)],[77,y+(i%2?0:2.4)]]),['violet',i%2?2.6:3.6],3);line(m([[50.4,y-.8],[63,y+(i%2?2.2:-1.8)],[77,y+(i%2?-.8:1.6)]]),['violet',i%2?4.6:5.6],1.3)}
   draw(m(poly([[47,196],[55,197.4],[56,220],[48.6,218]])),'leather',{mat:'leather',r:4,sh:3,lo:.4,hi:5});for(const x of[49.6,53])draw(m(poly([[x-1.2,190],[x+1.2,190.2],[x+1,199],[x-1,199]])),'steel',{mat:'metal',r:1.6,ol:1.2,sh:1})});band('violet','steel')},
 'held/set-shadow-lantern'(){
- const x=126;line([[x,196],[x+1,206],[x,214]],['ink',0],4.6);for(let i=0;i<5;i++)fill(oval(x+(i%2?.6:-.4),199+i*3.6,1.7,1.3),'steel',i%2?8:4);
+ const x=126;line([[x,196],[x+1,206],[x,218]],['ink',0],4.6,{free:true});for(let i=0;i<6;i++)fill(oval(x+(i%2?.6:-.4),199+i*3.6,1.7,1.3),'steel',i%2?8:4);
  for(let i=0;i<80;i++){const a=hash(i)*TAU,d=20+hash(i,3)*15;fill(oval(x+Q(a)*d,243+S(a)*d*1.1,hash(i,5)>.7?1.1:.6),'violet',hash(i,7)>.5?8.6:6,{under:true})}
  draw(poly([[x-16,264],[x+16,264],[x+13,274],[x+5,279],[x-5,279],[x-13,274]]),'night',{mat:'metal',r:5,sh:0,lo:1,hi:8});draw(poly([[x-13,226],[x+13,226],[x+16,265],[x-16,265]]),'violet',{mat:'satin',r:17,soft:9,lo:1.4,hi:6});
  fill(oval(x,250,10.6,13),'violet',(u,v)=>8.6-Math.hypot((u-x)/10,(v-250)/13)*2.2);

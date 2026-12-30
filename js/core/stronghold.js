@@ -12,6 +12,14 @@ export function standing(s, room, rooms = s.stronghold.rooms) {
   const put = rooms[room] ?? {}, first = STARTING[room] ?? {};
   return Object.fromEntries(slotsAt(room, Math.max(1, stageOf(s, room))).map(({ id }) => { const v = id in put ? put[id] : first[id] ?? null; return [id, v && owns(s, v) ? v : null]; }));
 }
+// The whole way of a room, step by step: what each step costs and opens, and what is left to pay from here. Reads the save and changes nothing.
+export function roomSteps(s, room) {
+  const now = stageOf(s, room); let sum = 0;
+  return ROOM[room].stages.map(([name], i) => {
+    const stage = i + 1, c = HOLD[stageId(room, stage)], own = stage <= now, was = stage > 1 ? slotsAt(room, stage - 1).map(x => x.id) : [], places = slotsAt(room, stage).filter(x => !was.includes(x.id)); if (!own) sum += c.price;
+    return { stage, name, c, own, now: stage === now, last: stage === ROOM[room].stages.length, places, kinds: Object.entries(places.reduce((o, x) => ({ ...o, [x.kind]: (o[x.kind] ?? 0) + 1 }), {})), all: slotsAt(room, stage).length, sum };
+  });
+}
 // Everything that may stand in a place, with what the player has first.
 export const choices = (s, room, slot) => { const at = ROOM[room].slots.find(x => x.id === slot); return DECOR.filter(c => fits(at, c)).map(c => ({ c, own: owns(s, c.id) })).sort((a, b) => b.own - a.own || a.c.price - b.c.price); };
 // Writes down a whole room at once, after the player pressed Save. A design that is owned may stand in as many places as they like.

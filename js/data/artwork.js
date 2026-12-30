@@ -33,9 +33,11 @@ export const OVER_SHOES = ['pants-skirt',
 export const TUCKS = { 'pants-frost': 500, 'pants-demon': 500, 'pants-wrapped': 500, 'journey-moonweave': 500 }, TALL = ['shoes-tall', 'shoes-cowboy', 'shoes-frost', 'shoes-knight', 'shoes-pirate', 'shoes-rain', 'journey-boots', 'journey-cavalier'];
 export const OVER_SLEEVES = ['set-ember-gauntlets', 'gloves-gauntlet',
   'gloves-bracer', 'gloves-knight', 'gloves-dish', 'gloves-paw', 'gloves-boxing', 'journey-gloves'];   // cuffs that close over a sleeve
-export const GRIPPED = ['set-road-staff', 'set-ember-sword', 'set-royal-rapier', 'set-star-staff', 'acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
+export const GRIPPED = ['acc-lantern', 'together-lantern', 'set-shadow-lantern', 'acc-tankard', 'acc-horn', 'set-road-staff', 'set-ember-sword', 'set-royal-rapier', 'set-star-staff', 'acc-staff', 'acc-broom', 'acc-brush', 'acc-beacon', 'acc-sword',
   'acc-balloon', 'acc-umbrella', 'acc-fishing', 'acc-pan', 'acc-axe', 'acc-bow', 'acc-frost', 'acc-scythe', 'acc-trident', 'acc-hammer', 'acc-world', 'journey-wand', 'journey-inferno',
   ...['home', 'health', 'growth', 'work', 'self', 'social', 'creative', 'finance', 'explore', 'community', 'fun'].map(k => 'relic-' + k)]; // the hand closes over these
+export const MITTS = ['gloves-boxing', 'gloves-paw', 'gloves-spell']; // these swallow the whole hand, open or closed
+export const NO_GRIP = [...MITTS, 'gloves-bracer', 'journey-ring'];     // and these leave it bare, so none of them has a closed picture of its own
 export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves', 'hair-pony', 'hair-mane',
   'hair-locs', 'hair-twintails', 'hair-hime', 'hair-curtain', 'hair-ringlets', 'hair-mullet', 'hair-tendrils'];
 // Hair that points up is dyed from the top when it has colored tips.

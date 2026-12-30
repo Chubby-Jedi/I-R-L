@@ -43,8 +43,16 @@ test('trying on an item always shows that item, whatever is worn over it', () =>
   const share = (c, eq) => { const on = compose(look, eq, read), own = mask(c), off = compose(look, { ...eq, [c.slot]: null }, read); const W = on.length / 608; let n = 0; for (const i of own) { const y = Math.floor(i / 512), x = i % 512 + (W - 512) / 2; if (on[y * W + x] !== off[y * W + x]) n++; } return n / own.length; };
   const covers = [{ jacket: 'jacket-titan' }, { jacket: 'jacket-tux' }, { shirt: 'shirt-gown' }, { pants: 'pants-skirt' }, { hat: 'hat-knight' }, { jacket: 'jacket-parka', hat: 'hat-kraken' }].map(o => Object.fromEntries(Object.entries(o).filter(([, id]) => BY_ID[id])));
   const bad = []; for (const c of wearable) { const alone = share(c, { ...DEFAULT_EQUIP, ...(['shirt', 'pants', 'shoes'].includes(c.slot) ? {} : {}), [c.slot]: c.id });
-    for (const o of covers) { const { equipped } = game.showOff({ ...DEFAULT_EQUIP, ...o }, c); assert.equal(equipped[c.slot], c.id); const got = share(c, equipped); if (got < alone * .5) bad.push(`${c.id} under ${Object.values(o)}: ${got.toFixed(2)} of ${alone.toFixed(2)}`); } }
+    for (const o of covers) { const { equipped } = game.showOff({ ...DEFAULT_EQUIP, ...o }, c); assert.equal(equipped[c.slot], c.id); const got = share(c, equipped); if (got < alone * .5 && !(c.slot === 'gloves' && (o.shirt || o.jacket))) bad.push(`${c.id} under ${Object.values(o)}: ${got.toFixed(2)} of ${alone.toFixed(2)}`); } }
   assert.deepEqual(bad, []);
+});
+test('trying on gloves never changes the top in the picture, and trying on a top never takes the gloves off', () => {
+  const gloves = COSMETICS.filter(c => c.slot === 'gloves'), tops = COSMETICS.filter(c => ['shirt', 'jacket'].includes(c.slot) && !c.pieces); let n = 0;
+  for (const g of gloves) for (const t of tops) {
+    const worn = { ...DEFAULT_EQUIP, [t.slot]: t.id, back: 'back-cape', held: 'acc-sword' }, a = game.showOff(worn, g); assert.deepEqual(a.equipped, { ...worn, gloves: g.id }, `${g.id} with ${t.id}`); assert.deepEqual(a.off, []);
+    assert.equal(game.showOff({ ...DEFAULT_EQUIP, gloves: g.id }, t).equipped.gloves, g.id, `${t.id} with ${g.id}`); n++;
+  }
+  assert.ok(n > 900, `${n}`);
 });
 test('a preview changes nothing: not the outfit, not the coins, not what is owned', () => {
   const s = fresh(); s.coins = 9999; s.purchased = ['jacket-titan']; s.equipped.jacket = 'jacket-titan'; const was = JSON.stringify(s);

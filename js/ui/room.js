@@ -39,10 +39,11 @@ function atRest(r, stage, placed, who) {
 }
 // A room with nothing of the player's in it, for small pictures.
 export const emptyRoom = (room, stage) => { const r = ROOM[room]; return `${roomPicture(room, stage)}${(r.fx?.[stage - 1] ?? []).filter(x => x[0] !== 'lamp').map(([id, x, y]) => moving(id, x, y, 2)).join('')}${slotsAt(room, stage).map(x => built(x, stage, false)).join('')}`; };
+// tall: with the ceiling above and the floor in front painted on, for a space that is taller than a room.
 // who: whose hero stands in the room, or null. trying: the place whose piece is only being tried on.
-export function roomView(room, stage, placed, { who = null, label = '', trying = '', over = '', cls = '' } = {}) {
+export function roomView(room, stage, placed, { who = null, label = '', trying = '', over = '', cls = '', tall = false } = {}) {
   const r = ROOM[room], places = slotsAt(room, stage), things = places.filter(x => HOLD[placed[x.id]]), names = things.map(x => HOLD[placed[x.id]].name), pet = atRest(r, stage, placed, who);
   const mirror = POLISHED[room]?.includes(stage) && !places.some(x => x.kind === 'rug' && placed[x.id]);
-  return `<div class="roomview g-${room} ${mirror ? 'polished' : ''} ${cls}" role="group" aria-label="${esc(label || r.name)}${names.length ? `. ${esc(names.join(', '))}` : ''}">${roomPicture(room, stage)}${life(r, stage)}${places.map(x => built(x, stage, !!placed[x.id])).join('')}${things.map(x => piece(x, placed[x.id], trying === x.id ? 'trying' : '')).join('')}${shaft(r, places, placed)}
+  return `<div class="roomview g-${room} ${mirror ? 'polished' : ''} ${cls}" role="group" aria-label="${esc(label || r.name)}${names.length ? `. ${esc(names.join(', '))}` : ''}">${tall ? ['over', 'under'].map(k => `<img class="roommore ${k}" src="${holdArt(`room-${room}-${stage}-${k}`)}" alt="" decoding="async">`).join('') : ''}${roomPicture(room, stage)}${life(r, stage)}${places.map(x => built(x, stage, !!placed[x.id])).join('')}${things.map(x => piece(x, placed[x.id], trying === x.id ? 'trying' : '')).join('')}${shaft(r, places, placed)}
   ${who ? `<div class="dweller" style="left:${pc(r.hero[0], W)};top:${pc(r.hero[1], H)}">${hero(lookOf(who), { ...who.equipped, background: null, ...(pet ? { pet: null } : {}) }, { label: `${esc(who.name)}'s hero`, rich: true, light: r.id })}</div>${pet}` : ''}${over}</div>`;
 }

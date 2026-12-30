@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { readPng } from './png.mjs';
-import { createComposer, layersOf, filesOf, rampFor } from '../js/core/avatar.js';
+import { createComposer, layersOf, filesOf, rampFor, jointsOf } from '../js/core/avatar.js';
 import { ART, CANVAS, FRONTS, OVER_SHOES, PIXEL_SCENES, frameWidth } from '../js/data/artwork.js';
 import { TRAITS, PRESETS, DEFAULT_LOOK, PARTS, NEEDS, SECTIONS, cleanLook, reroll } from '../js/data/character.js';
 import { COSMETICS, BY_ID, SLOTS, DEFAULT_EQUIP, splitSets } from '../js/data/cosmetics.js';
@@ -33,7 +33,7 @@ test('every item has its own transparent, crisp picture file at the shared size'
     let solid = 0; for (const v of f.px) { const a = v >>> 24; assert.ok(a === 0 || a === 255, `${path} has a soft edge`); solid += a === 255; }
     assert.ok(solid > 120, path); assert.ok(solid < fw * H * f.w / fw * .5, `${path} is mostly transparent`);
   }
-  for (const folder of readdirSync(new URL(ART + 'items', root))) for (const f of readdirSync(new URL(`${ART}items/${folder}`, root))) if (folder === 'petgear') assert.ok(GEAR[f.slice(0, -4)], 'stray file ' + f); else assert.equal(BY_ID[f.replace(/(\.front)?\.png$/, '')]?.slot, folder, 'stray file ' + f);
+  for (const folder of readdirSync(new URL(ART + 'items', root))) for (const f of readdirSync(new URL(`${ART}items/${folder}`, root))) if (folder === 'petgear') assert.ok(GEAR[f.slice(0, -4)], 'stray file ' + f); else assert.equal(BY_ID[f.replace(/(\.front|\.grip|\.parts)?\.png$/, '')]?.slot, folder, 'stray file ' + f);
 });
 test('every creator option has artwork', () => {
   for (const [k, t] of Object.entries(TRAITS)) for (const { id } of t.choices) for (const f of filesOf(layersOf({ ...DEFAULT_LOOK, [k]: id }, DEFAULT_EQUIP))) assert.ok(existsSync(new URL(ART + f, root)), f);
@@ -81,8 +81,11 @@ test('randomize leaves locked traits alone and always gives a valid character', 
 // The 2.0 art gave every material nineteen tones. The approved drawings keep their shape to the pixel and their colors within a shade. Pets are strips of moving frames now and have tests of their own.
 test('every approved preview layer is in the game, with its approved shape', () => {
   const base = new URL('art-tests/hd-preview/layers/', root), list = readdirSync(base, { recursive: true }).filter(f => f.endsWith('.png') && !f.includes('pet')); assert.ok(list.length > 38);
-  for (const f of list) { const a = readPng(readFileSync(new URL(f, base))), b = read(f); assert.equal(a.w, b.w, f); let shape = 0, off = 0, n = 0; a.px.forEach((v, i) => { const w = b.px[i]; if ((v >>> 24) !== (w >>> 24)) shape++; else if (v >>> 24) { n++; for (const k of [0, 8, 16]) off += Math.abs((v >> k & 255) - (w >> k & 255)); } }); assert.ok(shape <= a.px.length * .002, `${f}: ${shape} pixels of another shape`); assert.ok(off / n < 45, `${f}: ${off / n}`); }
+  // The hands and gloves were redrawn on request: everywhere but around the hands the body still has its approved shape.
+  for (const f of list) { if (f.includes('gloves')) continue; const a = readPng(readFileSync(new URL(f, base))), b = { ...read(f) }; b.px = b.px.slice(); if (f === 'look/body.png') for (const s of [a, b]) for (let y = 366; y < 432; y++) for (let x = 0; x < s.w; x++) if (x < 110 || x > s.w - 111) s.px[y * s.w + x] = 0; assert.equal(a.w, b.w, f); let shape = 0, off = 0, n = 0; a.px.forEach((v, i) => { const w = b.px[i]; if ((v >>> 24) !== (w >>> 24)) shape++; else if (v >>> 24) { n++; for (const k of [0, 8, 16]) off += Math.abs((v >> k & 255) - (w >> k & 255)); } }); assert.ok(shape <= a.px.length * .002, `${f}: ${shape} pixels of another shape`); assert.ok(off / n < 45, `${f}: ${off / n}`); }
 });
+// A hand opens or closes around what it holds.
+const inPalm = (look, i) => { const [x, y] = jointsOf(look).grip; return Math.hypot(i % W - x, Math.floor(i / W) - y) < 48; };
 test('changing one item never changes an unrelated layer, for every item in every slot', () => {
   let checked = 0;
   for (const look of Object.values(PEOPLE)) {
@@ -92,8 +95,8 @@ test('changing one item never changes an unrelated layer, for every item in ever
       const next = { ...FULL, [slot]: id };
       for (const other of slots) if (other !== slot) {
         // The hand is repeated over a staff, so a glove shows there too. Compare the item itself.
-        const a = { pick: l => l.slot === other && !l.only }, x = other === 'held' ? draw(look, FULL, a) : before[other], y = draw(look, next, a);
-        assert.ok(x.every((v, i) => v === y[i]), `${slot} -> ${id} changed ${other}`); checked++;
+        const a = { pick: l => l.slot === other && !l.only && !l.path.includes('grip') }, x = other === 'held' ? draw(look, FULL, a) : before[other], y = draw(look, next, a);
+        assert.ok(x.every((v, i) => v === y[i] || (slot === 'held' && other === 'gloves' && inPalm(look, i))), `${slot} -> ${id} changed ${other}`); checked++;
       }
     }
   }
@@ -104,9 +107,9 @@ test('on the finished hero, a switch only touches pixels the old or new item cov
     const before = draw(look, FULL);
     for (const c of wearable) {
       const next = { ...FULL, [c.slot]: c.id }, after = draw(look, next), pick = l => l.slot === c.slot || (c.slot === 'hat' && ['hair', 'horns'].includes(l.slot)); // hats tuck hair in
-      const a = draw(look, FULL, { pick }), b = draw(look, next, { pick }), g = c.slot === 'gloves' ? draw(look, next, only('held')) : null, g0 = g && draw(look, FULL, only('held'));
+      const a = draw(look, FULL, { pick }), b = draw(look, next, { pick }), g = c.slot === 'gloves' || c.slot === 'held' ? draw(look, next, only('held')) : null, g0 = g && draw(look, FULL, only('held')); // a hand opens or closes around what it holds
       const bare = c.slot === 'hat' ? draw(look, { ...FULL, hat: null }, { pick }) : null;
-      after.forEach((v, i) => { if (v !== before[i]) assert.ok(a[i] || b[i] || g?.[i] || g0?.[i] || bare?.[i], `${c.id} touched pixel ${i % W},${Math.floor(i / W)}`); });
+      after.forEach((v, i) => { if (v !== before[i]) assert.ok(a[i] || b[i] || g?.[i] || g0?.[i] || bare?.[i] || (c.slot === 'held' && inPalm(look, i)), `${c.id} touched pixel ${i % W},${Math.floor(i / W)}`); });
     }
   }
 });

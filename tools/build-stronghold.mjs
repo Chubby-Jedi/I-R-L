@@ -5,7 +5,7 @@ import { deflateSync, crc32 } from 'node:zlib';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { painter, W, H } from './backgrounds/kit.mjs';
 import { TRAIL_ART } from './stronghold/trails.mjs';
-import { ROOM_ART, FIXED_ART, FX_ART } from './stronghold/rooms.mjs';
+import { ROOM_ART, TALL_ART, FIXED_ART, FX_ART } from './stronghold/rooms.mjs';
 import { MORE_ART } from './stronghold/more.mjs';
 const { DECOR_ART: OLD_ART } = existsSync(new URL('stronghold/decor.mjs', import.meta.url)) ? await import('./stronghold/decor.mjs') : { DECOR_ART: {} }, DECOR_ART = { ...OLD_ART, ...MORE_ART, ...FURNITURE };
 import { FURNITURE, SHADOWS } from './stronghold/furniture.mjs';
@@ -19,6 +19,7 @@ function png({ index, palette }, [x, y, w, h], mask, wide = W * 2) { // with a m
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('PLTE', Buffer.from([...palette, ...(mask ? [SHADE.slice(0, 3), [0, 0, 0]] : [])].flat())), ...(mask ? [chunk('tRNS', Buffer.from([...palette.map(() => 255), SHADE[3], 0]))] : []), chunk('IDAT', deflateSync(rows, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 for (const [id, [seed, paint]] of Object.entries(ROOM_ART)) if (want.test('room-' + id)) { const p = painter(seed); paint(p); const f = png(p.finish(96), [0, 0, p.WW, p.HH]); writeFileSync(`${out}room-${id}.png`, f); console.log(id, Math.round(f.length / 1024) + ' KB'); }
+for (const [id, [seed, size, paint]] of Object.entries(TALL_ART)) if (want.test('room-' + id + '-tall')) { const p = painter(seed, 2, size); paint(p); const all = p.finish(96), k = p.q; writeFileSync(`${out}room-${id}-over.png`, png(all, [0, 0, p.WW, size.over * k])); writeFileSync(`${out}room-${id}-under.png`, png(all, [0, (size.over + H) * k, p.WW, size.under * k])); }
 for (const [id, [seed, paint]] of Object.entries(TRAIL_ART)) if (want.test('trail-' + id)) { const p = painter(seed); paint(p); const f = png(p.finish(96), [0, 0, p.WW, p.HH]), dir = out.replace(/hold\/$/, 'trails/'); mkdirSync(dir, { recursive: true }); writeFileSync(`${dir}${id}.png`, f); console.log('trail', id, Math.round(f.length / 1024) + ' KB'); }
 // Decorations are painted around one point and cut out. The table says where their picture's corner lies from that point.
 const SPOT = { wall: [240, 150], window: [240, 150], hang: [240, 20] }, table = new URL('../js/data/stronghold-art.js', import.meta.url), old = existsSync(table) ? (await import(table)).DECOR_BOX : {}, boxes = {};

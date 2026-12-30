@@ -1,7 +1,7 @@
 // Builds a hero from separate pixel layers. Pure: it takes pixel arrays and returns one, so it runs in tests too.
 // Every piece is its own file. Changing one slot changes that slot's layers and nothing else.
 import { GEAR, PETS } from '../data/pets.js';
-import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, BIG_HORNS, OVER_SHOES, OVER_SLEEVES, TUCKS, TALL, GRIPPED, HAIR_BEHIND, TOP_EARS, SNOUTS, HORNS_TINTED, UPWARD, TALL_HORNS, MARKS_ON_SKIN, DETAILS_ON_TOP, FACE_TONES, MARKS_TINTED, HEIGHTS, CHEST, LEGS, frameWidth } from '../data/artwork.js';
+import { CANVAS, RAMPS, EXACT, BLUSHES, FRONTS, COVERS, NO_HORNS, BIG_HORNS, OVER_SHOES, OVER_SLEEVES, TUCKS, TALL, GRIPPED, MITTS, NO_GRIP, HAIR_BEHIND, TOP_EARS, SNOUTS, HORNS_TINTED, UPWARD, TALL_HORNS, MARKS_ON_SKIN, DETAILS_ON_TOP, FACE_TONES, MARKS_TINTED, HEIGHTS, CHEST, LEGS, frameWidth } from '../data/artwork.js';
 import { DEFAULT_LOOK, FLAME } from '../data/character.js';
 import { MATERIALS, PARTS } from '../data/dyes.js';
 const { w: W, h: H, center: MID } = CANVAS;
@@ -57,14 +57,14 @@ export function layersOf(who, eq) {
   // Texture and muscle nudge the tones of whatever skin they cross, so they follow any face, ear or build.
   const skinny = [look.texture !== 'none' && `look/tone-${look.texture}.png`].filter(Boolean), bodily = [...skinny, ...(['athletic', 'muscular'].includes(look.build) ? [`look/tone-${look.build}.png`] : [])];
   const hair = suffix => { if (look.hair !== 'hair-none') trait('hair', look.hair + suffix, look.hair === FLAME ? 'fire' : 'hair', { from: cover, ...(look.hairMix !== 'none' ? { mix: look.hairMix } : {}) }); };
-  const pants = () => item('pants', 'body', TALL.includes(eq.shoes) && TUCKS[eq.pants] ? { to: TUCKS[eq.pants] } : {}), gloves = () => item('gloves', 'body'), horns = (look.horns !== 'none' && !NO_HORNS.includes(hat)) && !(hat && BIG_HORNS.includes(look.horns)) && !(cover && TALL_HORNS.includes(look.horns));
+  const pants = () => item('pants', 'body', TALL.includes(eq.shoes) && TUCKS[eq.pants] ? { to: TUCKS[eq.pants] } : {}), held = GRIPPED.includes(eq.held), closed = held && !NO_GRIP.includes(eq.gloves), gloves = () => item('gloves', 'body', closed ? { less: 380 } : {}), horns = (look.horns !== 'none' && !NO_HORNS.includes(hat)) && !(hat && BIG_HORNS.includes(look.horns)) && !(cover && TALL_HORNS.includes(look.horns));
   const face = `look/head-${look.shape}.png`, detail = top => { if (look.detail !== 'none' && DETAILS_ON_TOP.includes(look.detail) === top && !(look.detail === 'monocle' && eq.face)) trait('detail', 'detail-' + look.detail, 'detail', top ? {} : { within: face }); };
   item('aura');
   item('back', 'shoulders');
   if (HAIR_BEHIND.includes(look.hair)) hair('.behind');
   if (horns && look.horns === 'antennae' && !cover) trait('horns', 'horns-antennae', 'skin', paint('horns-antennae'));
   if (look.tail !== 'none') trait('tail', 'tail-' + look.tail, 'skin', { fit: 'beside', up: 'hips', tones: skinny });
-  trait('body', 'body', 'skin', { fit: 'body', up: 'rows', tones: bodily });
+  trait('body', 'body', 'skin', { fit: 'body', up: 'rows', tones: bodily, ...(held ? { less: 374 } : {}) });
   if (!OVER_SLEEVES.includes(eq.gloves)) gloves();
   if (!OVER_SHOES.includes(eq.pants)) pants();
   item('shoes', 'body');
@@ -96,9 +96,9 @@ export function layersOf(who, eq) {
   item('pet', 'beside');
   if (eq.pet && look.petGear && GEAR[look.petGear] && PETS[eq.pet]) { const [x, y] = PETS[eq.pet][GEAR[look.petGear].at]; out.push({ slot: 'pet', path: `items/petgear/${look.petGear}.png`, fit: 'beside', up: null, dx: x - GEAR_AT[0], dy: y - GEAR_AT[1] }); }
   item('held', 'hand');
-  if (GRIPPED.includes(eq.held)) {
-    trait('held', 'body', 'skin', { fit: 'body', up: 'rows', only: 'hand', tones: bodily });
-    if (eq.gloves) item('gloves', 'body', { slot: 'held', up: 'rows', only: 'hand' });
+  if (held) { // the open hand is left out and a closed one goes over the handle
+    if (!MITTS.includes(eq.gloves) && !(closed && eq.gloves && eq.gloves !== 'gloves-fingerless')) trait('held', 'grip', 'skin', { ...(closed && eq.gloves ? { from: 380 } : {}), fit: 'body', up: 'rows', tones: bodily });
+    if (eq.gloves) item('gloves', 'body', { slot: 'held', up: 'rows', ...(closed ? { path: `items/gloves/${eq.gloves}.grip.png` } : { only: 'hand' }) });
   }
   return out;
 }
@@ -215,7 +215,7 @@ function spreadOut(layer, look, file, frame, tones, face) {
   const move = layer.fit === 'body' ? y => spread(look, y) : layer.fit === 'shoulders' ? () => spread(look, 270) : null;
   const top = Math.max(f.y, layer.from ?? 0), end = Math.min(H, f.y + f.h, layer.to ?? H), rows = Math.max(0, end - top), by = [];
   let most = 0; if (move) for (let y = top; y < end; y++) { by.push(move(y)); most = Math.max(most, Math.abs(by.at(-1))); }
-  if (!most && !layer.only && !layer.half) return { x: f.x + left + rigid, y: top, w: f.w, h: rows, idx: top === f.y ? f.idx : f.idx.subarray((top - f.y) * f.w), pal };
+  if (!most && !layer.only && !layer.less && !layer.half) return { x: f.x + left + rigid, y: top, w: f.w, h: rows, idx: top === f.y ? f.idx : f.idx.subarray((top - f.y) * f.w), pal };
   const x0 = Math.max(0, f.x + left + rigid - most), w = Math.min(W, f.x + left + rigid + f.w + most) - x0, idx = new f.idx.constructor(w * rows);
   for (let y = top, o = 0; y < end; y++) {
     const s = move ? by[y - top] : 0, line = (y - f.y) * f.w - f.x - left;
@@ -226,7 +226,7 @@ function spreadOut(layer, look, file, frame, tones, face) {
         if (a >= OUTER + s) sx = x - Math.sign(d) * s;
         else if (a > INNER) sx = Math.floor(MID + Math.sign(d) * (INNER + (a - INNER) * (OUTER - INNER) / (OUTER + s - INNER)));
       }
-      const fx = sx - left - f.x; if (fx < 0 || fx >= f.w || (layer.only && !inHand(sx - (MID - 160), y)) || (layer.half && (sx < MID) !== (layer.half < 0))) continue;
+      const fx = sx - left - f.x; if (fx < 0 || fx >= f.w || (layer.only && !inHand(sx - (MID - 160), y)) || (layer.less && (y >= 382 && inHand(sx - (MID - 160), y) || y >= layer.less && y < 430 && sx - (MID - 160) > 218 && sx - (MID - 160) < 234)) || (layer.half && (sx < MID) !== (layer.half < 0))) continue;
       idx[o] = f.idx[line + sx];
     }
   }
@@ -246,7 +246,7 @@ export function pointOn(who, x, y) {
   const rows = rowsOf(look), i = rows.findIndex(r => r >= y); return [px, (i < 0 ? rows.length : i) + H - rows.length];
 }
 export function jointsOf(who) {
-  const at = (x, y) => pointOn(who, x, y), [sx, sy] = at(...SHOULDER), grip = at(401, 402);
+  const at = (x, y) => pointOn(who, x, y), [sx, sy] = at(...SHOULDER), grip = at(380, 400);
   return { armL: [sx, sy], armR: [2 * MID - sx, sy], grip, neck: at(MID, 236)[1], waist: at(MID, 376)[1], chest: at(MID, 300)[1], elbow: [at(206, 332)[0], at(206, 332)[1]], hand: at(198, 398), crown: at(MID, 150)[1], ground: 592, beside: Math.max(0, spread({ ...DEFAULT_LOOK, ...who }, 370)) };
 }
 const seams = new Map();
@@ -262,7 +262,7 @@ export function createComposer(limit = 120) {
   const kept = new Map(), numbers = new WeakMap(); let count = 0;
   const no = file => { if (!file) return 0; let n = numbers.get(file); if (!n) numbers.set(file, n = ++count); return n; }; // a stand-in and the real file it stood in for are two files
   const placed = (layer, look, file, frame, tones, face) => {
-    const key = JSON.stringify([layer.path, no(file), tones.map(no), no(face), layer.up ? look.height : 0, layer.half ?? 0, tones.length ? layer.tones : 0, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? [look.skin, look.eyeColor, colorOf(layer.tint, look)] : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, frame, layer.within ?? 0, layer.dye ?? 0, layer.mix ? [layer.mix, look.hairColor2] : 0]);
+    const key = JSON.stringify([layer.path, no(file), tones.map(no), no(face), layer.up ? look.height : 0, layer.half ?? 0, tones.length ? layer.tones : 0, layer.fit && layer.fit !== 'none' ? [look.frame, look.build] : 0, layer.tint ? [look.skin, look.eyeColor, colorOf(layer.tint, look)] : 0, layer.from ?? 0, layer.to ?? 0, layer.only ?? 0, layer.less ?? 0, frame, layer.within ?? 0, layer.dye ?? 0, layer.mix ? [layer.mix, look.hairColor2] : 0]);
     let hit = kept.get(key); if (hit) { kept.delete(key); kept.set(key, hit); return hit; }
     hit = place(layer, look, file, frame, tones, face); kept.set(key, hit);
     if (kept.size > limit) kept.delete(kept.keys().next().value);
@@ -285,7 +285,7 @@ export function createComposer(limit = 120) {
   // The parts of one hero. bufs: one cleared Uint32Array per part, W wide with `room` rows above, and with `tags` the number of the slot each pixel came from.
   // At rest, all parts on top of each other give the picture that compose() makes, except that hands lie over a wide skirt and not under it.
   compose.split = (who, eq, read, room, bufs, tags, slots) => {
-    const look = { ...DEFAULT_LOOK, ...who }, seam = seamsOf(look), free = armsFree(eq), y0 = y => pointOn(look, MID, y)[1], cuff = y0(CUFF), pad = y0(288), low = y0(424), [jx, jy] = pointOn(look, ...SHOULDER), edge = new Int16Array(H + 80).fill(9999);
+    const look = { ...DEFAULT_LOOK, ...who }, seam = seamsOf(look), free = armsFree(eq), y0 = y => pointOn(look, MID, y)[1], cuff = y0(CUFF), pad = y0(288), low = y0(424), [jx, jy] = pointOn(look, ...SHOULDER), edge = new Int16Array(H + 80).fill(9999), worn = eq.gloves && free ? new Uint8Array(W * (H + room)) : null;
     for (const layer of layersOf(look, eq)) {
       const { slot, path } = layer; if (slot === 'aura' || slot === 'pet' || slot === 'held') continue;
       const at = reach(look, layer, read, 0); if (!at) continue; const { w, h, idx, pal } = at, a = Math.max(0, -at.x), b = Math.min(w, W - at.x), tag = slots ? slots.indexOf(slot) + 1 : 0, front = path.endsWith('.front.png');
@@ -297,6 +297,7 @@ export function createComposer(limit = 120) {
         const y = at.y + r, row = (y + room) * W; if (row < 0 || y >= H) continue; const s = splits ? seam[y + 40] : -1;
         for (let c = a; c < b; c++) {
           const v = idx[r * w + c]; if (!v) continue; const x = at.x + c, i = row + x; let to = part;
+          if (worn && slot === 'gloves') { to = x < MID ? 'armL' : 'armR'; worn[i] = 1; } else // all of a glove goes with its hand, claws and sparks too
           if (s >= 0 && (x <= s || x >= 2 * MID - 1 - s)) {
             const arm = x <= s ? 'armL' : 'armR';
             if (padded && (y < jy || (y < pad + 16 && ((Math.abs(x + .5 - MID) - MID + jx) / 50) ** 2 + ((y - jy) / 40) ** 2 < 1))) { to = 'cap'; if ((Math.abs(x + .5 - MID) - MID + jx) ** 2 + (y - jy) ** 2 < 1300) { bufs[arm][i] = pal[v]; if (tags) tags[arm][i] = tag; } } else if (limb || y < cuff || bufs[arm][i] || (y < low && Math.abs(x + .5 - MID) > MID - jx + 2)) to = arm; // a wide cuff goes with the hand, a wide skirt does not
@@ -317,7 +318,7 @@ export function createComposer(limit = 120) {
         }
         return heaps;
       }, mine = heapsOf(bufs[arm], y0(SEAM[0][1]) + room - 6), most = Math.max(0, ...mine.map(h => h.length));
-      for (const heap of mine) if (heap.length < most) for (const i of heap) move(arm, 'torso', i);
+      for (const heap of mine) if (heap.length < most && !(worn && heap.some(i => worn[i]))) for (const i of heap) move(arm, 'torso', i);
       for (const heap of heapsOf(bufs.torso, cuff + room - 30, MID - jx - 14)) if (heap.length < 260) for (const i of heap) move('torso', arm, i);
       // Where they were cut apart both get an edge. The body's lies under the arm, so at rest nobody sees it.
       const px = bufs[arm], edge = v => (0xff000000 | (v >> 16 & 255) * .42 << 16 | (v >> 8 & 255) * .34 << 8 | (v & 255) * .4) >>> 0, cuts = [];

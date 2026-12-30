@@ -2,7 +2,7 @@
 import { festival } from './festival.js';
 import { ROOMS, ROOM, HOLD, KINDS, fits, slotsAt, stageId } from '../data/stronghold.js';
 import { BY_ID, RARITIES } from '../data/cosmetics.js';
-import { choices, furnish, holdings, homeRoom, liveIn, nextStage, stageOf, standing } from '../core/stronghold.js';
+import { choices, furnish, holdings, homeRoom, liveIn, nextStage, roomSteps, stageOf, standing } from '../core/stronghold.js';
 import { levelOf, owns, priceOf } from '../core/game.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead, openSheet, closeSheet, toast, $ } from './dom.js';
@@ -48,7 +48,7 @@ export function stronghold(s, ui) {
   <div class="holdgrid ${edit ? 'editing' : ''}"><div class="roomwrap">${n ? roomView(h.room, n, placed, { who: edit ? null : s, label: `Your ${r.name}`, trying: tried.some(x => x.id === h.slot) ? h.slot : '', over: edit ? spots(r, h, n) : '' }) : roomView(h.room, 1, {}, { cls: 'shut', label: `${r.name}, not open yet`, over: `<span class="shutsign">${icon('lock')}<b>${r.name}</b><small>${missing(s, HOLD[stageId(r.id, 1)]) || 'Ready to open'}</small></span>` })}
   ${edit ? `<div class="acts holdacts"><button class="btn" data-act="holdcancel">Cancel</button><button class="btn gold" data-act="holdsave">${icon('check')}Save room</button></div>${chosen(s, h)}${tried.length ? `<small class="soft" role="status">${plural(tried.length, 'piece')} on trial. Saving keeps only what you own.</small>` : ''}`
     : n ? `<div class="underpic"><span><b>${r.stages[n - 1][0]}</b> <small class="soft">${r.stages[n - 1][3]}</small></span><button class="btn gold" data-act="holdedit">${icon('hammer')}Decorate</button></div><div class="acts holdhome"><button class="btn wide" data-act="holdlive" data-id="${homeRoom(s) === h.room ? '' : h.room}" ${pressed(homeRoom(s) === h.room)}>${icon(homeRoom(s) === h.room ? 'check' : 'home')}${homeRoom(s) === h.room ? 'Behind your hero on Home. Go back to a scene' : 'Use this room on Home'}</button></div>` : ''}</div>
-  ${edit ? tray(s, h) : `<div class="list">${upgrade(s, h)}${reaching(s)}</div>`}</div></div>`;
+  ${edit ? tray(s, h) : `<div class="list">${upgrade(s, h)}${stepsButton(r)}${reaching(s)}</div>`}</div></div>`;
 }
 // The next few decorations, best first: what can be bought this minute, then what is closest in coins, then what a level or two brings.
 export function nearest(s, max = 5) {
@@ -67,6 +67,19 @@ const peekSheet = (s, id) => {
   return `${sheetHead(c.name)}${roomView(c.room, c.stage, placed, { label: `${c.name}, a look ahead` })}<p class="soft">${c.says} ${had ? `Everything you placed stays where it is. ${extra(c)}` : `It opens with ${plural(slotsAt(c.room, 1).length, 'place')} to decorate.`} It changes nothing about your rewards.</p>
   ${owns(s, id) ? '<p class="goldtext">This is yours.</p>' : stop ? `<button class="btn wide" disabled>${icon('lock')}${cost(c)}. ${stop}</button>` : `<button class="btn gold wide" data-act="holdbuild" data-id="${id}">${had ? 'Upgrade' : 'Open'} for ${cost(c)}</button>`}${goalButton(s, id)}<button class="btn wide" data-act="close">Not now</button>`;
 };
+// Every step of a room, from the first to the last, whether it is open or not. A look only: no coins, no furniture and no room changes here.
+const MANY = { rug: 'rugs', window: 'windows', wall: 'walls', hang: 'hanging lights', big: 'furniture', small: 'small things', trophy: 'trophies', tree: 'trees', bed: 'flower beds', feature: 'garden features', post: 'garden lights', petbed: 'pet beds', toy: 'pet toys' };
+function stepsSheet(s, room, at) {
+  const r = ROOM[room], list = roomSteps(s, room), x = list[at - 1], placed = standing(s, room), has = stageOf(s, room), kept = Object.values(placed).filter(Boolean).length, lv = levelOf(s.xp).level, left = list.at(-1).sum;
+  const fact = (k, v, state = '') => `<div class="${state}"><dt>${k}</dt><dd>${v}</dd></div>`;
+  return `${sheetHead(`${r.name}: every upgrade`)}<div class="stepview">${roomView(room, at, placed, { label: `${x.name}, a look ahead` })}<span class="roomflag">${x.now ? 'Your room now' : x.own ? 'Already yours' : x.last ? 'Fully upgraded' : 'A look ahead'}</span></div>
+  <div class="steps" role="group" aria-label="Upgrades">${list.map(y => `<button data-act="holdstep" data-id="${room}" data-key="${y.stage}" ${pressed(y.stage === at)} aria-label="Tier ${y.stage}, ${esc(y.name)}${y.now ? ', your room now' : ''}"><span class="roomthumb ${y.own ? '' : 'later'}">${emptyRoom(room, y.stage)}</span><b>Tier ${y.stage}</b><span>${y.now ? 'You are here' : y.own ? 'Yours' : cost(y.c)}</span></button>`).join('')}</div>
+  <h3>${esc(x.name)}</h3><p class="soft">${esc(x.c.says)}</p>
+  <dl class="itemfacts">${fact('Tier', `${at} of ${list.length}${has ? `. You are at ${has}` : '. Not opened yet'}`)}${fact('Hero level', x.c.level > 1 ? `Level ${x.c.level}${lv >= x.c.level ? '' : `. You are level ${lv}`}` : 'None', lv >= x.c.level ? 'met' : 'unmet')}${fact('This upgrade', x.own ? 'Yours' : cost(x.c), x.own ? 'met' : '')}${fact('Left to the top', left ? `${left.toLocaleString()} ${coin}<span class="sr"> coins</span>${!x.own && !x.last ? `, ${x.sum.toLocaleString()} of it up to here` : ''}` : 'Nothing. It is finished', left ? '' : 'met')}</dl>
+  <h3>${at === 1 ? `${plural(x.places.length, 'place')} to decorate` : x.places.length ? `${plural(x.places.length, 'new place', 'new places')} to decorate` : 'No new places, only grander'}</h3>${x.places.length ? `<ul class="newplaces">${x.kinds.map(([k, n]) => `<li><b>${n}</b> ${n === 1 ? KINDS[k].toLowerCase() : MANY[k]}</li>`).join('')}</ul>` : ''}<p class="soft">${x.all} in all at this tier. ${kept ? `Your ${plural(kept, 'decoration')} would stay right where ${kept === 1 ? 'it is' : 'they are'}.` : ''} Looking around spends nothing and changes nothing.</p>
+  ${x.last ? '' : `<button class="btn gold wide" data-act="holdstep" data-id="${room}" data-key="${list.length}">${icon('crown')}Jump to the finished room</button>`}<button class="btn wide" data-act="close">Close</button>`;
+}
+const stepsButton = r => `<button class="btn wide" data-act="holdsteps" data-id="${r.id}">${icon('eye')}Preview all upgrades</button>`;
 const shareSheet = s => `${sheetHead('Who can visit?')}<p>Friends in your Fellowship can look at your rooms when this is on. They see the rooms and what stands in them, and nothing about your coins or your tasks. Some pieces are rewards, so a visitor can tell you earned them.</p><label class="switch"><input type="checkbox" id="hold-share" ${s.stronghold.shared ? 'checked' : ''}>Friends can visit my Stronghold</label><button class="btn wide" data-act="close">Done</button>`;
 
 // What a visitor sees: the rooms a friend opened. Nothing here can be pressed except the choice of room.
@@ -97,6 +110,9 @@ export function strongholdActions({ ui, state, act, render, acquire, someone }) 
     },
     holdbuy: async d => { const x = h(), r = await acquire(d.id); if (!r?.ok) return; toast(`${HOLD[d.id].name} is yours`, 'Save the room to leave it standing here.', null, 4000); if (h() === x) again('[data-act=holdsave]'); },
     holdpeek: d => { if (HOLD[d.id]?.kind === 'room') openSheet(peekSheet(state(), d.id)); },
+    // Opens at the next step, where the interest is, or at the last one when everything is done.
+    holdsteps: d => { if (ROOM[d.id]) openSheet(stepsSheet(state(), d.id, Math.min(ROOM[d.id].stages.length, stageOf(state(), d.id) + 1))); },
+    holdstep: d => { const n = +d.key; if (!ROOM[d.id]?.stages[n - 1]) return; const y = $('#sheet').scrollTop; openSheet(stepsSheet(state(), d.id, n)); $('#sheet').scrollTop = y; $(`.steps [data-key="${n}"]`)?.focus({ preventScroll: true }); },
     holdbuild: async d => { const c = HOLD[d.id], r = await acquire(d.id); if (!r?.ok) return; closeSheet(); if (h().room !== c.room) ui.hold = { ...freshHold(), room: c.room }; render(); $('.roomview')?.classList.add('grand'); festival('room', { name: c.stage > 1 ? c.name : ROOM[c.room].name, eyebrow: c.stage > 1 ? 'Your room has grown' : 'A new room', stage: c.stage }); toast(c.stage > 1 ? `Behold the ${c.name}` : `${ROOM[c.room].name} opened`, c.stage > 1 ? 'Looks like you did something with your life.' : 'It is a little bare. Decorate has opinions about that.', null, 5000, '', 'win'); },
     // Which room, or none, is behind the hero on Home. It says nothing about who may visit.
     holdlive: d => { const r = act(s => liveIn(s, d.id)); if (r?.ok === false) return; toast(d.id ? `Home is now the ${ROOM[d.id].name}` : 'Your scene is back on Home', d.id ? `Only you see this. Your rooms are ${state().stronghold.shared ? 'open to friends, as before' : 'still private'}.` : BY_ID[state().equipped.background]?.name ?? '', null, 3500); $(`[data-act=holdlive]`)?.focus({ preventScroll: true }); },

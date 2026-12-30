@@ -25,7 +25,7 @@ import { steady } from './steady.js';
 import { GRAPHICS, graphics } from './graphics.js';
 import { pathsOnHome } from './climb.js';
 import { wishOnHome } from './wishes.js';
-import { roomPicture, roomView } from './room.js';
+import { roomView } from './room.js';
 import { journeyNotice } from './journey.js';
 import { journeyStatus } from '../core/journey.js';
 import { petButton } from './pets.js';
@@ -49,7 +49,7 @@ export { wishSheet } from './wishes.js';
 function homeStage(s) {
   const id = homeRoom(s); if (!id) return `<section class="stage" aria-label="Your hero">${figure(s)}${petButton(s)}</section>`;
   const n = stageOf(s, id), r = ROOM[id];
-  return `<section class="stage inroom" aria-label="Your hero, at home"><div class="roomglow" aria-hidden="true">${roomPicture(id, n)}</div>${roomView(id, n, standing(s, id), { who: s, label: `Your ${r.name}` })}${petButton(s)}<p class="roomline"><span><b>${r.stages[n - 1][0]}</b><small>Behind you on Home</small></span><a class="btn" href="#stronghold">Stronghold</a><button class="btn" data-act="holdlive" data-id="">Use my scene</button></p></section>`;
+  return `<section class="stage inroom" aria-label="Your hero, at home"><div class="homeroom" style="--hx:${r.hero[0] / 480}">${roomView(id, n, standing(s, id), { who: s, label: `Your ${r.name}`, tall: true })}</div>${petButton(s)}<p class="roomline"><span><b>${r.stages[n - 1][0]}</b><small>Behind you on Home</small></span><a class="btn" href="#stronghold">Stronghold</a><button class="btn" data-act="holdlive" data-id="">Use my scene</button></p></section>`;
 }
 export { outfitSheet } from './wardrobe.js';
 export { collections } from './collection.js';

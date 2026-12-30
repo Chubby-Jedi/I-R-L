@@ -16,7 +16,7 @@ function parts(files, most) {
 }
 const out = {};
 for (const slot of DYE_SLOTS) for (const f of readdirSync(new URL(`items/${slot}/`, PIX)).sort()) {
-  if (f.endsWith('.front.png')) continue; const id = f.slice(0, -4), front = readdirSync(new URL(`items/${slot}/`, PIX)).includes(id + '.front.png');
+  if (f.endsWith('.front.png') || f.endsWith('.grip.png')) continue; const id = f.slice(0, -4), front = readdirSync(new URL(`items/${slot}/`, PIX)).includes(id + '.front.png');
   // The rarest pieces keep their gems, glow and flames: only their two main materials can change.
   out[id] = parts([`items/${slot}/${f}`, ...(front ? [`items/${slot}/${id}.front.png`] : [])], ['legendary', 'mythic'].includes(RANK[id]) ? 2 : 3);
 }

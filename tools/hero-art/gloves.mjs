@@ -1,0 +1,41 @@
+// Gloves that are a hand in cloth, leather or steel. Each one is hand.mjs in its material, then its trimmings, then its cuff,
+// so every glove has the same fingers and thumb as the hand inside it. Mitts, paws and magic flames stay in src/.
+import {blob,both,draw,fill,gem,groove,hash,join,line,meet,oval,pixels,place,poly,seam,shade,tube} from './kit.mjs';
+import {fist,poseNow} from './hand.mjs';
+const weave=(x,y,t)=>t>1.5&&hash(x>>2,y)>.95?-1:0,grain=(x,y,t)=>hash(x>>1,y)>.93&&t>2?-1:0,knit=(x,y,t)=>(y+((x>>1)%2?1:0))%4==0&&t>1.4?-.9:0;
+const cloth={mat:'cloth',lo:1,hi:8.2,tex:weave},hide={mat:'leather',lo:1,hi:7.6,tex:grain},steel={mat:'metal',lo:.8,hi:8.8};
+const cuff=(m,ramp,y,h,o={},w=0)=>{const S=poly([[24.6-w,y],[34,y+1],[46+w,y],[46.4+w,y+h],[35,y+h+1.8],[24-w,y+h]]);draw(m(S),ramp,{r:6,soft:3,sh:3,...cloth,...o});return S};
+// the knuckles of either pose, from the little finger to the first
+const knuckles=()=>poseNow()=='grip'?[[29.6,193],[29.8,197.6],[29.6,202.2],[29,206.6]]:[[26.9,198.8],[31.2,199.2],[35.6,199.2],[39.6,198.4]];
+const back=()=>poseNow()=='grip'?[29,196]:[33.6,195];
+const stitches=(m,ramp,t=8)=>{if(poseNow()!='grip')seam(m([[25.8,197.4],[27,192.6],[33,190],[39.6,191.6]]),ramp,t,{gap:3,len:3})};
+export const gloves={
+'gloves/gloves-leather'(){both(m=>{fist(m,'leather',hide);for(const[x,y]of[[31,191.6],[35,191.4]])if(poseNow()!='grip')groove(m([[x,y],[x-.4,y+4.6]]),{d:-2.2,w:1.6});stitches(m,'leather');cuff(m,'leather',181.4,7,{...hide,hi:8.4});line(m([[25,186.6],[35,188],[46,186.6]]),-1.8,1.4)})},
+'gloves/gloves-wool'(){both((m,s)=>{fist(m,'red',{...cloth,tex:knit});cuff(m,'linen',180.6,8.6,{tex:undefined},.6);for(let x=26.6;x<46;x+=2.8)line(m([[x,182.4],[x-.1,188.6]]),-1.9,1.4)})},
+'gloves/gloves-silk'(){both(m=>{fist(m,'linen',{mat:'satin',lo:2.2,hi:9.2});if(poseNow()!='grip')for(const x of[30.4,33.8,37.2])line(m([[x,191.6],[x-.2,196]]),-1.4,1.3);cuff(m,'linen',180,8,{mat:'satin',lo:2.4,hi:9.4});line(m([[25,181.6],[34,182.6],[46,181.6]]),-1.6,1.3);draw(m(oval(35,185.2,1.9)),'gold',{mat:'metal',r:2,ol:1,sh:1})})},
+'gloves/gloves-garden'(){both(m=>{fist(m,'green',cloth);stitches(m,'green',9);const flower=(x,y,r)=>{for(let i=0;i<5;i++){const a=i*1.257-.4;fill(m(oval(x+Math.cos(a)*r*.72,y+Math.sin(a)*r*.72,r*.56)),'pink',i%2?5.4:7)}fill(m(oval(x,y,r*.4)),'gold',7.6)};cuff(m,'linen',175.6,12.6,{},.4);flower(30.4,180.4,3);flower(39.4,184.4,3);flower(...back(),2.7)})},
+'gloves/gloves-dish'(){both(m=>{const wet={mat:'satin',lo:2,hi:9.4};fist(m,'gold',{...wet,big:.15});draw(m(blob([[24.6,160],[46.4,160],[46.2,176],[44.4,188.6],[34.6,191],[26,188.6],[24.8,176]])),'gold',{...wet,r:10,folds:[[m([[26,181],[34,184],[43,180]]),2,-1.1],[m([[27,177],[35,180],[44,176]]),2,1]]});line(m([[29.4,167],[29,182]]),['gold',9],2.2,{taper:2});draw(m(poly([[22.6,156],[35,157.6],[48.6,156],[48,163],[35,165],[23.4,163]])),'gold',{...wet,r:4,sh:3})})},
+'gloves/gloves-fingerless'(){both(m=>{const grip=poseNow()=='grip',o={...cloth,lo:1.4,hi:7.6};
+  // cloth over the back of the hand and the first joint of the thumb; the fingers are bare
+  const S=grip?blob([[24,190.6],[30,185.6],[38,185.8],[39.4,189],[33.4,191.4],[32.4,200],[31.6,209.4],[27.6,208.8],[23.4,203],[22.6,196]]):blob([[25.4,189.6],[34,186],[42.6,187],[45,190.4],[45.4,194.8],[42.4,195.4],[41.6,199.6],[37.6,199.2],[35.6,200.6],[33.4,199.2],[31.2,200.6],[29,199.2],[26.6,200.2],[23.4,197]]);
+  draw(m(S),'night',{...o,r:7});for(const[x,y]of knuckles().slice(0,4)){if(!grip&&(x<28||x>38.8))continue;fill(m(oval(x,y-(grip?0:3.4),1.35)),'steel',7.4);fill(m(oval(x-.4,y-(grip?.4:3.8),.55)),'white',9)}cuff(m,'red',181.4,7,{},.3);line(m([[25,186.6],[35,188],[46,186.6]]),-1.5,1.3)})},
+'gloves/gloves-lace'(){both(m=>{fist(m,'night',{...cloth,lo:1.6,hi:7,tex:(x,y)=>(x+y)%6==0||(x-y+600)%6==0?1.5:0});if(poseNow()!='grip')for(const[x,y]of[[28.6,194],[33,192.6],[37.6,193.6],[31,197],[35.6,197]])fill(m(oval(x,y,.75)),'pink',7);
+  for(const x of[27,32.4,37.8,43.4])draw(m(oval(x,185.4,3.8,3.9)),'night',{mat:'cloth',r:4,lo:1.6,hi:7.4,ol:1.4,sh:2});for(const x of[27,32.4,37.8,43.4])line(m([[x-2.2,187],[x,188],[x+2.2,187]]),['pink',6],1.2);
+  for(const s of[-1,1])draw(m(blob([[35,187],[35+s*3,184.4],[35+s*6,184],[35+s*6,190],[35+s*3,189.6]])),'pink',{mat:'satin',r:3,lo:2,hi:8.6,ol:1.2,sh:2});draw(m(oval(35,187,1.6)),'pink',{mat:'satin',r:2,ol:1,sh:1})})},
+'gloves/gloves-wraps'(){both((m,s)=>{const o={...cloth,lo:1.6,hi:8.8};draw(m(blob([[26,163],[46,163],[46,178],[44,189],[34.6,191],[25.6,189],[25,178]])),'linen',{...o,r:9});for(let y=166;y<189;y+=5)groove(m([[24.6,y+3],[35,y+1.4],[46.4,y-1.6]]),{d:-2.4,w:1.6});
+  fist(m,'linen',o);if(poseNow()!='grip')for(const y of[191.6,195.6])groove(m([[25,y+2.4],[33,y+1],[41,y-1.4]]),{d:-2.2,w:1.5});else groove(m([[24.6,192.6],[31,190.4],[38,187.4]]),{d:-2.2,w:1.5});
+  line(m([[25.4,189.6],[35,190.6],[45,187.8]]),['red',5.6],2.4);if(s>0&&poseNow()!='grip')draw(m(tube([[25.6,190.4],[22.4,195],[22.8,201],[20.6,207]],t=>1.5-t*.3)),'red',{mat:'cloth',r:2,ol:1,sh:1})})},
+'gloves/gloves-gauntlet'(){both(m=>{plates(m,'gold');draw(m(blob([[20.6,174.4],[34.4,180],[49.6,174],[46,189.6],[34.6,193],[24,189.6]])),'gold',{...steel,r:9,sh:4});line(m([[22.6,178.2],[34.4,183],[47.6,177.8]]),['gold',9],1.6);line(m([[24.6,187.2],[34.6,190.6],[45,187.2]]),-2.6,1.8);gem(...m([35,185.6]),3.1,3.1,'blue',{kind:'o',set:['gold',1.3]})})},
+'gloves/gloves-knight'(){both(m=>{plates(m,'steel',true);
+  draw(m(blob([[17,169],[34,174],[52,167.4],[47.6,188],[34,192.6],[22.4,188]])),'steel',{...steel,r:9,soft:3,sh:4});line(m([[18.4,173.4],[34,178.4],[50.4,172.2]]),['gold',3.4],3.4);line(m([[18.4,172.6],[34,177.6],[50.4,171.4]]),['gold',8],1.8);groove(m([[24.6,178],[26.6,188]]),{d:-2.4});groove(m([[43.8,178],[41.8,188]]),{d:-2.4});gem(...m([34,184.4]),3.4,4.8,'gold',{set:['steel',1.4]})})},
+'gloves/set-ember-gauntlets'(){both(m=>{fist(m,'leather',{...hide,hi:7});const[x,y]=back();if(poseNow()!='grip')draw(m(blob([[26,191],[34,188.6],[41.6,191],[41,197],[37.6,197.6],[33.6,199.4],[29.4,197.8],[25.8,197]])),'orange',{mat:'metal',r:5,lo:1.4,hi:8,sh:2});else draw(m(blob([[24.6,191.6],[30,188.4],[32.4,193],[31.6,203],[28,205.6],[24,200]])),'orange',{mat:'metal',r:5,lo:1.4,hi:8,sh:2});
+  draw(m(blob([[22.6,168],[36,173],[49.4,169],[48,186],[35,191],[23,185.4]])),'orange',{mat:'metal',r:8,lo:1,hi:7.8,sh:4});line(m([[23,171],[36,176],[49,172]]),['gold',7.6],2);line(m([[23.6,183.4],[35,188.6],[47.6,184]]),['gold',6.4],1.6);fill(m(oval(35.4,181,2.2)),'red',6.4);fill(m(oval(34.8,180.2,.8)),'white',9)})},
+'gloves/journey-gloves'(){both(m=>{const o={...cloth,lo:1.4,hi:8.6};fist(m,'blue',o);const w=(y,a,b)=>line(m(Array.from({length:7},(_,i)=>[a+(b-a)*i/6,y+(i%2?1:-1)])),['linen',8],1.5);if(poseNow()!='grip'){w(192.6,27,40);w(196.8,26,40.6)}else w(190.4,27,38);
+  draw(m(poly([[25,163],[35,164.4],[46.4,163],[46,187.4],[35,190],[25,187.4]])),'blue',{...o,r:9});seam(m([[27,166],[27,186]]),'blue',9,{gap:3,len:3});seam(m([[44.2,166],[44.2,186]]),'blue',9,{gap:3,len:3});line(m([[25.4,185.4],[35,187.8],[45.8,185.4]]),['linen',8],1.8);
+  for(let i=0;i<3;i++){const a=i*Math.PI/3+Math.PI/6;line(m([[35.4-Math.cos(a)*5.4,175.4-Math.sin(a)*5.4],[35.4+Math.cos(a)*5.4,175.4+Math.sin(a)*5.4]]),['white',9],1.5,{straight:true})}fill(m(oval(35.4,175.4,1.4)),'linen',9)})},
+};
+// Steel over the hand: a plate on its back, and small ones along the fingers.
+function plates(m,ramp,studs){const grip=poseNow()=='grip',P={...steel,r:3,soft:2,ol:1,sh:2};fist(m,ramp,steel);
+ if(grip){for(const[y,x]of[[205.9,39.2],[201.6,41],[197.1,41.4],[192.6,40]])for(const k of[.42,.74])line(m([[28+(x-28)*k,y-2],[28+(x-28)*k+.6,y+2]]),-3,1.5);draw(m(blob([[24.4,191.4],[30,187.6],[33,192],[32.2,204],[28,207],[23.6,201]])),ramp,{...steel,r:5,sh:2,ol:1.4});if(studs)for(const y of[194,198.4,202.8])fill(m(oval(28.8,y,1)),'gold',8);return}
+ for(const x of[26.9,31.2,35.6,39.7])line(m([[x-2,204],[x,204.8],[x+2,204]]),-3,1.5);
+ draw(m(blob([[25,190.6],[34,187.4],[42.2,190.4],[42.4,197.4],[34,200.6],[24.6,197.6]])),ramp,{...steel,r:6,sh:2,ol:1.4});line(m([[26.8,196],[34,198.4],[40.8,196]]),studs?['gold',7]:-2.4,1.5);if(studs)for(const x of[29,33.6,38.2])fill(m(oval(x,193.8,1)),'gold',8)}

@@ -1,6 +1,9 @@
 import {draw,poly,blob,oval,tube,limb,join,cut,meet,flip,both,fill,shade,line,lines,groove,strands,hash,sparkle,pixels,spline} from './kit.mjs';
+import {fist,setPose} from './hand.mjs';
 const sk={mat:'skin',lo:1.4,hi:9.1};
 export const look={
+// The right hand closed around a handle, with the end of the arm. It lies over what it holds.
+grip(){setPose('grip');fist(flip,'skin',{...sk});setPose('rest')},
 body(){
  both((m,s)=>{
   // legs: thigh, knee, calf, ankle, foot with toes
@@ -21,10 +24,8 @@ body(){
  draw(br,'linen',{r:12,lo:1.6,soft:5,folds:[[[[56,200],[64,204],[72,203]],2,-.8],[[[104,200],[96,204],[88,203]],2,-.8],[[[58,206],[57,214]],2.4,.8],[[[101,206],[103,214]],2.4,.8]]});
  groove([[80,192],[80,209]],{d:-2,u:1});line([[53,191],[80,193.6],[107,191]],-2.4,1.6);line([[54,188.5],[80,191],[106,188.5]],1,1.8);
  line([[49.6,211],[62,213.4],[78,213]],-1.6,1.4);line([[110.4,211],[98,213.4],[82,213]],-1.6,1.4);for(let x=56;x<106;x+=2)line([[x,188.2],[x,190.2]],-.9,1);
- // hands: a loose fist, fingers folded over, thumb on the inside
- both((m,s)=>{draw(m(join(oval(34,199,10,10.5),limb([42,191,3.8,44,200,3.8]))),'skin',{...sk,r:9,soft:4});
-  for(const[p,q]of[[[26.6,200.5],[28.6,207]],[[31.2,202.6],[32.4,209]],[[36.4,203],[36.6,208.6]]]){line(m([p,[(p[0]+q[0])/2-.6,(p[1]+q[1])/2],q]),-2.2,1.8,{taper:3});line(m([[p[0]+1.4,p[1]+.6],[q[0]+1.6,q[1]-1.4]]),1,1.4)}
-  draw(m(tube([[42.6,190.6],[41,196.4],[35.6,200.2]],t=>3.5-t*.7)),'skin',{...sk,r:4,sh:3,soft:2});line(m([[37,198],[35,199.4]]),1.6,2)});
+ // hands: see hand.mjs
+ both(m=>fist(m,'skin',{...sk}));
  draw(blob([[69,106],[91,106],[92,122],[80,129],[68,122]]),'skin',{...sk,hi:6.4,lo:.6,r:12,folds:[[[[72,110],[77,124]],1.8,.9],[[[88,110],[83,124]],1.8,.9]]});
 },
 'head-round'(){face([[80,48],[104,53],[117,72],[117,94],[106,112],[90,120],[70,120],[54,112],[43,94],[43,72],[56,53]])},

@@ -1,8 +1,8 @@
 // The rooms of the Stronghold, each in three stages. Same light, same brushes and same house as the backdrops behind the hero.
 import { WOOD, PALE, STONE, BLUE, GOLD, IRON, RED, LINEN, GREEN, TEAL, VIOLET, NIGHT, BARK, SKYB } from './ramps.mjs';
 const W = 480, H = 300, MOON = ['#c9b98f', '#ecdfb4', '#fdf5d6', '#ffffff'], ROCK = ['#211a3f', '#363059', '#524b78', '#756f9a', '#9f9bbb', '#cfcddd'];
-const boards = (p, y0, ramp, wide = 16, warm = .5) => { for (let y = y0; y < H; y += p.st) { const d = (y - y0) / (H - y0); for (let x = 0; x < W; x += p.st) { const u = (x - 240) / (1 + d * 1.1) / wide + 40, k = Math.floor(u), cut = Math.abs((p.hash(k, 6) + d) % .5) < .012; p.px(x, y, u - k < .06 || cut ? ramp[0] : p.tone(ramp, warm + (p.hash(k, 2) - .5) * .28 + (p.noise(u * 9, y / 9) - .5) * .5 + d * .06, x, y, .3)); } } };
-const tiles = (p, y0, a, b, size = 30) => { for (let y = y0; y < H; y += p.st) for (let x = 0; x < W; x += p.st) { const d = (y - y0) / (H - y0) + .32, u = (x - 240) / d / size, v = 9 / d, dark = (Math.floor(u) + Math.floor(v)) & 1, edge = u - Math.floor(u) < .04; p.px(x, y, p.tone(dark ? a : b, (edge ? .25 : .55) + (p.fbm(x / 9, y / 4) - .5) * .4, x, y, .4)); } };
+const boards = (p, y0, ramp, wide = 16, warm = .5) => { for (let y = y0; y < p.B; y += p.st) { const d = (y - y0) / (H - y0); for (let x = 0; x < W; x += p.st) { const u = (x - 240) / (1 + d * 1.1) / wide + 40, k = Math.floor(u), cut = Math.abs((p.hash(k, 6) + d) % .5) < .012; p.px(x, y, u - k < .06 || cut ? ramp[0] : p.tone(ramp, warm + (p.hash(k, 2) - .5) * .28 + (p.noise(u * 9, y / 9) - .5) * .5 + d * .06, x, y, .3)); } } };
+const tiles = (p, y0, a, b, size = 30) => { for (let y = y0; y < p.B; y += p.st) for (let x = 0; x < W; x += p.st) { const d = (y - y0) / (H - y0) + .32, u = (x - 240) / d / size, v = 9 / d, dark = (Math.floor(u) + Math.floor(v)) & 1, edge = u - Math.floor(u) < .04; p.px(x, y, p.tone(dark ? a : b, (edge ? .25 : .55) + (p.fbm(x / 9, y / 4) - .5) * .4, x, y, .4)); } };
 const beams = (p, ramp, xs, y1, w = 18, top = 12) => { for (const x of xs) p.planks(x, 0, w, y1, ramp, { size: w, light: .12 }); p.planks(0, 0, W, top, ramp, { across: true, size: top, light: .05 }); p.rect(0, top, W, 2, ramp[0]); };
 const skirting = (p, y, ramp) => { p.rect(0, y, W, 8, (x, j) => p.tone(ramp, .92 - (j - y) / 9)); p.rect(0, y + 8, W, 2, ramp[0]); };
 const pennant = (p, x, y, w, h, ramp, mark = GOLD) => { p.poly([[x - w / 2, y], [x + w / 2, y], [x + w / 2, y + h], [x, y + h - w * .4], [x - w / 2, y + h]], (i, j) => p.tone(ramp, .62 - (i - x) / w * .35 + Math.sin((i - x) / 3.4) * .1 - (j - y) / h * .15, i, j, .3)); p.rect(x - w / 2 - 3, y - 3, w + 6, 3, (i, j) => p.tone(GOLD, .8 - (j - y + 3) / 5)); p.disc(x, y + h * .4 | 0, w * .24 | 0, w * .24 | 0, (u, v) => Math.hypot(u, v) > .7 ? mark[4] : Math.abs(u) + Math.abs(v) < .55 ? mark[5] : ramp[1]); };
@@ -85,6 +85,20 @@ function tower(p, n) {
   if (n === 2) for (const x of [22, 458]) pennant(p, x, 44, 24, 74, VIOLET);
   for (let i = 0; i < 40; i++) p.dot(p.R(W), p.R(30, 280), p.pick(['#ffffff', '#cfd8ff', '#ffe9c0']), p.R(.3, .9));
 }
+// The same rooms, painted on past the usual picture: ceiling or sky above, and more floor in front. Home shows them when its space is taller than a room.
+const OVER = 90, UNDER = 130;
+const ceiling = (p, ramp, beam, trim) => { // seen from below: boards running toward us and beams across them, larger the nearer they are
+  for (let y = p.T; y < 0; y += p.st) { const d = -y / OVER; for (let x = 0; x < W; x += p.st) { const u = (x - 240) / (1 + d * .9) / 22 + 40, k = Math.floor(u); p.px(x, y, u - k < .06 ? ramp[0] : p.tone(ramp, .4 - d * .16 + (p.hash(k, 11) - .5) * .16 + (p.noise(u * 7, y / 13 + k * 9) - .5) * .34 - Math.abs(x - 240) / 1500, x, y, .4)); } }
+  for (const [y, h] of [[-30, 11], [-78, 18]]) { p.planks(0, y, W, h, beam, { across: true, size: h, light: .04 }); for (let j = 0; j < 7; j += p.st) for (let x = 0; x < W; x += p.st) p.px(x, y + h + j, ramp[0], .7 - j / 10); if (trim) p.rect(0, y + h - 2, W, 2, (x) => trim[3 + (x >> 2) % 2]); }
+};
+const ABOVE = {
+  hearth: (p, n) => ceiling(p, WOOD.slice(0, 5), WOOD, n === 3 && GOLD), study: (p, n) => ceiling(p, [PALE, WOOD, ['#170f26', '#2a1a38', '#44294a', '#653d57', '#8d5a63']][n - 1].slice(0, 5), n === 3 ? ['#170f26', '#2a1a38', '#44294a', '#653d57', '#8d5a63', '#ba8674'] : WOOD, n === 3 && GOLD),
+  trophies: (p, n) => ceiling(p, n === 3 ? ['#1b1338', '#2a1f4a', '#43346b', '#5f4e8c'] : WOOD.slice(0, 5), n === 3 ? ['#2a1f4a', '#43346b', '#5f4e8c', '#8370ad', '#b3a2d0'] : WOOD, n === 3 && GOLD),
+  garden: p => { more(p); p.roof(-10, 34, 0, -10, 8, -52, ['#1b1440', '#2c2160', '#443584', '#6650a8', '#8f78cb'], 7); }, tower: p => more(p),
+};
+const more = p => { for (let i = 0; i < 90; i++) { const x = p.R(W) | 0, y = p.T + p.R(OVER - 2); p.px(x, y, p.pick(['#ffffff', '#cfd8ff', '#ffe9c0']), p.R(.35, 1)); } };
+export const TALL_ART = Object.fromEntries(Object.entries({ hearth, garden, study, trophies, tower }).flatMap(([id, f], r) => [1, 2, 3].map(n => [`${id}-${n}`, [211 + r * 7 + n, { over: OVER, under: UNDER }, p => { f(p, n); ABOVE[id](p, n);
+  for (let y = H; y < p.B; y += p.st) for (let x = 0; x < W; x += p.st) p.px(x, y, '#120a24', ((y - H) / UNDER) ** 1.6 * .5); for (let y = p.T; y < 0; y += p.st) for (let x = 0; x < W; x += p.st) p.px(x, y, '#120a24', (-y / OVER) ** 1.4 * .45); }]])));
 export const ROOM_ART = Object.fromEntries(Object.entries({ hearth, garden, study, trophies, tower }).flatMap(([id, f], r) => [1, 2, 3].map(n => [`${id}-${n}`, [211 + r * 7 + n, p => f(p, n)]])));
 
 // Parts of a room that are pictures of their own, painted around a point like the decorations: what a place shows while it is empty, and what the room puts under things.

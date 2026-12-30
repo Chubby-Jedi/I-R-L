@@ -59,7 +59,7 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 
 @media(max-width:899px){
  body[data-tab=home] #top{background:linear-gradient(#0b0a1b 30%,#0b0a1bc4 75%,#0b0a1b00);padding-bottom:16px;margin-bottom:calc(-73px - var(--st))}
- body[data-tab=home] .homegrid>.stage:not(.inroom){height:clamp(250px,42svh,430px)}body[data-tab=home] .homegrid>.stage:not(.inroom) .hero{height:82%}body[data-tab=home] .homegrid>.stage.inroom{padding-top:calc(60px + var(--st))}
+ body[data-tab=home] .homegrid>.stage:not(.inroom){height:clamp(250px,42svh,430px)}body[data-tab=home] .homegrid>.stage:not(.inroom) .hero{height:82%}
  body[data-tab=home] .page{padding-top:10px;gap:12px}.today{gap:8px}.today .head{gap:0 12px}.list{gap:7px}
  /* the hero with a column of slots down each side; the wardrobe scrolls underneath */
  .heropage{padding-top:0}.two.wide{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.two.wide>.makerstage{display:contents}
