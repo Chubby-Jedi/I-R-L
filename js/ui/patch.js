@@ -15,7 +15,7 @@ function attributes(el, was, now) {
 function children(box, now) {
   const left = new Set(box.childNodes), want = [...now.childNodes], picks = new Array(want.length), list = [...box.childNodes];
   // First what stayed exactly the same, in place or a little further on, then what only changed.
-  let at = 0; const same = (el, n) => made.get(el)?.isEqualNode(n);
+  let at = 0; const same = (el, n) => !touched.has(el) && made.get(el)?.isEqualNode(n);
   want.forEach((n, i) => { while (at < list.length && !left.has(list[at])) at++; let k = at; if (!same(list[k], n)) { k = -1; if (n.nodeType === 1) for (let j = at + 1; j < list.length; j++) if (left.has(list[j]) && same(list[j], n)) { k = j; break; } } if (k >= 0) { picks[i] = [list[k], true]; left.delete(list[k]); } });
   const rest = [...left]; want.forEach((n, i) => { if (picks[i]) return; const k = rest.findIndex(el => made.has(el) && alike(made.get(el), n)); if (k >= 0) { picks[i] = [rest[k], false]; left.delete(rest[k]); rest.splice(k, 1); } });
   for (const el of left) el.remove();
@@ -24,7 +24,10 @@ function children(box, now) {
     const [el, equal] = picks[i] ?? [fresh(n), true];
     if (el === next) next = next.nextSibling; else box.insertBefore(el, next);
     if (!picks[i]) return; if (equal) { if (el.nodeType === 1) settle(el); return; }
-    if (el.nodeType !== 1) el.data = n.data; else { attributes(el, made.get(el), n); children(el, n); } made.set(el, n);
+    if (el.nodeType !== 1) el.data = n.data; else { touched.delete(el); attributes(el, made.get(el), n); children(el, n); } made.set(el, n);
   });
 }
-export function patch(box, html) { const t = document.createElement('template'); t.innerHTML = html; children(box, t.content); }
+// A list inside a screen can be drawn on its own, as while someone types in a search. What the screen remembers about that list is then out of date,
+// so everything around it is looked at again the next time, and never taken for unchanged.
+const touched = new WeakSet();
+export function patch(box, html) { for (let a = box; a; a = a.parentElement) touched.add(a); const t = document.createElement('template'); t.innerHTML = html; children(box, t.content); }

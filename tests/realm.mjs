@@ -1,5 +1,5 @@
 // Plays the Stronghold, Quest Journal, sets, pets, trails, Dressing Room and Progress page in Chromium, as a player would.
-//   node tests/realm.mjs phone | tablet | desktop [part]     parts: hold journal sets pets dress paths progress polish price alone quick toys party places dream gear mash. SHOTS=folder saves screenshots.
+//   node tests/realm.mjs phone | tablet | desktop [part]     parts: hold journal sets pets dress paths progress polish price alone quick toys party places dream gear mash redraw. SHOTS=folder saves screenshots.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -178,6 +178,12 @@ const parts = {
     const p = await open({ coins: 400 }); await go(p, 'shop'); const first = await save(p); await p.evaluate(() => { window.low = 1e9; setInterval(() => { const s = JSON.parse(localStorage.getItem('irl.save3')); low = Math.min(low, s.coins); }, 20); });
     for (let n = 0; n < 6; n++) { const tile = p.locator('#shop-list [data-act=try]').nth(n), id = await tile.getAttribute('data-id'); await p.evaluate(id => { document.querySelector(`#shop-list [data-act=try][data-id="${id}"]`).click(); }, id); await wait(p, 340); const v = p.locator(`.fitting [data-act=view][data-id="${id}"]`); if (!await v.count()) continue; await v.click(); await wait(p, 520); const buy = p.locator('dialog[open] [data-act=buy]').first(); if (await buy.count() && await buy.isEnabled()) { const at = await buy.boundingBox(); for (let k = 0; k < 7; k++) { VIEW.hasTouch ? await p.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2) : await p.mouse.click(at.x + at.width / 2, at.y + at.height / 2); await wait(p, 60); } } await wait(p, 600); await p.keyboard.press('Escape'); await wait(p, 200); await p.keyboard.press('Escape'); await wait(p, 200); }
     const s = await save(p), got = s.purchased.filter(x => !first.purchased.includes(x)); assert.ok(got.length > 0, 'something was bought'); assert.equal(new Set(s.purchased).size, s.purchased.length, 'nothing twice'); assert.ok(await p.evaluate(() => low) >= 0); assert.equal(s.spent - (first.spent ?? 0), got.reduce((n, x) => n + BY_ID[x].price, 0), 'each paid once'); assert.match((await p.locator('#top').innerText()).replace(/[,.\s]/g, ' '), new RegExp(`${s.coins}`), 'the counter shows what is there');
+  },
+  // Only what is different is drawn again. A list that was drawn on its own is never mistaken for unchanged, and what stayed the same keeps its element.
+  async redraw() {
+    const p = await open(); const r = await p.evaluate(async () => { const { patch } = await import('./js/ui/patch.js'), box = document.createElement('div'), page = l => `<h1>Shop</h1><section><ul id="in">${l.map(x => `<li data-row="${x}">${x}</li>`).join('')}</ul></section><p>end</p>`, rows = l => l.map(x => `<li data-row="${x}">${x}</li>`).join(''), say = () => [...box.querySelectorAll('li')].map(x => x.textContent).join('');
+      patch(box, page(['a', 'b', 'c'])); const b = box.querySelector('[data-row=b]'), h = box.querySelector('h1'), out = []; patch(box.querySelector('#in'), rows(['b'])); out.push(say()); patch(box, page(['a', 'b', 'c'])); out.push(say()); patch(box, page(['c', 'b'])); out.push(say()); patch(box.querySelector('#in'), ''); patch(box, page(['c', 'b'])); out.push(say()); b.classList.add('just'); return { out, kept: h === box.querySelector('h1') }; });
+    assert.deepEqual(r, { out: ['b', 'abc', 'cb', 'cb'], kept: true }); await go(p, 'shop'); const all = await p.locator('#shop-list .item').count(); await p.fill('#shop-q', 'zzzz'); assert.equal(await p.locator('#shop-list .item').count(), 0); await wait(p); await press(p, 'shopclear'); assert.equal(await p.locator('#shop-list .item').count(), all, 'the shop is whole again');
   },
 };
 // Three parts at a time, each in its own window.

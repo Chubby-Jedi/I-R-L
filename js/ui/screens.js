@@ -142,7 +142,8 @@ export function home(s, now, live, ui = {}) {
     { key: 'pins', rows: today_ ? [] : pins.filter(x => !x.done).map(q => ({ a: { id: 'pin-' + q.id }, q })) },
     { key: 'board', rows: board.filter(open) }, { key: 'fresh', rows: fresh.filter(open) },
     { key: 'resting', rows: everything.filter(rests).sort((x, y) => (x.st.wait ?? Infinity) - (y.st.wait ?? Infinity) || 0) },
-    { key: 'done', rows: everything.filter(x => x.st.state === 'done' && !did(x.a)) }]).map(g => [g.key, g.rows])), plans = a => planOf(s, a, now), inFocus = today_ ? focusIds(s, now) : [];
+    { key: 'done', rows: everything.filter(x => x.st.state === 'done' && !did(x.a)) },
+    { key: 'gone', rows: [...everything.filter(x => !open(x) && !rests(x) && did(x.a)), ...(today_ ? [] : pins.filter(x => x.done).map(q => ({ a: { id: 'pin-' + q.id }, q })))] }] /* shown under Completed only, but known here, so a row stays under the finger until the taps stop */).map(g => [g.key, g.rows])), plans = a => planOf(s, a, now), inFocus = today_ ? focusIds(s, now) : [];
   // A task chosen as today's focus has its own place at the top, so it leaves the lists below.
   if (inFocus.length) for (const k of ['board', 'fresh', 'resting', 'done']) G[k] = G[k].filter(x => !inFocus.includes(x.a.id));
   const list = (rows, o) => `<ul class="list">${rows.map(x => row(x, { ...o, climb: climb(x.a), plans })).join('')}</ul>`;

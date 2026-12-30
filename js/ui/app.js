@@ -96,14 +96,14 @@ function render() {
   const row = $('.subnav', main), on = row && $('[aria-current]', row); if (on) { row.scrollLeft = slid; const l = on.offsetLeft - 16, r = on.offsetLeft + on.offsetWidth + 40; if (l < row.scrollLeft) row.scrollLeft = l; else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth; }
   drawTop(); placeToasts();
 }
-const again = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }; // plays an animation from its start
+const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }; // plays an animation from its start
 function drawTop() {
   const s = store.state, old = $('#top .bar i')?.style.width;
   patch($('#top'), view.topbar(s, account?.status));
   const fill = $('#top .bar i'), goal = fill.style.width;
-  if (old && old !== goal) { again(fill.parentElement, 'surge'); fill.style.width = parseFloat(old) > parseFloat(goal) ? '0%' : old; fill.offsetWidth; fill.style.width = goal; }
+  if (old && old !== goal) { replay(fill.parentElement, 'surge'); fill.style.width = parseFloat(old) > parseFloat(goal) ? '0%' : old; fill.offsetWidth; fill.style.width = goal; }
   // The number is always the real balance. Only the purse around it celebrates.
-  if (shown.coins !== s.coins) { if (s.coins > shown.coins) again($('.purse'), 'bump'); shown.coins = s.coins; }
+  if (shown.coins !== s.coins) { if (s.coins > shown.coins) replay($('.purse'), 'bump'); shown.coins = s.coins; }
 }
 const warnIfUnsaved = () => { if (!store.saved) toast('Progress is not being saved', 'This browser is blocking or out of storage.'); };
 // Runs a rule against the save, shows any error, redraws.
@@ -130,7 +130,7 @@ function finish(what, from, again = false, on = []) {
   const { entry } = r, total = entry.coins + entry.bonus, climbed = cat => r.tiers.reduce((n, t) => n + (!cat || t.path.cat === cat ? t.prize : 0), 0), gained = entry.xp + climbed(), trained = entry.xp + climbed(entry.cat), c = CATEGORIES[entry.cat], stat = game.statOf(store.state.catXp[entry.cat]);
   stampCheck(from, c.color); flourish(from, entry.cat, c.color); if (gained) xpTrail(from);
   if (gained) coinBurst(from, total, r.tiers.length ? [] : [[`+${trained} ${c.stat}`, c.color], [`+${gained} XP`, '#9fd0ff']]);
-  for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) again(el, 'just');
+  for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) replay(el, 'just');
   const start = r.statUp ? 0 : was.into / was.need * 100, end = stat.into / stat.need * 100;
   const meter = gained ? `<span class="meter"><span>${c.stat} ${stat.level}</span><span class="bar" style="--c:${c.color};--from:${start}%"><i class="grow-in" style="width:${end}%"></i></span></span>` : '';
   dropToasts(d => d.kind.startsWith('deed')); // only the latest deed can be undone, so older Undo buttons go
