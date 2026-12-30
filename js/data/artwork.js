@@ -8,7 +8,10 @@
 // Files are 320 x 608, or 512 x 608 for anything that needs room at the sides. Both are centred on
 // the body. Pixels are fully opaque or fully clear. A file several frames wide plays as a loop.
 // Positions (hands, waist, ground and so on) are in art-tests/template-v2/template.json.
+import { ART_VERSION } from './artversion.js';
 export const ART = 'assets/pixel/';
+// Where to get a picture. The preview packs them all into one script. Everywhere else the address changes when the artwork does.
+export const artUrl = path => globalThis.IRL_ART?.[path] ?? `${ART}${path}?v=${ART_VERSION}`;
 export const CANVAS = { w: 576, h: 608, center: 288 };
 export const NARROW = 320, WIDE = 512;
 const WIDE_SLOTS = ['back', 'held', 'face', 'neck', 'pet', 'petgear', 'aura'];

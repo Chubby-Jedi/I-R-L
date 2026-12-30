@@ -1,7 +1,7 @@
 // Paths and tiers on screen: the cards on Home, the page with every path, one path's ladder, and the moment a tier is finished.
 import { CATEGORIES } from '../data/activities.js';
 import { PATHS, PATH } from '../data/paths.js';
-import { ART } from '../data/artwork.js';
+import { artUrl } from '../data/artwork.js';
 import { findActivity, status, indexToday } from '../core/game.js';
 import { currentTier, goalOf, indexSteps, pathState, tierText } from '../core/tiers.js';
 import { dayKey, weekKey } from '../core/time.js';
@@ -30,7 +30,7 @@ const leftOf = x => { const n = x.tier.need - x.value; return `${n} more ${UNIT[
 const pips = (s, p) => `<span class="pips" aria-hidden="true">${p.tiers.map(t => `<i class="${s.tiers[t.key] ? 'got' : currentTier(s, p) === t ? 'now' : ''}"></i>`).join('')}</span>`;
 
 // The painted trail of a category, with every tier of one path standing on the road.
-const view = cat => { const f = `trails/${cat}.png`; return globalThis.IRL_ART?.[f] ?? ART + f; };
+const view = cat => artUrl(`trails/${cat}.png`);
 const scenery = (cat, cls = '') => `<img class="scenery pix ${cls}" src="${view(cat)}" width="480" height="300" alt="" loading="lazy" decoding="async">`;
 const reach = (s, p) => (p.tiers.filter(t => s.tiers[t.key]).length);
 function trail(s, x) {

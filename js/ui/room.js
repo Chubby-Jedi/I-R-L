@@ -1,14 +1,14 @@
 // One Stronghold room as a picture: the painted room, everything standing in it, the hero and their pet. Used for the player's own rooms and for a friend's.
 import { ROOM, ROOM_SIZE, HOLD, sizeOf, slotsAt } from '../data/stronghold.js';
 import { DECOR_BOX, FIXED_BOX, FX_BOX } from '../data/stronghold-art.js';
-import { ART } from '../data/artwork.js';
+import { artUrl } from '../data/artwork.js';
 import { CROPS, hero } from '../core/art.js';
 import { PETS } from '../data/pets.js';
 import { lookOf } from '../core/colors.js';
 import { esc } from './dom.js';
 
 const { w: W, h: H } = ROOM_SIZE, pc = (n, of) => `${+(n / of * 100).toFixed(3)}%`;
-export const holdArt = name => globalThis.IRL_ART?.[`hold/${name}.png`] ?? `${ART}hold/${name}.png`;
+export const holdArt = name => artUrl(`hold/${name}.png`);
 export const roomPicture = (room, stage, cls = '') => `<img class="roomart ${cls}" src="${holdArt(`room-${room}-${stage}`)}" width="${W}" height="${H}" alt="" decoding="async">`;
 export const decorPicture = c => { const [, , w, h] = DECOR_BOX[c.id]; return `<img class="decorart" src="${holdArt(c.id)}" width="${w}" height="${h}" alt="" loading="lazy" decoding="async">`; };
 // Rugs lie under everything, walls come next, and what stands on the floor is ordered from back to front.

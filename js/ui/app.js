@@ -47,6 +47,7 @@ import { KINDS, deviceType, feedbackSheet, feedbackText, reviewSheet, shrink } f
 import { inviteLink, inviteText } from './invite.js';
 import { APP_VERSION, FEEDBACK, REFERRAL } from '../data/config.js';
 import { $, esc, openSheet, closeSheet, sheetOpen, scroller, toast, coinBurst, flourish, xpTrail, placeToasts, stampCheck, countUp, dropToasts } from './dom.js';
+import { keepFiles } from './keepfiles.js';
 
 let storage;
 try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storage = { getItem() { throw 0; }, setItem() { throw 0; } }; }
@@ -576,3 +577,5 @@ render();
 if (!landing()) sync();
 boot();
 setTimeout(warmUp, 1200);
+globalThis.IRL_BOOT?.up(); // the lanterns are lit
+keepFiles();

@@ -12,7 +12,7 @@ export class Offline extends Error {}
 let client;
 async function connect() {
   if (client) return client;
-  if (!globalThis.supabase) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('../vendor/supabase.js', import.meta.url).href; s.onload = ok; s.onerror = () => no(new Offline('The sign-in library did not load.')); document.head.append(s); });
+  if (!globalThis.supabase) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('../vendor/supabase.js', import.meta.url).href; s.onload = ok; s.onerror = () => no(new Offline('The sign-in library did not load.')); document.head.append(s); setTimeout(() => { if (!globalThis.supabase) { s.remove(); no(new Offline('The sign-in library is taking too long.')); } }, 20000); });
   return client = globalThis.supabase.createClient(CLOUD.url, CLOUD.key, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true, storageKey: 'irl.auth' } });
 }
 // Calls a database function. Network trouble becomes Offline, so callers can tell "try later" from "no".

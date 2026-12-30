@@ -2,7 +2,7 @@
 import { BY_ID } from '../data/cosmetics.js';
 import { LIGHT } from '../data/light.js';
 import { graphics } from './graphics.js';
-import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
+import { artUrl as source, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 import { unpack } from '../core/png.js';
 import { hasAir, petAir, petLids, petPose, signsFor, answerTime, MOOD_FOR } from './petmoves.js';
@@ -15,7 +15,6 @@ import { STANDINS, standinFor } from '../data/standins.js';
 const { w: W, h: H } = CANVAS, TICK = 120, FX_TICK = 80, FX_FRAMES = 16, ROOM = 40e6; // ROOM: bytes of artwork kept ready
 const files = new Map(), waiting = new Map(), live = new Set(), compose = createComposer();
 // The preview build can hand over the files directly instead of fetching them.
-const source = path => globalThis.IRL_ART?.[path] ?? ART + path;
 const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w), height: Math.max(1, h) });
 // THE ONE RULE HERE: once a canvas has been copied to another, it is never changed again. iPhones may copy late, and then the copy shows
 // whatever the canvas holds by that time. A shared canvas once put the hat slot's sample where the hero's head belonged.

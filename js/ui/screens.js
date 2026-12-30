@@ -16,7 +16,7 @@ import { PATHS_OF } from '../data/paths.js';
 import { deedKey } from '../core/match.js';
 import { dayKey, weekKey, weekDays, clock, duration } from '../core/time.js';
 import { hero, CROPS } from '../core/art.js';
-import { ART } from '../data/artwork.js';
+import { artUrl } from '../data/artwork.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead } from './dom.js';
 import { bar, coinSources, emblem, figure, more, need, pressed, preview, rarityTag, without } from './parts.js';
@@ -340,7 +340,7 @@ export const CAST = [
 export const castFigure = i => `${hero(CAST[i].look, CAST[i].equipped, { label: `Example hero: ${CAST[i].name}`, rich: true })}<div class="who"><b>${CAST[i].name}</b><span class="dots">${CAST.map((c, k) => `<button data-act="cast" data-id="${k}" ${pressed(k === i)} aria-label="Show ${c.name}"></button>`).join('')}</span></div>`;
 const G_LOGO = '<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 export const googleButton = `<button class="google" data-act="signin">${G_LOGO}<span>Sign in with Google</span></button>`;
-export const landing = (ready, invited) => `<div class="landing"><div class="view"><img class="vista pix" src="${globalThis.IRL_ART?.['ui/welcome.png'] ?? ART + 'ui/welcome.png'}" width="480" height="300" alt=""><div class="mast"><h1>I-R-L</h1><p>Level up your real life.</p></div>
+export const landing = (ready, invited) => `<div class="landing"><div class="view"><img class="vista pix" src="${artUrl('ui/welcome.png')}" width="480" height="300" alt=""><div class="mast"><h1>I-R-L</h1><p>Level up your real life.</p></div>
   <div id="cast" class="cast">${castFigure(0)}</div></div>
   <div class="gate">${invited ? '<p class="invited"><b>A friend invited you.</b> Sign in with a new account to accept.</p>' : ''}${googleButton}<p>${ready ? 'Your hero, coins and progress follow you to every device.' : 'With an account, your hero, coins and progress will follow you to every device. Sign-in is not switched on yet.'}</p><button class="btn" data-act="local">Play without an account</button><small>Progress is then saved on this device only. You can move it to an account later.</small></div></div>`;
 const totals = s => `<div class="panel bare save"><span class="face">${hero(lookOf(s), s.equipped, { view: CROPS.bust })}</span><div><b>${esc(s.name)}, level ${levelOf(s.xp).level}</b><small>${plural(s.coins, 'coin')}, ${plural(s.history.length, 'activity', 'activities')}, ${plural(COSMETICS.filter(c => (c.price || c.reward) && owns(s, c.id)).length, 'item')}</small></div></div>`;

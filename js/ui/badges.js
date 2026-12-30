@@ -1,6 +1,6 @@
 // Illustrated medals, drawn as SVG. Rarer ones get a grander frame: ribbon, laurels, wings, then a crown of flame.
 import { ICONS } from '../core/icons.js';
-import { ART } from '../data/artwork.js';
+import { artUrl } from '../data/artwork.js';
 const METAL = { // light, middle, dark, field, glow
   common: ['#f3d9c0', '#b98058', '#6d4128', '#5a3b50'], uncommon: ['#f4f8ff', '#a9b8d8', '#566488', '#1f6e4c'], rare: ['#fff3c0', '#e0a63c', '#8a5418', '#1f53a8'],
   epic: ['#fff3c0', '#e8ad3e', '#8a5418', '#5b2fa6'], legendary: ['#fffbe0', '#ffc944', '#a8620f', '#9a4a10'], mythic: ['#ffe9f4', '#ff6fae', '#8c1650', '#4a0f52'], locked: ['#5b629a', '#3b4178', '#20254f', '#171b42'],
@@ -14,7 +14,7 @@ FRAMES.mythic = FRAMES.legendary;
 const leafs = side => [0, 1, 2, 3, 4].map(i => { const a = (-62 + i * 27) * Math.PI / 180, x = 48 + side * Math.cos(a) * 41, y = 50 + Math.sin(a) * 38; return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="8" ry="3.800" transform="rotate(${(side * (i * 27 + 40)).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`; }).join('');
 const wing = side => `<path d="M${48 + side * 26} 40C${48 + side * 38} 18 ${48 + side * 46} 14 ${48 + side * 47} 16C${48 + side * 48} 24 ${48 + side * 47} 26 ${48 + side * 45} 30C${48 + side * 49} 31 ${48 + side * 47} 39 ${48 + side * 43} 41C${48 + side * 46} 44 ${48 + side * 43} 51 ${48 + side * 38} 52C${48 + side * 40} 57 ${48 + side * 33} 62 ${48 + side * 26} 60Z"/>`;
 // Medals painted as pixel art: the tiers of a path, and the titles of Spirit. Drawn by tools/hero-art/medals.mjs, 128 x 128.
-export const picture = (file, rarity, { earned = true, label = '' } = {}) => `<span class="badgeart painted b-${rarity} ${earned ? '' : 'dim'}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><img class="pix" src="${globalThis.IRL_ART?.[file] ?? ART + file}" width="128" height="128" alt="" draggable="false"></span>`;
+export const picture = (file, rarity, { earned = true, label = '' } = {}) => `<span class="badgeart painted b-${rarity} ${earned ? '' : 'dim'}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><img class="pix" src="${artUrl(file)}" width="128" height="128" alt="" draggable="false"></span>`;
 let made = 0;
 // mark: an icon name, or a number for level medals. rarity decides the frame.
 export function badge(mark, rarity, { earned = true, label = '', cls = '', stat = '' } = {}) {

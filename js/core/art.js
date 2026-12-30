@@ -1,7 +1,7 @@
 // Two kinds of picture: heroes are layered pixel art, scenes are 480 x 300 pixel backdrops.
 // hero() only writes down what to draw. ui/heroes.js paints it once its picture files arrive.
 import { ITEM_BOX } from '../data/frames.js';
-import { ART, CANVAS, HEADROOM, PIXEL_SCENES } from '../data/artwork.js';
+import { artUrl, CANVAS, HEADROOM, PIXEL_SCENES } from '../data/artwork.js';
 import { lift } from './avatar.js';
 
 // Part of the canvas to show: x, y, width, height.
@@ -44,5 +44,5 @@ export function hero(who, eq, { view = CROPS.all, cls = '', label = '', rich = f
 // now: the picture behind a hero. It is unpacked together with the page, so a redraw never shows an empty stage.
 export function scene(id, cls = '', now = false) {
   const path = `scenes/${PIXEL_SCENES.includes(id) ? id : 'bg-meadow'}.png`;
-  return `<img class="scene pix ${cls}" src="${globalThis.IRL_ART?.[path] ?? ART + path}" width="480" height="300" alt="" ${now ? 'decoding="sync"' : 'loading="lazy" decoding="async"'}>`;
+  return `<img class="scene pix ${cls}" src="${artUrl(path)}" width="480" height="300" alt="" ${now ? 'decoding="sync"' : 'loading="lazy" decoding="async"'}>`;
 }
