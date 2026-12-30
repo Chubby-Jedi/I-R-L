@@ -35,7 +35,7 @@ const shot = async (p, n) => { if (shots) { await p.waitForTimeout(150); await p
 const PLACE = { Home: 'Home', Activities: 'Quests', Journal: 'Quests', Paths: 'Quests', Avatar: 'Hero', Shop: 'Hero', 'Dressing Room': 'Hero', Sets: 'Hero', Collections: 'Hero', Progress: 'Hero', Stronghold: 'Realm', Fellowship: 'Realm' };
 const nav = async (p, n) => { await p.locator(`#nav [data-place=${PLACE[n].toLowerCase()}]`).click(); if (n !== 'Home') await p.locator('.subnav').getByRole('link', { name: n }).click(); };
 // In the shop the first tap puts a thing on and Details opens its page.
-const details = async (p, tile) => { await tile.click(); await p.locator('.fitting [data-act=view]').click(); };
+const details = async (p, tile) => { await p.waitForTimeout(600); const id = await tile.getAttribute('data-id'); await tile.click(); await p.locator(`.fitting [data-act=view][data-id="${id}"]`).click(); }; // a press on the same spot within half a second counts as a double tap
 // The Progress page has five parts.
 const tabTo = (p, id) => p.locator(`[data-act=ptab][data-id=${id}]`).click();
 // The shop's filters are menus on a phone and buttons on a wide screen.

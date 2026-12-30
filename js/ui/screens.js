@@ -176,7 +176,7 @@ export function questMenu(s, id, kind) {
 }
 
 const catGrid = (act, cur, extra = '') => `<div class="cats" role="group" aria-label="Category">${Object.entries(CATEGORIES).map(([k, c]) => `<button data-act="${act}" data-id="${k}" ${pressed(cur === k)}>${emblem(k)}<span>${c.name}</span></button>`).join('')}${extra}</div>`;
-const VIEWS = { fav: 'Favorites', recent: 'Recent', mine: 'My own', finished: 'Finished goals' };
+const VIEWS = { fav: 'Favorites', recent: 'Recent', mine: 'My own', finished: 'Finished' };
 const usesOf = s => { const m = new Map(); for (const e of s.history.slice(-300)) m.set(e.aid, (m.get(e.aid) ?? 0) + 1); return a => (m.get(a.id) ?? 0) + (a.pinned || s.quests.plan[a.id] ? 1.5 : 0) + (s.favorites.includes(a.id) ? 2 : 0); };
 const ownTasks = s => s.activities.filter(a => !s.seeded.includes(a.id) && !CATALOG_BY_ID[a.id]);
 const recents = s => recentlyDone(s, 20, id => findActivity(s, id) ?? recentFree(s, 20).find(a => a.id === id)).filter(a => !finished(s, a) && !a.archived);

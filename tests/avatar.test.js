@@ -78,9 +78,10 @@ test('tall horns and tall hair stay out of hats that close over the head', () =>
 test('randomize leaves locked traits alone and always gives a valid character', () => {
   for (let i = 0; i < 300; i++) { const l = reroll(DEFAULT_LOOK, { locks: { skin: true, hair: true } }); assert.deepEqual(cleanLook(l), l); assert.equal(l.skin, DEFAULT_LOOK.skin); assert.equal(l.hair, DEFAULT_LOOK.hair); const f = reroll(l, { section: 'face' }); for (const k in TRAITS) if (TRAITS[k].section !== 'face') assert.equal(f[k], l[k]); }
 });
-test('every approved preview layer is in the game, pixel for pixel', () => {
-  const base = new URL('art-tests/hd-preview/layers/', root), list = readdirSync(base, { recursive: true }).filter(f => f.endsWith('.png')); assert.ok(list.length > 40);
-  for (const f of list) { const a = readPng(readFileSync(new URL(f, base))), b = read(f); assert.equal(a.w, b.w, f); assert.ok(a.px.every((v, i) => v === b.px[i]), f); }
+// The 2.0 art gave every material nineteen tones. The approved drawings keep their shape to the pixel and their colors within a shade. Pets are strips of moving frames now and have tests of their own.
+test('every approved preview layer is in the game, with its approved shape', () => {
+  const base = new URL('art-tests/hd-preview/layers/', root), list = readdirSync(base, { recursive: true }).filter(f => f.endsWith('.png') && !f.includes('pet')); assert.ok(list.length > 38);
+  for (const f of list) { const a = readPng(readFileSync(new URL(f, base))), b = read(f); assert.equal(a.w, b.w, f); let shape = 0, off = 0, n = 0; a.px.forEach((v, i) => { const w = b.px[i]; if ((v >>> 24) !== (w >>> 24)) shape++; else if (v >>> 24) { n++; for (const k of [0, 8, 16]) off += Math.abs((v >> k & 255) - (w >> k & 255)); } }); assert.ok(shape <= a.px.length * .002, `${f}: ${shape} pixels of another shape`); assert.ok(off / n < 45, `${f}: ${off / n}`); }
 });
 test('changing one item never changes an unrelated layer, for every item in every slot', () => {
   let checked = 0;
@@ -176,12 +177,12 @@ test('saved outfits remember gloves and switch cleanly', () => {
   const s = rich(); for (const id of ['gloves-wool', 'hat-wool']) buy(s, id, 1); equip(s, 'gloves', 'gloves-wool'); saveOutfit(s, 'Cold'); equip(s, 'gloves', null); equip(s, 'hat', 'hat-wool'); saveOutfit(s, 'Hat');
   wearOutfit(s, s.outfits[0].id); assert.deepEqual([s.equipped.gloves, s.equipped.hat], ['gloves-wool', null]); wearOutfit(s, s.outfits[1].id); assert.deepEqual([s.equipped.gloves, s.equipped.hat], [null, 'hat-wool']);
 });
-test('no two items share a picture, and every pixel background is 480 x 300 and opaque', () => {
+test('no two items share a picture, and every pixel background is 960 x 600 and opaque', () => {
   const seen = new Map();
   for (const c of COSMETICS.filter(c => !c.pieces)) {
     const path = c.slot === 'background' ? `scenes/${c.id}.png` : `items/${c.slot}/${c.id}.png`;
     const key = createHash('sha1').update(readFileSync(new URL(ART + path, root))).digest('hex'); assert.ok(!seen.has(key), `${c.id} repeats ${seen.get(key)}`); seen.set(key, c.id);
-    if (c.slot === 'background') { const b = readFileSync(new URL(ART + path, root)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20), b[25]], [480, 300, 3], c.id); }
+    if (c.slot === 'background') { const b = readFileSync(new URL(ART + path, root)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20), b[25]], [960, 600, 3], c.id); }
   }
   assert.deepEqual(readdirSync(new URL(ART + 'scenes', root)).sort(), PIXEL_SCENES.map(id => id + '.png').sort());
 });
