@@ -286,7 +286,8 @@ function shadow(g, { view: v, solo }, z) { if (v[3] > 500 && !solo) for (const [
 function shadowOf(g, pet, base, [up, side]) { const k = 1 - Math.min(.4, Math.max(0, up) * .03); g.setTransform(...base); g.fillStyle = 'rgba(10,4,24,.32)'; for (let i = 0; i < 7; i++) { const r = Math.round(62 * k * Math.sqrt(1 - ((i - 3) / 3.7) ** 2)); g.fillRect(pet.x + side * 2 - r, 587 + i * 2, r * 2, 2); } }
 
 // Visible heroes are painted before the browser shows the page, so nothing flickers. The rest wait for scrolling.
-const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); queue(e.target); } }, { rootMargin: '900px' });
+// The browser skips what is inside a shop card until the card is on screen, so there the card is watched in place of its picture.
+const near = new IntersectionObserver(list => { for (const { target: x, isIntersecting } of list) if (isIntersecting) { near.unobserve(x); for (const c of x.matches('canvas') ? [x] : x.querySelectorAll('canvas[data-hero]')) if (!('ready' in c.dataset)) queue(c); } }, { rootMargin: '900px' }), watched = c => c.closest('.item') ?? c;
 const resized = new ResizeObserver(list => { for (const e of list) { e.target.box = e.contentRect.width ? e.contentRect : null; if (e.target.dressed) attempt(e.target); } });
 const seen = new IntersectionObserver(list => { for (const e of list) e.target.off = !e.isIntersecting; }, { rootMargin: '40px' }); // what nobody can see does not move
 let todo = new Set(), booked = false;
@@ -317,7 +318,7 @@ function adopt(changes = []) {
   for (const c of document.querySelectorAll('canvas[data-hero]:not([data-seen])')) {
     c.dataset.seen = ''; const b = c.getBoundingClientRect(), rich = c.large = c.dataset.hero.includes('"rich":true');
     if (rich) { live.add(c); c.box = b.width ? b : null; resized.observe(c); seen.observe(c); }
-    if (rich) heroes.push(c); else if (b.bottom > 0 && b.top < innerHeight && b.height) small.push(c); else near.observe(c);
+    if (rich) heroes.push(c); else if (b.bottom > 0 && b.top < innerHeight && b.height) small.push(c); else near.observe(watched(c));
   }
   for (const c of heroes) attempt(c); for (const c of small) performance.now() < stop ? attempt(c) : queue(c);
 }
