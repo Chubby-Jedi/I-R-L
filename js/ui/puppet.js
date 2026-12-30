@@ -14,6 +14,8 @@ const backOf = id => !id ? '' : WINGS.test(id) ? 'wings' : PACK.test(id) ? 'pack
 const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 // Cuts a part out of a full-size buffer. x, y, w, h are its place on the hero; k is how many pixels it has for every pixel of the artwork.
 const left = new Int16Array(ROWS), right = new Int16Array(ROWS), BAND = 20, LAP = 4;
+let lap = LAP; // how far neighbouring pieces overlap: more in a small drawing, where one screen pixel covers several of the art
+const lapFor = m => { lap = Math.min(LAP, Math.ceil(1 / m[0]) + 1); };
 function cut(px, k, top = HEADROOM, keep) {
   if (keep) { const own = buffer(); for (let i = 0; i < px.length; i++) if (keep[i]) own[i] = px[i]; const made = cut(own, k, top); back(own); return made; }
   let x0 = W, y0 = -1, x1 = -1, y1 = -1;
@@ -31,7 +33,7 @@ function cut(px, k, top = HEADROOM, keep) {
 // A piece of a part, in its own pixels: columns a to b and rows c to d, without the air at its sides.
 function piece(g, p, a, b, c, d) {
   if (!p.airy || d - c <= BAND) { const [u, v] = !p.runs || d - c > BAND * 2 ? [0, p.w] : reachOf(p, c, d); a = Math.max(a, u); b = Math.min(b, v); if (b > a) g.drawImage(p.s, a * p.k, c * p.k, (b - a) * p.k, (d - c) * p.k, p.x + a, p.y + c, b - a, d - c); return; }
-  for (let y = c; y < d;) { const n = Math.floor(y / BAND), end = Math.min(d, (n + 1) * BAND), last = Math.min(d, end + LAP), u = Math.max(a, p.runs[n * 2]), v = Math.min(b, p.runs[n * 2 + 1]); if (v > u) g.drawImage(p.s, u * p.k, y * p.k, (v - u) * p.k, (last - y) * p.k, p.x + u, p.y + y, v - u, last - y); y = end; }
+  for (let y = c; y < d;) { const n = Math.floor(y / BAND), end = Math.min(d, (n + 1) * BAND), last = Math.min(d, end + lap), u = Math.max(a, p.runs[n * 2]), v = Math.min(b, p.runs[n * 2 + 1]); if (v > u) g.drawImage(p.s, u * p.k, y * p.k, (v - u) * p.k, (last - y) * p.k, p.x + u, p.y + y, v - u, last - y); y = end; }
 }
 function reachOf(p, c, d) { let a = p.w, b = 0; for (let n = Math.floor(c / BAND); n <= Math.min(p.runs.length / 2 - 1, Math.floor((d - .01) / BAND)); n++) { a = Math.min(a, p.runs[n * 2]); b = Math.max(b, p.runs[n * 2 + 1]); } return [a, b]; }
 // Lights a whole figure once and hands every part the colors it has in that light. What another part hides gets the same light without the detail.
@@ -100,7 +102,7 @@ const at = (x, y, turn = 0, dx = 0, dy = 0, sx = 1, sy = 1) => { const c = Math.
 const use = (g, m) => g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
 const put = (g, m, p) => { if (!p) return; use(g, m); piece(g, p, 0, p.w, 0, p.h); };
 // Rows y0 to y1 of a part. It reaches a few pixels further down, over what is already there, so no gap can open between two slices.
-function slice(g, m, p, y0, y1, over = LAP) {
+function slice(g, m, p, y0, y1, over = lap) {
   const a = Math.max(0, y0 - p.y), b = Math.min(p.h, y1 - p.y + over); if (b <= a || y1 <= p.y) return; use(g, m); piece(g, p, 0, p.w, a, b);
 }
 // Everything between two heights, carried from where it was drawn to where its upper and lower edge are now: { x, y } each, and a width.
@@ -114,6 +116,7 @@ export function weaponAt(p, o) {
   let m = mul(sh, at(J.armR[0], J.armR[1], o.R)); for (let i = 1; i <= 4; i++) m = mul(m, at(e[0], e[1] - 12 + 24 * i / 5, o.ER / 4)); return mul(m, at(J.grip[0], J.grip[1], o.W));
 }
 export function drawHero(g, base, p, o, { frame = 0, sheen = -1, trail = [], simple = false } = {}) {
+  lapFor(base);
   const J = p.joints, on = m => mul(base, m), hip = { x: o.sway, y: o.crouch }, bust = { x: o.sway + o.lean * .6, y: o.crouch - o.chest }, high = { x: o.sway + o.lean, y: bust.y }, foot = { x: 0, y: 0 };
   const top = J.neck - 14, atY = y => y >= ANKLE ? foot : y >= J.waist ? mixAt(hip, foot, (y - J.waist) / (ANKLE - J.waist)) : y >= J.chest ? mixAt(bust, hip, (y - J.chest) / (J.waist - J.chest)) : mixAt(high, bust, Math.max(0, (y - top) / (J.chest - top)));
   const ribs = on(span(top, J.chest, high, bust)), sh = on([1, 0, 0, 1, high.x, high.y * .75 + o.crouch * .25]); // shoulders rise less than the chest does
@@ -181,6 +184,7 @@ const mid = id => PETS[id]?.top[0] ?? 420;
 const UNIT = 2; // one step of a move is two pixels of the artwork
 // pose: [up, side, head, squash, lift, flip, roll] from ui/petmoves.js
 export function drawPet(g, base, p, t, pose, { busy = false, lid = 0, simple = false, calm = false } = {}) {
+  lapFor(base);
   let [up, side, head, squash, lift, flip, roll] = pose; const b = calm ? 0 : petBreath(p.id, t), limb = calm ? { tail: 0, tip: 0, wing: 0 } : petLimbs(p.id, t, pose, busy), mimic = p.split;
   squash += (1 - b) * .35; const sy = 1 - squash * .025, sx = 1 + squash * .014, face = 1 - 2 * Math.min(1, Math.max(0, flip)), turned = (face < 0 ? -1 : 1) * (.66 + .34 * Math.abs(face)); // it turns like an animal and not like a card: quickly, and never thin
   // turning over happens around the middle of the body, and the body is lifted so that it rolls on the floor and not through it
