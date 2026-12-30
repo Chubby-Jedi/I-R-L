@@ -209,7 +209,7 @@ const WAIST = 372, SHADOW = Array.from({ length: 10 }, (_, i) => [582 + i * 2, M
 function shadow(g, { view: v, solo }, z) { if (v[3] > 500 && !solo) for (const [y, r] of SHADOW) { g.fillStyle = 'rgba(10,4,24,.45)'; g.fillRect((CANVAS.center - r - v[0]) * z, (y - v[1]) * z, r * 2 * z, 2 * z); } }
 
 // Visible heroes are painted before the browser shows the page, so nothing flickers. The rest wait for scrolling.
-const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); queue(e.target); } }, { rootMargin: '400px' });
+const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); queue(e.target); } }, { rootMargin: '900px' });
 const resized = new ResizeObserver(list => { for (const e of list) if (e.target.body) attempt(e.target); });
 let todo = new Set(), booked = false;
 function queue(c) {
@@ -229,6 +229,8 @@ function attempt(c) {
 }
 function adopt(changes = []) {
   for (const m of changes) for (const n of m.removedNodes) if (n.nodeType === 1) for (const c of n.matches('canvas[data-hero]') ? [n] : n.querySelectorAll('canvas[data-hero]')) if (!c.isConnected) { live.delete(c); resized.unobserve(c); near.unobserve(c); release(c); free(c); }
+  // Plain pictures say that they are loading in the same way. One that is ready already, because it was shown before, never does.
+  for (const m of document.images) if (!m.complete && !('loading' in m.dataset)) { m.dataset.loading = ''; const done = () => { delete m.dataset.loading; }; m.addEventListener('load', done, { once: true }); m.addEventListener('error', done, { once: true }); }
   for (const c of document.querySelectorAll('canvas[data-hero]:not([data-seen])')) {
     c.dataset.seen = ''; const b = c.getBoundingClientRect(), rich = c.dataset.hero.includes('"rich":true');
     if (rich) live.add(c); if (rich) resized.observe(c);
@@ -237,7 +239,7 @@ function adopt(changes = []) {
 }
 // Fetches the artwork of things the player is likely to put on next, a piece at a time while nothing else is going on.
 export function warm(items) {
-  const rest = items.flatMap(c => filesOf(layersOf({}, { [c.slot]: c.id }).filter(l => l.slot === c.slot))).filter(p => !loaded(p) && !waiting.has(p)).slice(0, 60);
+  const rest = [...new Set(items)].flatMap(c => filesOf(layersOf({}, { [c.slot]: c.id }).filter(l => l.slot === c.slot))).filter(p => !loaded(p) && !waiting.has(p)).slice(0, 120);
   const idle = globalThis.requestIdleCallback ?? (f => setTimeout(f, 200)), step = () => { const p = rest.shift(); if (!p) return; if (todo.size || waiting.size > 3) return setTimeout(step, 400); read(p); idle(step); }; idle(step);
 }
 export function startHeroes() {

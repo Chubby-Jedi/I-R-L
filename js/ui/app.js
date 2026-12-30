@@ -13,6 +13,7 @@ import * as quests from '../core/quests.js';
 import { featureWish, settleWishes, toggleWish } from '../core/wishes.js';
 import * as tiers from '../core/tiers.js';
 import { GOODS } from '../data/goods.js';
+import { SETS } from '../data/sets.js';
 import { PATH, TIER } from '../data/paths.js';
 import { claim, journeyStatus } from '../core/journey.js';
 import { icon, ACTIVITY_ICONS } from '../core/icons.js';
@@ -476,9 +477,9 @@ document.addEventListener('change', async e => {
   if (t.id === 'import-file' && t.files[0]) { if (t.files[0].size > 2e7) $('#import-err').textContent = 'That file is too large to be a save.'; else review(await t.files[0].text()); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'new-name') actions['rename-yes'](); if (e.key === 'Enter' && e.target.id === 'log-q') { e.preventDefault(); $('#log-free [data-act=free]')?.focus(); $('#log-free')?.scrollIntoView({ block: 'nearest' }); } });
-// Artwork the player is likely to see next, fetched while nothing else is going on: what they own, then the first pages of the shop.
+// Artwork the player is likely to see next, fetched while nothing else is going on: what they own, then the pieces of their outfits, plans and wishes, the sets, and the first pages of the shop.
 const small = c => !c.pieces && !['background', 'aura'].includes(c.slot);
-const warmUp = () => { if (navigator.connection?.saveData) return; const s = store.state, mine = COSMETICS.filter(c => small(c) && c.rarity !== 'starter' && game.owns(s, c.id)); warm([...mine, ...view.shopFirst(s, 60).filter(small)]); };
+const warmUp = () => { if (navigator.connection?.saveData) return; const s = store.state, mine = COSMETICS.filter(c => small(c) && c.rarity !== 'starter' && game.owns(s, c.id)); const soon = [...s.outfits, ...s.plans].flatMap(o => Object.values(o.equipped)).concat(s.wishes.ids, Object.values(SETS).flatMap(x => x.pieces)).map(id => BY_ID[id]).filter(c => c && small(c)); warm([...mine, ...soon, ...view.shopFirst(s, 60).filter(small)]); };
 addEventListener('hashchange', () => { hold(false); ui.shopMax = 48; if (tab() === 'fellowship') { sync(); if (ui.fel === 'invite') loadInvite(); } render(); scrollTo(0, 0); });
 // Another tab changed the save.
 addEventListener('storage', e => { if (e.key === (account?.key ?? SAVE_KEY) || e.key === null) { store.load(); shown.coins = store.state.coins; render(); } });

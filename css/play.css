@@ -1,8 +1,11 @@
 /* Loading pictures, close-ups, one card per deed, and everything that arrived with the Stronghold release. Loaded last. */
-/* A picture on its way shimmers softly. It waits a moment first, so a quick one never flashes. */
-canvas.hero:not([data-ready]):not([data-stale]){border-radius:10px;background:linear-gradient(100deg,#ffffff08 35%,#ffffff2b 50%,#ffffff08 65%) 0 0/250% 100%;animation:waiting 1.4s linear infinite,appear .25s .12s backwards}
-img.scene{background:#18214f}
-@media(prefers-reduced-motion:reduce){canvas.hero:not([data-ready]):not([data-stale]){animation:none;background:#ffffff14}}.calm canvas.hero:not([data-ready]):not([data-stale]){animation:none;background:#ffffff14}
+/* One look for every picture that is still on its way, at once and everywhere: a soft panel with light passing over it. A whole hero shows as a shape. */
+:is(canvas.hero:not([data-ready]):not([data-stale]),img[data-loading]){border-radius:10px;background:linear-gradient(100deg,#fff0 35%,#ffffff38 50%,#fff0 65%) 0 0/250% 100% #2b3375!important;animation:waiting 1.4s linear infinite!important;filter:none!important}
+canvas.hero[data-hero*='"rich":true']:not([data-ready]):not([data-stale]),:is(.setpic,.roomview,.slotpic.whole) canvas.hero:not([data-ready]):not([data-stale]){-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100'%3E%3Cpath d='M30 3c12 0 19 8 19 18s-5 17-12 19c10 2 14 8 15 17l1 14h-7l-3-12v35c0 3-2 4-5 4h-5l-1-20h-4l-1 20h-5c-3 0-5-1-5-4V59l-3 12H7l1-14c1-9 5-15 15-17-7-2-12-9-12-19S18 3 30 3z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100'%3E%3Cpath d='M30 3c12 0 19 8 19 18s-5 17-12 19c10 2 14 8 15 17l1 14h-7l-3-12v35c0 3-2 4-5 4h-5l-1-20h-4l-1 20h-5c-3 0-5-1-5-4V59l-3 12H7l1-14c1-9 5-15 15-17-7-2-12-9-12-19S18 3 30 3z'/%3E%3C/svg%3E") center/contain no-repeat;background-color:#4a55a8!important}
+img[data-loading]{color:transparent}img.scene{background:#18214f}
+/* A room appears whole, never one chair at a time. */
+:is(.roomview,.roomthumb):has(img[data-loading])::before{content:"";position:absolute;inset:0;z-index:90;background:linear-gradient(100deg,#fff0 35%,#ffffff38 50%,#fff0 65%) 0 0/250% 100% #2b3375;animation:waiting 1.4s linear infinite}
+@media(prefers-reduced-motion:reduce){:is(canvas.hero:not([data-ready]):not([data-stale]),img[data-loading]){animation:none!important}}.calm :is(.roomview,.roomthumb)::before,.calm :is(canvas.hero:not([data-ready]):not([data-stale]),img[data-loading]){animation:none!important}
 .inicon .i{display:inline-block;width:18px;height:18px;vertical-align:-3px;color:var(--gold)}
 
 /* Thumbnails: the same frame and air for every kind of item. The heart sits beside the name, never on the art. */
