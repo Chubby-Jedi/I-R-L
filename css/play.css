@@ -21,7 +21,7 @@ img[data-loading]{color:transparent}img.scene{background:#18214f}
 
 /* Stronghold */
 .roomview{position:relative;aspect-ratio:480/300;overflow:hidden;border-radius:16px;border:2px solid var(--hair);background:#141636;isolation:isolate;width:100%}
-.roomart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block}.placed{position:absolute;image-rendering:pixelated}.placed.trying{filter:drop-shadow(0 0 2px #ffd873) drop-shadow(0 0 5px #ffd873)}
+.roomart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block}.placed{position:absolute;image-rendering:pixelated}@media(max-resolution:1.4dppx){.placed.fine,.decorart{image-rendering:auto}}.placed.trying{filter:drop-shadow(0 0 2px #ffd873) drop-shadow(0 0 5px #ffd873)}
 .dweller{position:absolute;height:52%;transform:translate(-50%,-100%);z-index:88;pointer-events:none}.dweller .hero{height:100%;width:auto;display:block}
 .glowing{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--g) 46%,#0000),#0000 68%);mix-blend-mode:screen;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){:root:not(.calm) .glowing{animation:flicker 3.4s ease-in-out infinite alternate}:root:not(.calm) .roomview.grand{animation:grand .9s ease-out}}

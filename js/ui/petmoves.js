@@ -48,6 +48,37 @@ const MOVES = {
   glow: seq(170, [0, 0, 0, 0, 1], [1, 0, 0, 0, 2], [1, 0, 0, 0, 3], [2, 0, 0, 0, 3], [1, 0, 0, 0, 2], [0, 0, 0, 1], [0]),
   flutter: seq(65, [0, 0, 0, 4], [4], [7], [6], [9], [8], [11], [9, 1], [11, 1], [8, -1], [9, -1], [5], [2], [0, 0, 0, 5], [0, 0, 0, 2], [0]),
 };
+// The four frames of a pet's picture: 0 at rest, 1 wings or tail one way, 2 halfway there, 3 the other way.
+// Each line is what a pet does with them when left alone: the frames, how long each one lasts, and how long the whole pause is.
+const FLAP = [1, 2, 0, 3, 3, 0, 2], LIMB = {
+  'pet-dog': [[2, 1, 2, 0, 3, 0, 2, 1, 2, 0, 3, 0, 2, 1, 2, 0, 3, 0], 85, 3600], 'pet-cat': [[2, 1, 1, 1, 2, 0, 3, 3, 3, 0], 260, 3400], 'pet-loaf': [[2, 1, 2, 0], 300, 5200],
+  'pet-owl': [[2, 1, 1, 2], 160, 6400], 'journey-owl': [[2, 1, 2, 0, 3, 0], 150, 4200], 'journey-dragon': [[2, 1, 1, 1, 2, 0, 3, 3, 0], 190, 4600], 'friend-dragon': [[2, 1, 2, 0, 3, 0, 2, 1, 2, 0], 80, 3000],
+  'journey-fox': [[2, 1, 1, 2, 0, 3, 3, 0], 240, 2600], 'journey-sprite': [[1, 2, 0, 3, 0, 2], 70, 420], 'friend-whale': [[2, 1, 1, 2, 0, 3, 3, 0], 220, 1760],
+  'acc-drake': [[2, 1, 2, 0, 3, 3, 0, 2, 1, 2, 0, 3, 0], 130, 4400], 'pet-dragon': [[2, 1, 1, 2, 0, 3, 3, 3, 3, 0], 200, 5200], 'pet-griffin': [[2, 1, 2, 0, 3, 3, 3, 0], 150, 4800], 'pet-phoenix': [[2, 1, 2, 0, 3, 0, 2, 1, 2, 0, 3, 0], 105, 3400],
+};
+export function petLimb(id, age, kind, since) {
+  const [frames, step, every] = LIMB[id] ?? []; if (!frames) return 0;
+  if (kind && since < 1900) return id === 'pet-cat' || id === 'pet-loaf' ? [2, 1, 2, 0, 3, 0][Math.floor(since / 130) % 6] : FLAP[Math.floor(since / 75) % FLAP.length];
+  return frames[Math.floor((age % every) / step)] ?? 0;
+}
+// What drifts around the pets with magic in them. way: up, down or round. Small, few, and never in front of a face for long.
+const AIR = {
+  'acc-drake': { way: 'up', n: 7, over: 2300, colors: ['#ffe79a', '#ffae3d', '#f0662e'] }, 'pet-dragon': { way: 'down', n: 8, over: 3600, colors: ['#ffffff', '#c9f1ff', '#8fd4ff'], flake: true }, 'pet-griffin': { way: 'round', n: 5, over: 4200, colors: ['#fff6cf', '#ffd45e', '#e6a832'], flake: true },
+  'pet-phoenix': { way: 'up', n: 11, over: 2000, colors: ['#fffbe0', '#ffd257', '#ff7a35'] }, 'journey-dragon': { way: 'round', n: 5, over: 5200, colors: ['#ffffff', '#cdb8ff', '#8d6be0'], flake: true }, 'journey-fox': { way: 'up', n: 6, over: 3200, colors: ['#e6fff4', '#8ff0cc', '#a98be8'] },
+  'journey-sprite': { way: 'down', n: 5, over: 2600, colors: ['#fffbe0', '#ffe07a', '#9ff0cf'] }, 'friend-whale': { way: 'round', n: 4, over: 5600, colors: ['#ffffff', '#a8e4ff', '#5fb0f0'], flake: true }, 'pet-slime': { way: 'up', n: 3, over: 3000, colors: ['#eafff7', '#9ff0d2', '#5fcfae'] },
+};
+const part = v => v - Math.floor(v), rnd = n => part(Math.sin(n * 127.1) * 43758.5453);
+export const hasAir = id => id in AIR;
+// Every speck as [x, y, size, color, shape] in picture pixels, measured from the pet's middle at the ground.
+export function petAir(id, age) {
+  const a = AIR[id], out = []; if (!a) return out;
+  for (let n = 0; n < a.n; n++) {
+    const life = age / a.over + n * .618, t = part(life), turn = Math.floor(life) * 7 + n, r = rnd(turn + 3), side = n % 2 ? 1 : -1, size = t < .12 || t > .86 ? 1 : t < .6 ? 3 : 2;
+    const x = a.way === 'round' ? Math.cos(life * Math.PI * 2) * (70 + r * 14) : side * (34 + r * 48) + Math.sin(life * 9 + n) * 7, y = a.way === 'up' ? -20 - t * 200 : a.way === 'down' ? -214 + t * 206 : -112 + Math.sin(life * Math.PI * 2) * 66 - n * 9;
+    out.push([Math.round(x), Math.round(y), size, a.colors[t < .35 ? 0 : t < .7 ? 1 : 2], a.flake && size > 1]);
+  }
+  return out;
+}
 const BOB = [0, 1, 2, 3, 3, 2, 1, 0], REST = [0, 0, 0, 0, 0, 0], full = r => REST.map((v, i) => r?.[i] ?? v);
 const at = (m, t) => { const i = Math.floor(t / m.step); return i >= 0 && i < m.rows.length ? full(m.rows[i]) : null; };
 // kind: petted, played, cheer (something good happened) or party (something great did). since: how long ago that was.

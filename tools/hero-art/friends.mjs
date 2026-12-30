@@ -6,10 +6,10 @@ const eye=(x,y,a,b,ramp)=>{fill(oval(x,y,a+1.1,b+1.1),'ink',0);fill(oval(x,y,a,b
 const scale=(X,Y,t)=>{const r=Math.floor(Y/7),u=(X+(r&1)*5)%10-5,v=Y%7;return t>1.2&&Math.abs(Math.hypot(u,v-1)-5)<.7?-1.2:0};
 const star=(x,y,r,ramp='gold')=>draw(poly(Array.from({length:10},(_,i)=>{const a=-TAU/4+i*TAU/10,k=i%2?r*.45:r;return[x+Q(a)*k,y+S(a)*k]})),ramp,{mat:'satin',r:r*.5,lo:4,hi:9,sh:0,ol:1});
 export const friends={
-'pet/friend-dragon'(){
+'pet/friend-dragon'(_,f=0){const flap=[0,-.34,-.17,.3][f],sway=[0,3,1.5,-2.4][f];
  // tail and wings behind the shell
- draw(tube([[186,284],[198,282],[203,270],[199,260]],t=>5-t*3.4),'green',{mat:'satin',r:5,tex:scale});draw(poly([[199,262],[193.6,256],[199,247],[205,255]]),'gold',{r:3,sh:1});
- for(const s of[-1,1]){const m=v=>v.map(([x,y])=>[172+s*x,y]);draw(blob(m([[15,250],[21,235],[33,229],[31,240],[35,247],[27,250],[27,257],[17,259]])),'orange',{mat:'satin',r:6,ol:1.8});for(const p of[[[16,253],[23,240],[31,232]],[[17,256],[25,248],[33,247]]])line(m(p),-2.4,1.5)}
+ draw(tube([[186,284],[198,282],[203+sway*.3,270],[199+sway,260]],t=>5-t*3.4),'green',{mat:'satin',r:5,tex:scale});draw(poly([[199,262],[193.6,256],[199,247],[205,255]].map(([x,y])=>[x+sway,y])),'gold',{r:3,sh:1});
+ for(const s of[-1,1]){const m=v=>place(0,0,flap,v.map(([x,y])=>[x-15,y-254])).map(([x,y])=>[172+s*(15+x),254+y]);draw(blob(m([[15,250],[21,235],[33,229],[31,240],[35,247],[27,250],[27,257],[17,259]])),'orange',{mat:'satin',r:6,ol:1.8});for(const p of[[[16,253],[23,240],[31,232]],[[17,256],[25,248],[33,247]]])line(m(p),-2.4,1.5)}
  // body, then the shell it has not quite left
  draw(blob([[153,262],[158,250],[172,246],[186,250],[191,262],[190,284],[172,290],[154,284]]),'green',{mat:'satin',r:14,soft:5,tex:scale});draw(blob([[162,258],[172,254],[182,258],[183,280],[172,284],[161,280]]),'straw',{mat:'cloth',r:10,sh:0,ol:1.2,lo:2.4});
  const zig=[[147,266],[152,271],[157,264],[163,272],[169,265],[175,273],[181,265],[187,271],[192,264],[197,267]];
@@ -25,12 +25,12 @@ export const friends={
  const cap=[[155,213],[159,207.6],[163,213],[168,207],[172,213],[177,207],[181,213],[186,207.6],[190,213]];draw(poly([[155,213],[157,203],[164,195],[172,192],[181,195],[188,203],...[...cap].reverse()]),'linen',{mat:'satin',r:12,soft:5,sh:4});fill(oval(166,201,3.2,2.6),'pink',5,{on:true});fill(oval(180,204,2.4,2),'pink',4.4,{on:true});
  // the sneeze
  for(const[x,y,r]of[[146,246,2.6],[141,241,1.8],[143,234,1.2]]){fill(oval(x,y,r+1),'orange',4);fill(oval(x,y,r),'straw',8.6)}},
-'pet/friend-whale'(){nudge(-6);
+'pet/friend-whale'(_,f=0){nudge(-6);const wag=[0,.2,.1,-.16][f],tw=v=>place(190,254,wag,v.map(([x,y])=>[x-190,y-254]));
  fill(mist(oval(173,247,38,38),true),'blue',6);
  // a cloud to rest on
  for(const[x,y,a,b]of[[150,284,12,8],[196,284,11,7],[173,287,20,8.6],[162,280,11,8],[185,280,11,8]])draw(oval(x,y,a,b),'steel',{mat:'cloth',r:9,lo:5,hi:9.4,sh:0,ol:1.8});for(const[x,y,a,b]of[[152,283,9,5.6],[173,285,17,6],[194,283,8,5]])fill(oval(x,y,a,b),'steel',(u,v)=>v<y-1?9:8,{on:true});
  // tail
- draw(tube([[186,256],[197,248],[199,236]],t=>10-t*6.4),'blue',{mat:'satin',r:9,sh:0});for(const s of[-1,1])draw(blob([[199,238],[199+s*4,227],[199+s*(s<0?17:8),218],[199+s*(s<0?14:8),230],[199+s*5,239]]),'blue',{mat:'satin',r:5,sh:3});
+ draw(tube(tw([[186,256],[197,248],[199,236]]),t=>10-t*6.4),'blue',{mat:'satin',r:9,sh:0});for(const s of[-1,1])draw(blob(tw([[199,238],[199+s*4,227],[199+s*(s<0?17:8),218],[199+s*(s<0?14:8),230],[199+s*5,239]])),'blue',{mat:'satin',r:5,sh:3});
  draw(blob([[138,248],[141,232],[153,222],[170,220],[186,228],[195,243],[193,258],[180,270],[160,273],[144,266]]),'blue',{mat:'satin',r:24,soft:6,lo:.8,hi:8});
  const belly=blob([[138,253],[150,259],[166,259],[178,255],[186,262],[176,270],[160,272.6],[145,266.6]]);fill(meet(belly,blob([[139,248],[141,232],[153,222],[170,220],[186,228],[195,243],[193,258],[180,269.4],[160,272.2],[144,265.4]])),'linen',(u,v)=>v>267?5:v>262?7:8.4,{on:true});for(let i=0;i<4;i++)line([[142+i*3,257+i*2.6],[156,262+i*2.6],[175-i*2,259+i*3]],-2,1.3);
  // the night it carries on its back

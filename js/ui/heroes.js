@@ -2,7 +2,7 @@
 import { ART, CANVAS, WIDE, frameWidth, HEADROOM, UNBLINKING } from '../data/artwork.js';
 import { createComposer, filesOf, layersOf, trim } from '../core/avatar.js';
 import { unpack } from '../core/png.js';
-import { signsFor, MOOD_FOR, petPose } from './petmoves.js';
+import { hasAir, petAir, petLimb, petPose, signsFor, MOOD_FOR } from './petmoves.js';
 import { PETS } from '../data/pets.js';
 import { resize } from '../core/shrink.js';
 import { STANDINS, standinFor } from '../data/standins.js';
@@ -16,7 +16,7 @@ const surface = (w, h) => Object.assign(document.createElement('canvas'), { widt
 // So every hero has canvases of its own, pictures that never move are written pixel by pixel, and nothing is copied at all.
 // Phones give all canvases together a fixed amount of memory and free it late, so canvases are handed back as soon as late copies are done.
 const free = s => { if (s) s.width = s.height = 0; }, retire = s => { if (s) setTimeout(free, 1000, s); };
-function release(c) { retire(c.body); retire(c.shut); retire(c.pet); c.held?.forEach(retire); c.body = c.held = c.shut = c.pet = null; }
+function release(c) { retire(c.body); retire(c.shut); c.pet?.forEach(retire); c.held?.forEach(retire); c.body = c.held = c.shut = c.pet = null; }
 // True when reading a canvas gives back exactly what was drawn. See core/png.js for when it does not.
 let honest;
 function readsTrue() {
@@ -166,7 +166,7 @@ function paint(c) {
       g.globalCompositeOperation = 'destination-over'; shadow(g, spec, z); if (aura) strip(g, aura, 0, v, z); g.globalCompositeOperation = 'source-over';
       c.dataset.ready = ''; return;
     }
-    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null; c.pet = pet ? stamp(spec.who, spec.eq, { pick: l => l.slot === 'pet' }, v, z) : null;
+    c.body = stamp(spec.who, spec.eq, { pick: still }, v, z); c.shut = null; c.pet = pet ? [] : null; if (pet) petFrame(c, spec, 0);
     // An animated weapon is painted over the finished hero, so it works with every body and outfit.
     c.held = spin > 1 || pet && held ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z)) : null;
     c.born ??= now; c.last = '';
@@ -176,31 +176,37 @@ function paint(c) {
   const wink = !calm && !UNBLINKING.includes(spec.who.eyes) && blinking(now - c.born) && shutEyes(c, spec, still) ? 1 : 0;
   const fx = spec.fx && !calm && FX.every(loaded) ? Math.floor((now - (c.fxAt ??= now)) / FX_TICK) : FX_FRAMES;
   const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
-  const felt = c.pet && mood && now - mood.at < MOOD_FOR && (!mood.pet || mood.pet === pet) ? mood : null, { pose, puff } = c.pet && !calm ? petPose(pet, now - c.born, felt?.kind, felt && now - felt.at) : { pose: [0, 0, 0, 0, 0, 0], puff: 0 }, sign = felt ? calm ? 3 : Math.floor((now - felt.at) / 90) : -1;
-  const key = `${pose}|${puff}|${sign}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
+  const felt = c.pet && mood && now - mood.at < MOOD_FOR && (!mood.pet || mood.pet === pet) ? mood : null, { pose, puff } = c.pet && !calm ? petPose(pet, now - c.born, felt?.kind, felt && now - felt.at) : { pose: [0, 0, 0, 0, 0, 0], puff: 0 }, limb = c.pet && !calm ? petLimb(pet, now - c.born, felt?.kind, felt && now - felt.at) : 0, air = c.pet && !calm && hasAir(pet) ? Math.floor((now - c.born) / 90) : 0, sign = felt ? calm ? 3 : Math.floor((now - felt.at) / 90) : -1;
+  const key = `${pose}|${limb}|${air}|${puff}|${sign}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
   const g = pen(c, z); g.clearRect(0, 0, c.width, c.height);
   if (aura) strip(g, aura, beat % count, v, z);
   if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
   shadow(g, spec, z);
   const small = Math.min(z, 1), k = z / small, split = Math.round((WAIST - v[1]) * small), dip = Math.max(1, Math.round(2 * z));
-  for (const s of [wink ? c.shut : c.body, c.pet, c.held?.[beat % c.held.length]]) if (s) {
-    if (s === c.pet) movePet(g, s, pet, pose, puff, sign, felt?.kind, v, small, k, dip);
+  for (const s of [wink ? c.shut : c.body, c.pet && petFrame(c, spec, limb), c.held?.[beat % c.held.length]]) if (s) {
+    if (c.pet?.includes(s)) movePet(g, s, pet, pose, puff, sign, felt?.kind, v, small, k, dip, air && petAir(pet, air * 90));
     else if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
     else g.drawImage(s, 0, 0, s.width, s.height, 0, breath ? dip : 0, s.width * k, s.height * k);
   }
   if (fx < FX_FRAMES) strip(g, FX[1], fx, v, z);
   c.dataset.ready = '';
 }
+// The pet with its wings or tail in one of their four places, painted the first time that is needed.
+function petFrame(c, spec, n) {
+  const path = `items/pet/${spec.eq.pet}.png`, f = files.get(path); if (n && (!f || f.w < WIDE * 4)) n = 0;
+  return c.pet[n] ??= stamp(spec.who, spec.eq, { frame: n, pick: l => l.slot === 'pet' }, spec.view, c.zoom);
+}
 // Something happened that a pet has a feeling about: 'petted', 'played', 'cheer' or 'party'. Every living picture of it answers. See ui/petmoves.js.
 let mood = null; const PET_WAIST = 520, GROUND = 596;
 export const petFeels = (kind, pet) => { mood = { kind, pet, at: performance.now() }; };
-function movePet(g, s, id, [up, side, head, squash, lifted, flip], puff, sign, kind, v, small, k, dip) {
+function movePet(g, s, id, [up, side, head, squash, lifted, flip], puff, sign, kind, v, small, k, dip, air) {
   const at = PETS[id], neck = at?.neck[1] ?? PET_WAIST, cut = Math.round(((head || lifted ? neck : PET_WAIST) - v[1]) * small), x = ((at?.top[0] ?? 412) + 32 - v[0]) * small * k, floor = (GROUND - v[1]) * small * k;
   g.save(); g.translate(x + side * dip, floor - up * dip); g.scale(flip ? -1 : 1, 1 - squash * .025); g.translate(-x, -floor); // feet stay on the ground while it flattens
   if ((puff || head || lifted) && cut > 0 && cut < s.height) { // the head moves by itself, and it sits lower as it breathes out
     g.drawImage(s, 0, cut, s.width, s.height - cut, 0, cut * k, s.width * k, (s.height - cut) * k); g.drawImage(s, 0, 0, s.width, cut, head * dip, (puff - lifted) * dip, s.width * k, cut * k + (lifted > 0 ? 1 : 0));
   } else g.drawImage(s, 0, 0, s.width, s.height, 0, 0, s.width * k, s.height * k);
-  g.restore(); const list = signsFor(id, kind); if (sign < 0 || !list) return;
+  g.restore(); for (const [ax, ay, size, color, cross] of air || []) { const u = Math.max(1, Math.round(2 * small * k)), X = Math.round(x + ax * small * k), Y = Math.round(floor + (ay - up * 2) * small * k); g.fillStyle = color; if (cross) { g.fillRect(X - u, Y, u * 3, u); g.fillRect(X, Y - u, u, u * 3); } else g.fillRect(X, Y, Math.max(1, Math.round(size * u * .7)), Math.max(1, Math.round(size * u * .7))); }
+  const list = signsFor(id, kind); if (sign < 0 || !list) return;
   const px = Math.max(1, Math.round(3 * small * k)), top = ((at?.top[1] ?? 430) - v[1]) * small * k;
   for (let n = 0; n < 3; n++) { const t = sign - n * 5; if (t < 0 || t > 14) continue; const m = n * 2 % list.length, rows = list[m], ox = Math.round(x + [-1, 1, 0][n] * 11 * px - 3.5 * px), oy = Math.max(px, Math.round(top - (5 + t * .9) * px));
     for (const [d, color] of [[1, '#2a1638'], [0, list[m + 1]]]) { g.fillStyle = color; rows.forEach((r, y) => { for (let i = 0; i < 7; i++) if (r[i] === '#') g.fillRect(ox + (i - d) * px, oy + (y - d) * px, px * (1 + 2 * d), px * (1 + 2 * d)); }); } }
