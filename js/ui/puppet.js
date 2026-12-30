@@ -13,7 +13,7 @@ const backOf = id => !id ? '' : WINGS.test(id) ? 'wings' : PACK.test(id) ? 'pack
 // ---- pictures
 const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 // Cuts a part out of a full-size buffer. x, y, w, h are its place on the hero; k is how many pixels it has for every pixel of the artwork.
-const left = new Int16Array(ROWS), right = new Int16Array(ROWS), BAND = 20;
+const left = new Int16Array(ROWS), right = new Int16Array(ROWS), BAND = 20, LAP = 4;
 function cut(px, k, top = HEADROOM, keep) {
   if (keep) { const own = buffer(); for (let i = 0; i < px.length; i++) if (keep[i]) own[i] = px[i]; const made = cut(own, k, top); back(own); return made; }
   let x0 = W, y0 = -1, x1 = -1, y1 = -1;
@@ -25,13 +25,13 @@ function cut(px, k, top = HEADROOM, keep) {
   }
   const s = surface(wide, h * k); s.getContext('2d').putImageData(image, 0, 0);
   // Most parts are mostly air, and drawing air costs as much as drawing a hero. So every band of rows knows from where to where it has pixels.
-  const runs = []; let full = 0; for (let y = 0; y < h; y += BAND) { let a = w, b = 0; for (let r = y; r < Math.min(h, y + BAND + 1); r++) { if (right[r + y0] < 0) continue; a = Math.min(a, left[r + y0] - x0); b = Math.max(b, right[r + y0] - x0 + 1); } runs.push(a, b); full += Math.max(0, b - a) * BAND; }
+  const runs = []; let full = 0; for (let y = 0; y < h; y += BAND) { let a = w, b = 0; for (let r = y; r < Math.min(h, y + BAND + LAP); r++) { if (right[r + y0] < 0) continue; a = Math.min(a, left[r + y0] - x0); b = Math.max(b, right[r + y0] - x0 + 1); } runs.push(a, b); full += Math.max(0, b - a) * BAND; }
   return { s, x: x0, y: y0 - top, w, h, k, runs, airy: full < w * h * .8 };
 }
 // A piece of a part, in its own pixels: columns a to b and rows c to d, without the air at its sides.
 function piece(g, p, a, b, c, d) {
   if (!p.airy || d - c <= BAND) { const [u, v] = !p.runs || d - c > BAND * 2 ? [0, p.w] : reachOf(p, c, d); a = Math.max(a, u); b = Math.min(b, v); if (b > a) g.drawImage(p.s, a * p.k, c * p.k, (b - a) * p.k, (d - c) * p.k, p.x + a, p.y + c, b - a, d - c); return; }
-  for (let y = c; y < d;) { const n = Math.floor(y / BAND), end = Math.min(d, (n + 1) * BAND), last = Math.min(d, end + 1), u = Math.max(a, p.runs[n * 2]), v = Math.min(b, p.runs[n * 2 + 1]); if (v > u) g.drawImage(p.s, u * p.k, y * p.k, (v - u) * p.k, (last - y) * p.k, p.x + u, p.y + y, v - u, last - y); y = end; }
+  for (let y = c; y < d;) { const n = Math.floor(y / BAND), end = Math.min(d, (n + 1) * BAND), last = Math.min(d, end + LAP), u = Math.max(a, p.runs[n * 2]), v = Math.min(b, p.runs[n * 2 + 1]); if (v > u) g.drawImage(p.s, u * p.k, y * p.k, (v - u) * p.k, (last - y) * p.k, p.x + u, p.y + y, v - u, last - y); y = end; }
 }
 function reachOf(p, c, d) { let a = p.w, b = 0; for (let n = Math.floor(c / BAND); n <= Math.min(p.runs.length / 2 - 1, Math.floor((d - .01) / BAND)); n++) { a = Math.min(a, p.runs[n * 2]); b = Math.max(b, p.runs[n * 2 + 1]); } return [a, b]; }
 // Lights a whole figure once and hands every part the colors it has in that light. What another part hides gets the same light without the detail.
@@ -99,8 +99,8 @@ const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0
 const at = (x, y, turn = 0, dx = 0, dy = 0, sx = 1, sy = 1) => { const c = Math.cos(turn), s = Math.sin(turn), a = c * sx, b = s * sx, cc = -s * sy, d = c * sy; return [a, b, cc, d, x + dx - a * x - cc * y, y + dy - b * x - d * y]; }; // turn and stretch about a point, then move
 const use = (g, m) => g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
 const put = (g, m, p) => { if (!p) return; use(g, m); piece(g, p, 0, p.w, 0, p.h); };
-// Rows y0 to y1 of a part. It reaches a pixel further down, over what is already there, so no gap can open between two slices.
-function slice(g, m, p, y0, y1, over = 1) {
+// Rows y0 to y1 of a part. It reaches a few pixels further down, over what is already there, so no gap can open between two slices.
+function slice(g, m, p, y0, y1, over = LAP) {
   const a = Math.max(0, y0 - p.y), b = Math.min(p.h, y1 - p.y + over); if (b <= a || y1 <= p.y) return; use(g, m); piece(g, p, 0, p.w, a, b);
 }
 // Everything between two heights, carried from where it was drawn to where its upper and lower edge are now: { x, y } each, and a width.

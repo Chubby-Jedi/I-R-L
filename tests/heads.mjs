@@ -17,7 +17,8 @@ await new Promise(r => server.once('listening', r)); const url = `http://localho
 const LATE = () => {
   const P = CanvasRenderingContext2D.prototype, draw = P.drawImage, put = P.putImageData, due = new Map(); window.late = 0;
   const flush = src => { const l = due.get(src); if (l) { due.delete(src); for (const f of l) f(); } };
-  P.drawImage = function (src, ...a) { if (!(src instanceof HTMLCanvasElement)) return draw.call(this, src, ...a); flush(this.canvas); late++; if (!due.has(src)) due.set(src, []); due.get(src).push(() => src.width && draw.call(this, src, ...a)); setTimeout(flush, 30, src); };
+  P.drawImage = function (src, ...a) { if (!(src instanceof HTMLCanvasElement)) return draw.call(this, src, ...a); flush(this.canvas); late++; if (!due.has(src)) due.set(src, []); const how = ['globalAlpha', 'globalCompositeOperation', 'imageSmoothingEnabled'].map(k => [k, this[k]]), at = this.getTransform(); // a late copy still lands where it was asked to
+    due.get(src).push(() => { if (!src.width) return; this.save(); this.setTransform(at); for (const [k, v] of how) this[k] = v; draw.call(this, src, ...a); this.restore(); }); setTimeout(flush, 30, src); };
   P.putImageData = function (...a) { put.apply(this, a); flush(this.canvas); };
 };
 const BLANK = () => { const draw = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (src, ...a) { if (!(src instanceof HTMLImageElement)) draw.call(this, src, ...a); }; };
