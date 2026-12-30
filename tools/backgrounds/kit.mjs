@@ -6,8 +6,10 @@ const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), pars
 const memo = new Map(); export const col = h => { let c = memo.get(h); if (!c) memo.set(h, c = rgb(h)); return c; };
 export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 export const lerp = (a, b, t) => a + (b - a) * t;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const bay = (x, y) => (BAYER[(y & 3) * 4 + (x & 3)] + .5) / 16;
+// Neighbouring shades used to be mixed in a checker pattern, which looked like static in every sky. Now each pair has real colors in between,
+// so a surface goes from one shade to the next in small clean steps. Texture comes from what is painted: grain, bricks, leaves, clouds.
+const between = new Map(), hexOf = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+const fine = (ramp, n) => { let m = between.get(ramp); if (!m) between.set(ramp, m = {}); return m[n] ??= ramp.flatMap((c, i) => i === ramp.length - 1 ? [c] : Array.from({ length: n }, (_, k) => { const a = col(c), b = col(ramp[i + 1]); return hexOf(a.map((v, j) => lerp(v, b[j], k / n))); })); };
 
 // over, under: more places above and below the usual sheet. What is painted there continues what is on it.
 export function painter(seed, q = 2, { over = 0, under = 0 } = {}) {
@@ -20,8 +22,8 @@ export function painter(seed, q = 2, { over = 0, under = 0 } = {}) {
   const fbm = (x, y, o = 3) => { let v = 0, a = .5, t = 0; for (let k = 0; k < o; k++) { v += noise(x, y) * a; t += a; a /= 2; x = x * 2 + 17; y = y * 2 + 31; } return v / t; };
   const dot = (x, y, c, a = 1) => { if (q === 1) return px(x | 0, y | 0, c, a); x = Math.trunc(x * q) / q; y = Math.trunc(y * q) / q; for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) px(x + i * st, y + j * st, c, a); };
   const px = (x, y, c, a = 1) => { x = at(x); y = at(y) - T * q; if (x < 0 || y < 0 || x >= WW || y >= HH || !c || !a) return; c = typeof c === 'string' ? col(c) : c; const i = (y * WW + x) * 3; mask[y * WW + x] = 1; for (let k = 0; k < 3; k++) buf[i + k] = a === 1 ? c[k] : buf[i + k] + (c[k] - buf[i + k]) * a; };
-  // One color of a ramp. Neighbouring shades mix in a checker pattern when `mix` is above 0.
-  const tone = (ramp, t, x = 0, y = 0, mix = .6) => ramp[clamp(Math.round(clamp(t) * (ramp.length - 1) + (bay(at(x), at(y)) - .5) * mix), 0, ramp.length - 1)];
+  // One color of a ramp. With `mix` above 0 there are shades between its colors: the higher, the softer. At 0 only the ramp's own colors are used.
+  const tone = (ramp, t, x = 0, y = 0, mix = .6) => { const r = mix && Array.isArray(ramp) ? fine(ramp, mix >= .8 ? 7 : mix >= .5 ? 4 : 3) : ramp; return r[Math.round(clamp(t) * (r.length - 1))]; };
   const rect = (x, y, w, h, c, a = 1) => { for (let j = y | 0; j < y + h; j += st) for (let i = x | 0; i < x + w; i += st) px(i, j, typeof c === 'function' ? c(i, j) : c, a); };
   const line = (x0, y0, x1, y1, c, w = 1) => { const m = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1) * q, near = v => Math.round(v * q) / q; for (let k = 0; k <= m; k++) { const a = near(lerp(x0, x1, k / m) - (w - 1) / 2), b = near(lerp(y0, y1, k / m)); for (let j = 0; j < 1; j += st) for (let i = 0; i < w; i += st) px(a + i, b + j, typeof c === 'function' ? c(a + i, b + j) : c); } };
   const poly = (pts, c) => { let y0 = Infinity, y1 = -Infinity; for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } for (let y = Math.ceil(y0 * q) / q; y <= y1; y += st) { const xs = []; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; if ((p[1] <= y) !== (q[1] <= y)) xs.push(p[0] + (y - p[1]) / (q[1] - p[1]) * (q[0] - p[0])); }); xs.sort((a, b) => a - b); for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.round(xs[i] * q) / q; x < xs[i + 1]; x += st) px(x, y, typeof c === 'function' ? c(x, y) : c); } };
@@ -30,7 +32,7 @@ export function painter(seed, q = 2, { over = 0, under = 0 } = {}) {
 
   // ---- air and light
   const sky = (ramp, y0 = 0, y1 = H, wob = 0) => { for (let y = y0 ? y0 : T; y < y1; y += st) for (let x = 0; x < W; x += st) px(x, y, tone(ramp, (y - y0) / (y1 - y0) + (wob ? (fbm(x / 60, y / 14) - .5) * wob : 0), x, y, .9)); };
-  const steps = (a, x, y, n = 6) => Math.floor(a * n + bay(at(x), at(y)) * .8) / n; // light in visible steps
+  const steps = (a, x, y, n = 6) => Math.round(a * n * 5) / (n * 5); // light in visible steps
   const glow = (cx, cy, r, c, a = .6, ry = r) => { for (let y = Math.max(T, cy - ry | 0); y < Math.min(B, cy + ry); y += st) for (let x = Math.max(0, cx - r | 0); x < Math.min(W, cx + r); x += st) { const d = Math.hypot((x - cx) / r, (y - cy) / ry); if (d < 1) put(x, y, c, steps((1 - d) ** 1.6 * a, x, y, 9)); } };
   const add = (x, y, c, a) => { x |= 0; y |= 0; for (let j = 0; j < 1; j += st) for (let i = 0; i < 1; i += st) put(x + i, y + j, c, a); };
   const put = (x, y, c, a) => { if (a <= 0) return; x = at(x); y = at(y) - T * q; if (x < 0 || y < 0 || x >= WW || y >= HH) return; const l = col(c), i = (y * WW + x) * 3; for (let k = 0; k < 3; k++) buf[i + k] = 255 - (255 - buf[i + k]) * (1 - l[k] / 255 * a); };
@@ -110,7 +112,7 @@ export function painter(seed, q = 2, { over = 0, under = 0 } = {}) {
   const wisteria = (x, y, L, ramp) => { for (let j = 0; j < L; j += st) { const w = (1 - j / L) * 4.5 + 1; for (let i = -w; i <= w; i += st) if (hash((x + i) * q | 0, j * q) > .24) px(x + i + Math.sin(j / 6 + x) * 1, y + j, tone(ramp, .75 - j / L * .3 - i / w * .28 + (hash(i * q | 0, (y + j) * q) - .5) * .6, 0, 0, 0)); } };
   const barrel = (x, base, w, h, ramp) => { for (let j = 0; j < h; j += st) { const half = w / 2 * (1 - ((j / h * 2 - 1) ** 2) * .16); for (let i = -Math.round(half * q) / q; i <= half + 1 - st; i += st) { const u = i / half, hoop = [.14, .8].some(q => Math.abs(j / h - q) < .06); px(x + i, base - j + 1 - st, hoop ? tone(['#2d2b3a', '#5c5a70', '#a3a2b5'], .6 - u * .5) : tone(ramp, .66 - u * .42 + (hash((i + 40) / 4 | 0, 2) - .5) * .3 - ((i + 40) % 4 < st ? .25 : 0) + (q > 1 ? (noise(i * 1.6, j / 6) - .5) * .3 : 0), i, j, .2)); } } };
   // Reduces the picture to a small shared palette, which keeps it crisp and the file small.
-  const finish = (colors = 72) => {
+  const finish = (colors = 224) => {
     const px = new Uint8Array(WW * HH * 3); for (let i = 0; i < px.length; i++) px[i] = clamp(Math.round(buf[i]), 0, 255);
     const count = new Map(); for (let i = 0; i < px.length; i += 3) { const k = (px[i] >> 2) << 12 | (px[i + 1] >> 2) << 6 | px[i + 2] >> 2; count.set(k, (count.get(k) ?? 0) + 1); }
     let boxes = [[...count].map(([k, n]) => [(k >> 12) * 4 + 2, (k >> 6 & 63) * 4 + 2, (k & 63) * 4 + 2, n])];
