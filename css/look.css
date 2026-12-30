@@ -44,7 +44,7 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 .tile,.tile[class*=k-]{display:block;contain-intrinsic-size:auto 130px}.tile .pic{display:block;width:100%;height:auto;aspect-ratio:.86;position:relative}.tile .pic .hero{position:absolute;inset:5% 8% 20%;width:84%;height:75%;object-fit:contain}.tile .pic .scene{height:100%}
 .tile .tag{position:absolute;z-index:2;inset:auto 0 0;padding:18px 7px 6px;display:flex;justify-content:space-between;align-items:center;gap:4px;background:linear-gradient(#0b0a1b00,#0b0a1be8 62%)}.tile .tag b{font:700 15px/1 "Alegreya Sans",sans-serif;font-variant-numeric:lining-nums tabular-nums}.tile .tag .far{color:var(--soft)}.tile .tag .gemdot{width:9px;height:9px;background:var(--k);transform:rotate(45deg);flex:none;border-radius:0;box-shadow:none}
 .tile .pic>.i{position:absolute;left:7px;top:7px;width:17px;height:17px;inset:7px auto auto 7px}.tile .pic[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--ink)}.tile .pic[aria-pressed=true] .tag{box-shadow:inset 0 -3px var(--ink),inset 3px 0 var(--ink),inset -3px 0 var(--ink)}
-.item.tile>.wish{margin:0;top:0;right:0;opacity:.75}.item.tile>.wish[aria-pressed=true]{opacity:1}.item.tile>.wish .i{width:19px;height:19px}
+.item.tile>.wish{margin:0;z-index:3;top:0;right:0;opacity:.75}.item.tile>.wish[aria-pressed=true]{opacity:1}.item.tile>.wish .i{width:19px;height:19px}
 #shop-list .items{grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:8px}
 
 /* the fitting room */
@@ -130,3 +130,6 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 /* the creator: the faces to choose from come first */
 .namerow{display:flex;gap:8px;align-items:end}.namerow .f{flex:1;min-width:0}.namerow .btn{flex:none;width:auto;min-height:48px}
 @media(max-width:899px){#sheet .hello h1{font-size:25px;margin:0}#sheet .hello p{margin:0}#maker .makerhead h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#maker .makerhead .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}#maker .makerhead .btn{min-height:44px;padding:0 8px;font-size:14px}#maker .picks.presets{grid-template-columns:repeat(4,minmax(0,1fr))}#maker .picks.presets .hero{height:auto;width:118%;max-width:none;margin:-6px -9% 2px}#maker .picks.presets button{font-size:13px;overflow:hidden;border:0;clip-path:var(--facet)}}
+
+/* Activities on a phone: the first deed is near the top. The filters are one row that slides, and the key to the marks is small */
+@media(max-width:899px){body[data-tab=activities] main .cats button:not(:nth-child(11)){padding:5px 2px 6px}body[data-tab=activities] main .cats .emblem{height:38px}body[data-tab=activities] main .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px}body[data-tab=activities] main .chips .chip{flex:none}body[data-tab=activities] .legend{font-size:13px;gap:2px 14px}}

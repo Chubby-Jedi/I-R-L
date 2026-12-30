@@ -23,16 +23,16 @@ const LATE = () => {
 const BLANK = () => { const draw = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (src, ...a) { if (!(src instanceof HTMLImageElement)) draw.call(this, src, ...a); }; };
 // Works out what every hero on screen should look like, from the picture files alone, and compares. Returns what is wrong.
 const check = page => page.evaluate(async () => {
-  const at = document.baseURI, [{ createComposer, filesOf, layersOf, trim }, { unpack }, { resize }, { ART, CANVAS, WIDE, HEADROOM, frameWidth }] = await Promise.all(['js/core/avatar.js', 'js/core/png.js', 'js/core/shrink.js', 'js/data/artwork.js'].map(f => import(new URL(f, at).href)));
+  const at = document.baseURI, [{ createComposer, filesOf, layersOf, trim }, { unpack }, { resize }, { ART, CANVAS, WIDE, HEADROOM, frameWidth }, { relight }, { LIGHT }] = await Promise.all(['js/core/avatar.js', 'js/core/png.js', 'js/core/shrink.js', 'js/data/artwork.js', 'js/ui/relight.js', 'js/data/light.js'].map(f => import(new URL(f, at).href)));
   const files = window.__files ??= new Map(), compose = window.__compose ??= createComposer(400), wrong = []; let seen = 0;
   for (const c of document.querySelectorAll('canvas[data-hero]')) {
     const b = c.getBoundingClientRect(); if (!b.height || b.bottom < 0 || b.top > innerHeight) continue;
-    const { who, eq, view: v, solo, tuck } = JSON.parse(c.dataset.hero), alone = l => (!solo || (l.slot === solo && !l.tint)) && l.slot !== 'aura', paths = filesOf(layersOf(who, eq).filter(alone)); seen++;
+    const { who, eq, view: v, solo, tuck, light } = JSON.parse(c.dataset.hero), alone = l => (!solo || (l.slot === solo && !l.tint)) && l.slot !== 'aura', paths = filesOf(layersOf(who, eq).filter(alone)); seen++;
     if (c.dataset.ready !== '') { wrong.push('not painted'); continue; } if ('missing' in c.dataset) wrong.push('marked as missing');
     for (const p of paths) if (!files.has(p)) files.set(p, await unpack(ART + p));
     const px = compose(who, eq, p => files.get(p), { room: HEADROOM, pick: alone }), W = CANVAS.w;
     if (tuck) for (let row = 0; row < px.length; row += W) { const m = CANVAS.center, a = px.slice(row, row + m), b = px.slice(row + m, row + W); px.fill(0, row, row + W); for (let i = 0; i < m - tuck; i++) if (a[i]) px[row + i + tuck] = a[i]; for (let i = tuck; i < b.length; i++) if (b[i]) px[row + m + i - tuck] = b[i]; } // a pair of gloves is shown closer together
-    const want = resize(px, W, v[0], v[1] + HEADROOM, v[2], v[3], c.width, c.height), got = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, exp = new Uint8Array(want.buffer);
+    let want = resize(px, W, v[0], v[1] + HEADROOM, v[2], v[3], c.width, c.height), got = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, z = Math.min(1, c.width / v[2]); if (light && LIGHT[light]) want = relight(new Uint32Array(want.buffer), c.width, c.height, LIGHT[light], { far: Math.max(5, 14 * z), through: /wing/.test(eq.back ?? '') ? .12 : 0 }); const exp = new Uint8Array(want.buffer);
     let solid = 0, off = 0; for (let i = 0; i < exp.length; i += 4) if (exp[i + 3] === 255) { solid++; if (Math.abs(exp[i] - got[i]) + Math.abs(exp[i + 1] - got[i + 1]) + Math.abs(exp[i + 2] - got[i + 2]) > 60 || got[i + 3] < 250) off++; }
     if (off > solid * .02) wrong.push(`${who.shape} ${solo ?? ''} ${v}: ${off} of ${solid} pixels are wrong`);
   }
