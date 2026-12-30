@@ -1,0 +1,171 @@
+namespace finish
+
+const PLASTER: [u32; 8] = [0x1d1526, 0x33232f, 0x4c3438, 0x694a42, 0x886350, 0xa67f60, 0xc49f77, 0xe2c497]
+const OAK: [u32; 9] = [0x130b18, 0x23131d, 0x381e22, 0x522d28, 0x70402f, 0x91583a, 0xb2754a, 0xd29a64, 0xf0c78c]
+const BRICK: [u32; 9] = [0x100f22, 0x1d1c36, 0x2e2d4c, 0x434263, 0x5c5b7b, 0x7a7892, 0x9b97a8, 0xbfb8bd, 0xe4dbd2]
+const FIRE: [u32; 7] = [0x5a120f, 0x9c2412, 0xdb4a16, 0xf97f24, 0xffb443, 0xffde7c, 0xfffbd8]
+const SOOT: [u32; 6] = [0x07060f, 0x100b16, 0x1f121a, 0x371c1c, 0x5c2d20, 0x8c4a26]
+
+/// Timber with grain that runs along it. up: a post. Otherwise a beam.
+fn timber(mut p: Pic, x0: i32, y0: i32, x1: i32, y1: i32, up: bool, seed: f32) {
+    for y in y0..y1 { for x in x0..x1 {
+        let along = if up { y - y0 } else { x - x0 }
+        let over = if up { x - x0 } else { y - y0 }
+        let thick = if up { x1 - x0 } else { y1 - y0 }
+        let k = over.to_f32() / thick.to_f32()
+        let sway = fbm(along.to_f32() / 60.0, seed, 2) * 7.0
+        let ring = std.f32.sin((over.to_f32() + sway) * 1.1 + fbm(along.to_f32() / 34.0, over.to_f32() / 5.0 + seed, 4) * 6.0)
+        let knot = N.worley2(along.to_f32() / 74.0 + seed, over.to_f32() / 24.0).f1.value
+        let edge = if over < 2 { 0.20 } else if over > thick - 4 { -0.26 } else { 0.0 }
+        let t = 0.47 + ring * 0.085 + fbm(along.to_f32() / 46.0, over.to_f32() / 2.6 + seed, 4) * 0.30 - (if knot < 0.12 { 0.24 } else { 0.0 }) + edge - k * 0.10
+        put(mut p, x, y, tone(OAK[..], t, x, y), 1.0)
+    } }
+}
+fn shadow(mut p: Pic, x0: i32, y0: i32, x1: i32, y1: i32, a: f32, down: bool) {
+    for y in y0..y1 { for x in x0..x1 { let k = if down { (y - y0).to_f32() / (y1 - y0).to_f32() } else { (x - x0).to_f32() / (x1 - x0).to_f32() }; put(mut p, x, y, hex(0x0c0815), a * (1.0 - k)) } }
+}
+fn plaster(mut p: Pic) {
+    for y in 0..404i32 { for x in 0..960i32 {
+        let fx = x.to_f32()
+        let fy = y.to_f32()
+        let n = N.fractal2(fx / 70.0, fy / 60.0, noise.Fractal { octaves: 6 })
+        let crack = N.worley2(fx / 118.0 + fbm(fx / 26.0, fy / 26.0, 3) * 0.5, fy / 96.0).f2_minus_f1.value
+        let t = 0.52 + n.value * 0.34 - n.gradient.y * 0.028 - (if crack < 0.013 { 0.26 } else if crack < 0.026 { -0.08 } else { 0.0 })
+        put(mut p, x, y, tone(PLASTER[..], t, x, y), 1.0)
+    } }
+}
+fn wainscot(mut p: Pic) {
+    for y in 284..404i32 { for x in 0..960i32 {
+        let b = x / 30
+        let i = x % 30
+        let edge = if i == 0 { -0.36 } else if i == 1 { 0.18 } else if i > 27 { -0.16 } else { 0.0 }
+        let g = fbm(i.to_f32() / 3.0 + b.to_f32() * 9.0, y.to_f32() / 52.0, 5)
+        put(mut p, x, y, tone(OAK[..], 0.36 + rnd(b, 2) * 0.13 + g * 0.36 + edge, x, y), 1.0)
+    } }
+    timber(mut p, 0, 274, 960, 290, false, 3.0)
+    shadow(mut p, 0, 290, 960, 306, 0.6, true)
+    timber(mut p, 0, 396, 960, 412, false, 5.0)
+}
+/// Floorboards that run toward the eye. Every board has its own color, its own grain and its nails.
+fn boards(mut p: Pic) {
+    for y in 410..600i32 { for x in 0..960i32 {
+        let v = (y - 410).to_f32() / 190.0
+        let z = 1.0 / (0.34 + v * 0.66)
+        let u = (x.to_f32() - 480.0) * z / 62.0 + 40.0
+        let b = std.f32.floor(u).to_i32()
+        let i = std.f32.fract(u)
+        let along = z * 3.6 + rnd(b, 9) * 5.0
+        let len = std.f32.fract(along / 2.1)
+        let plank = std.f32.floor(along / 2.1).to_i32()
+        let gap = if i < 0.035 / z + 0.02 || len < 0.018 { -0.46 } else if i < 0.10 { 0.15 } else if i > 0.94 { -0.14 } else { 0.0 }
+        let g = fbm(i * 6.0 + b.to_f32() * 5.0, along * 0.9, 5)
+        let ring = std.f32.sin(i * 17.0 + fbm(along * 1.4, b.to_f32() * 3.0, 3) * 7.0) * 0.06
+        let nail = std.f32.abs(len - 0.05) < 0.012 && (std.f32.abs(i - 0.22) < 0.04 || std.f32.abs(i - 0.78) < 0.04)
+        let t = 0.44 + rnd(b, plank) * 0.17 + g * 0.34 + ring + gap - (if nail { 0.36 } else { 0.0 }) + v * 0.05
+        put(mut p, x, y, tone(OAK[..], t, x, y), 1.0)
+    } }
+    shadow(mut p, 0, 410, 960, 436, 0.66, true)
+}
+/// Cut stone, each block chiseled a little differently. Returns how light a point of it is.
+fn block(x: i32, y: i32, w: i32, h: i32) -> f32 {
+    let row = y / h
+    let off = (row % 2) * (w / 2) + (rnd(row, 13) * 9.0).to_i32()
+    let bx = (x + off) % w
+    let by = y % h
+    let id = rnd((x + off) / w, row)
+    let edge = if bx < 2 || by < 2 { -0.38 } else if bx < 4 || by < 4 { 0.17 } else if bx > w - 4 || by > h - 4 { -0.15 } else { 0.0 }
+    let n = N.fractal2(x.to_f32() / 13.0, y.to_f32() / 13.0, noise.Fractal { octaves: 5 })
+    0.42 + id * 0.20 + edge + n.value * 0.25 - n.gradient.x * 0.03 - n.gradient.y * 0.03
+}
+fn chimney(mut p: Pic) {
+    shadow(mut p, 612, 20, 640, 404, 0.62, false)
+    for y in 0..420i32 {
+        let half: i32 = if y < 172 { 128 } else if y > 402 { 152 } else { 134 }
+        for x in 480i32 - half..480i32 + half {
+            let u = (x - 480).to_f32() / half.to_f32()
+            let round = if std.f32.abs(u) > 0.94 { -0.14 } else { 0.0 }
+            put(mut p, x, y, tone(BRICK[..], block(x, y, 46, 26) + round - u * 0.08, x, y), 1.0)
+        }
+    }
+    // the firebox: soot, glowing brick at the back, an arch of wedge stones
+    for y in 206..412i32 { for x in 370..590i32 {
+        let dx = (x - 480).to_f32()
+        let dy = (y - 316).to_f32()
+        let d = if dy < 0.0 { std.f32.hypot(dx, dy * 1.06) } else { std.f32.abs(dx) }
+        if d < 84.0 {
+            let heat = std.f32.exp(0.0 - std.f32.hypot(dx / 66.0, (dy - 74.0) / 88.0))
+            let row = y / 13
+            let line = if y % 13 < 2 || (x + (row % 2) * 13) % 26 < 2 { -0.20 } else { 0.0 }
+            put(mut p, x, y, tone(SOOT[..], heat * 1.05 + line + fbm(x.to_f32() / 9.0, y.to_f32() / 9.0, 4) * 0.22 - (if d > 76.0 { 0.2 } else { 0.0 }), x, y), 1.0)
+        } else if d < 108.0 {
+            let a = if dy < 0.0 { std.f32.atan2(dy, dx) * 5.4 + 40.0 } else { dy / 27.0 + 60.0 }
+            let f = std.f32.fract(a)
+            let id = rnd(std.f32.floor(a).to_i32(), if dx < 0.0 { 1 } else { 2 })
+            let edge = if f < 0.09 { -0.42 } else if f < 0.18 { 0.16 } else { 0.0 }
+            let rim = if d < 87.0 { 0.24 } else if d > 105.0 { -0.36 } else { 0.0 }
+            put(mut p, x, y, tone(BRICK[..], 0.60 + id * 0.17 + edge + rim + fbm(x.to_f32() / 7.0, y.to_f32() / 7.0, 4) * 0.24, x, y), 1.0)
+        }
+    } }
+    // logs and the fire itself
+    for (lx, ly, w) in [(434i32, 384i32, 92i32), (446, 372, 74), (424, 394, 112)] { timber(mut p, lx, ly, lx + w, ly + 13, false, ly.to_f32()); for x in lx..lx + w { if rnd(x / 3, ly) > 0.62 { put(mut p, x, ly + 1, hex(0xff9a3a), 0.9) } } }
+    // the mantel, its brackets, and the row of teeth cut under it
+    timber(mut p, 326, 162, 634, 188, false, 11.0)
+    for x in 326..634i32 { put(mut p, x, 162, hex(0xf6d6a0), 0.7); if (x / 9) % 2 == 0 { for y in 188..195i32 { put(mut p, x, y, tone(OAK[..], 0.40, x, y), 1.0) } } }
+    shadow(mut p, 346, 195, 614, 214, 0.62, true)
+    for bx in [352i32, 586i32] { timber(mut p, bx, 188, bx + 22, 224, true, bx.to_f32()) }
+}
+pub fn hearth() -> Pic {
+    let p = Pic.new(960, 600)
+    plaster(mut p)
+    // braces first, so the posts cover where they end
+    for (a, b, c) in [(70.0f32, 26.0f32, 1.0f32), (222.0, 268.0, 1.0), (738.0, 694.0, 1.0), (890.0, 934.0, 1.0)] {
+        for y in 24..276i32 { let k = (y - 24).to_f32() / 252.0; let cx = a + (b - a) * k * c; for x in (cx - 9.0).to_i32()..(cx + 9.0).to_i32() { let o = (x.to_f32() - cx) / 9.0; put(mut p, x, y, tone(OAK[..], 0.46 - o * 0.20 + fbm(o * 3.0 + a, y.to_f32() / 40.0, 4) * 0.34, x, y), 1.0) } }
+    }
+    wainscot(mut p)
+    boards(mut p)
+    chimney(mut p)
+    for x in [0i32, 234i32, 692i32, 926i32] { shadow(mut p, x + 34, 26, x + 56, 400, 0.5, false); timber(mut p, x, 0, x + 34, 404, true, x.to_f32() / 7.0) }
+    timber(mut p, 0, 0, 960, 28, false, 21.0)
+    shadow(mut p, 0, 28, 960, 60, 0.66, true)
+    for x in [106i32, 330i32, 596i32, 820i32] { timber(mut p, x, 0, x + 32, 40, true, x.to_f32()); for q in x..x + 32 { put(mut p, q, 39, hex(0x0c0815), 0.8) } }
+    // firelight on everything near it, moonlight from the window on the left, and dark corners
+    for y in 0..600i32 { for x in 0..960i32 {
+        let fx = x.to_f32()
+        let fy = y.to_f32()
+        let hot = std.f32.exp(0.0 - std.f32.hypot((fx - 480.0) / 270.0, (fy - 390.0) / 150.0))
+        let pool = if y > 410 { std.f32.exp(0.0 - std.f32.pow((fx - 480.0) / (90.0 + (fy - 410.0) * 0.9), 2.0)) * (1.0 - (fy - 410.0) / 260.0) } else { 0.0 }
+        let cool = std.f32.exp(0.0 - std.f32.hypot((fx - 140.0) / 200.0, (fy - 180.0) / 190.0))
+        let far = sat((std.f32.hypot((fx - 480.0) / 560.0, (fy - 330.0) / 400.0) - 0.34) * 0.95)
+        let c = get(p, x, y)
+        let dim = 0.74 - far * 0.46
+        let nr = c.r * (dim + hot * 0.92 + pool * 0.62 + cool * 0.02)
+        let ng = c.g * (dim * 0.96 + hot * 0.44 + pool * 0.32 + cool * 0.14)
+        let nb = c.b * (dim * 1.14 + hot * 0.10 + pool * 0.06 + cool * 0.42)
+        put(mut p, x, y, Rgb { r: nr, g: ng, b: nb }, 1.0)
+    } }
+    glow(mut p, 480.0, 366.0, 190.0, hex(0xff6a1e), 0.36)
+    p
+}
+
+/// Eight frames of fire side by side, 180 by 170 each, that loop. Black is nothing: the page adds it as light.
+pub fn fire() -> Pic {
+    let p = Pic.new(1440, 170)
+    for f in 0..8i32 { let s = f.to_f32() / 8.0; for y in 0..170i32 { for x in 0..180i32 {
+        let k = (168 - y).to_f32() / 168.0
+        if k > 0.0 {
+            let one = flame(x, y, s)
+            let two = flame(x, y, s - 1.0)
+            let v = one * (1.0 - s) + two * s
+            if v > 0.0 { let c = tone(FIRE[..], 0.10 + v * 1.45, x, y); let a = sat(v * 6.0); put(mut p, f * 180 + x, y, c, a) }
+        }
+    } } }
+    p
+}
+fn flame(x: i32, y: i32, s: f32) -> f32 {
+    let k = (168 - y).to_f32() / 168.0
+    let up = s * 120.0
+    let sway = fbm((y.to_f32() + up) / 40.0, 3.0, 3) * 34.0 * k
+    let u = (x.to_f32() - 90.0 - sway) / 72.0
+    let lick = std.f32.abs(std.f32.sin(x.to_f32() / 15.0 + fbm(x.to_f32() / 34.0, (y.to_f32() + up) / 30.0, 3) * 5.0))
+    1.0 - std.f32.abs(u) * (0.9 + k * 1.5) - k * (0.80 + lick * 0.66) + fbm(x.to_f32() / 17.0, (y.to_f32() + up) / 32.0, 4) * 0.56
+}

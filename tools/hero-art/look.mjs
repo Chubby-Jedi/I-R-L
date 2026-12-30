@@ -89,17 +89,18 @@ body(){
 };
 const brow=(p,r,g)=>both(m=>{draw(m(tube(p,t=>r*(1-t*.55))),'hair',{mat:'hair',r:3,lo:.8,hi:5.6,ol:0});const q=spline(p,true,6);for(let i=1;i<q.length-1;i+=2)line(m([[q[i][0]+1.4,q[i][1]+r*.7],[q[i][0]-1,q[i][1]-r*.6]]),i%4==1?-1.8:1.2,1.3)});
 function face(v){draw(blob(v),'skin',{...sk,r:27,soft:12,g:.03,folds:[[[[53,99],[57,104],[62,106]],6,1],[[[107,99],[103,104],[98,106]],6,1],[[[80,86],[80,98]],2.4,.9],[[[72,112],[80,115],[88,112]],3,.6]]});
+ shade(oval(80,94,3.2,9),.55);for(const s of[-1,1]){shade(oval(80+s*25,96,8,4.6,s*.35),.6);shade(blob([[80+s*34,84],[80+s*36,96],[80+s*29,108],[80+s*20,116],[80+s*24,108],[80+s*31,98]]),s>0?-1:-.6)}shade(oval(80,116.4,6,1.7),-.7);shade(oval(80,62,20,7),.35);
  shade(blob([[52,80],[63,75],[74,80],[73,86],[63,81],[53,86]]),-.6);shade(blob([[108,80],[97,75],[86,80],[87,86],[97,81],[107,86]]),-.6)}
 function eye(x,s){
- const E=oval(x,89.2,8.9,10.4);draw(E,'linen',{r:9,ol:0,lo:5,hi:9});
+ const E=oval(x,89.6,8.7,9.4);shade(oval(x,89,12.6,13.6),-.7);line([[x-s*8.6,79.6],[x-s*1,75.6],[x+s*7.4,77.4],[x+s*11.6,82]],['skin',3.4],1.8,{free:true,taper:2});draw(E,'linen',{r:9,ol:0,lo:5,hi:9});
  shade({m:(X,Y)=>E.m(X,Y)&&Y<84.4+(X-x)**2*.03,b:E.b},-3);shade({m:(X,Y)=>E.m(X,Y)&&Y<86+(X-x)**2*.03&&Y>=84.4+(X-x)**2*.03,b:E.b},-1.4);
- const ix=x-s*1.4,iy=90.4,I=meet(oval(ix,iy,6.7,8),E);
- fill(I,'eye',(X,Y)=>{const u=(X-ix)/6.7,v=(Y-iy)/8,d=Math.hypot(u,v);if(d>.86)return 0;const a=Math.atan2(v,u),t=2.2+v*3.4+(Math.sin(a*11)>.35?.9:0);return d>.72?t-1.2:Math.max(1,t)});
+ const ix=x-s*1.4,iy=90.4,I=meet(oval(ix,iy,6.5,7.5),E);
+ fill(I,'eye',(X,Y)=>{const u=(X-ix)/6.7,v=(Y-iy)/8,d=Math.hypot(u,v);if(d>.86)return 0;const a=Math.atan2(v,u),t=2+v*4+Math.sin(a*13)*.8+(d>.5&&d<.7?.8:0);return d>.76?t-1.6:Math.max(.5,t)});
  fill(meet(oval(ix,iy+4.4,4.4,2.5),I),'eye',(X,Y)=>Y>iy+5?8:7);fill(oval(ix,iy-.2,2.9,3.7),'ink',0);
  fill(meet(oval(ix,iy-6.5,6.6,3),I),'eye',0);
  fill(oval(ix-2.5,iy-3.5,2.4,2.9),'white',9);fill(oval(ix+2.6,iy+3.4,1.2,1.3),'white',9);
  // lids and lashes
  line([[x+s*9.4,90],[x+s*8.2,83.6],[x+s*3.6,79.2],[x-s*2,78.6],[x-s*6.6,81.6],[x-s*9,87]],['ink',0],4.2,{free:true,taper:0});
  for(const[a,b,c,d]of[[8.6,85,11.4,83.4],[7.6,82.2,10,80.2]])line([[x+s*a,b],[x+s*c,d]],['ink',0],2,{free:true,taper:1});
- line([[x+s*8.6,93],[x+s*5.6,98],[x,99.8],[x-s*5,98.2]],['linen',1],1.6,{free:true,taper:2});
+ line([[x+s*8.8,93],[x+s*5.6,97.8],[x,99.4],[x-s*5.4,97.6]],['skin',2],1.8,{free:true,taper:2});line([[x+s*7.4,95.4],[x,100.8],[x-s*5,99.4]],['skin',8],1.3,{free:true,taper:2});
 }

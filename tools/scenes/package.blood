@@ -1,0 +1,6 @@
+Package {
+    name: "finish"
+    version: "0.1.0"
+    entry: "finish.main"
+    deps: [Dep { name: "image", source: .Blood }, Dep { name: "noise", source: .Blood }]
+}

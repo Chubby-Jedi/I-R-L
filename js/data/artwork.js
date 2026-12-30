@@ -41,19 +41,21 @@ export const HAIR_BEHIND = ['hair-bob', 'hair-curls', 'hair-long', 'hair-waves',
 // Hair that points up is dyed from the top when it has colored tips.
 export const UPWARD = ['hair-topknot', 'hair-swept', 'hair-mohawk', 'hair-tuft', 'hair-spines', 'hair-crest', 'hair-spiky', 'hair-quiff', 'hair-flattop', 'hair-shortlocs', 'hair-spacebuns', 'hair-bun', 'hair-puffs', 'hair-leaves', 'hair-afro'];
 
-// Color ramps, ten steps, dark to light. Parts are painted in the first ramp of their kind and recolored to match the player.
+// Ten hand-picked steps become nineteen: every step, and the one halfway to the next.
+const fine = r => r.flatMap((c, i) => i ? ['#' + [1, 3, 5].map(k => Math.round((parseInt(r[i - 1].slice(k, k + 2), 16) + parseInt(c.slice(k, k + 2), 16)) / 2).toString(16).padStart(2, '0')).join(''), c] : [c]);
+// Color ramps, nineteen steps, dark to light. Parts are painted in the first ramp of their kind and recolored to match the player.
 export const RAMPS = {
-  skin: ['#7a3a3e', '#994f46', '#b5664f', '#cf7f5a', '#e0966b', '#edac7e', '#f6bf92', '#fccea5', '#ffdcb8', '#ffe9cc'],
-  hair: ['#2c1420', '#3e1d27', '#52292c', '#673630', '#7e4534', '#965539', '#ad6840', '#c4804b', '#d99b5c', '#edb873'],
-  eye: ['#1a1f5c', '#212f7c', '#284299', '#2f57b4', '#3a70cd', '#4b89e0', '#62a3ec', '#81bdf5', '#a3d3fb', '#c9e6ff'],
-  horn: ['#5d4660', '#7c6475', '#9a8186', '#b59c92', '#cdb8a3', '#dfceb3', '#ecdfc4', '#f4ead3', '#faf4e3', '#fffdf4'],
-  mark: ['#430c2a', '#641335', '#851c3c', '#a82840', '#c83c45', '#e0534f', '#f06e5c', '#f78d74', '#fcb095', '#ffd8c0'],
+  skin: fine(['#7a3a3e', '#994f46', '#b5664f', '#cf7f5a', '#e0966b', '#edac7e', '#f6bf92', '#fccea5', '#ffdcb8', '#ffe9cc']),
+  hair: fine(['#2c1420', '#3e1d27', '#52292c', '#673630', '#7e4534', '#965539', '#ad6840', '#c4804b', '#d99b5c', '#edb873']),
+  eye: fine(['#1a1f5c', '#212f7c', '#284299', '#2f57b4', '#3a70cd', '#4b89e0', '#62a3ec', '#81bdf5', '#a3d3fb', '#c9e6ff']),
+  horn: fine(['#5d4660', '#7c6475', '#9a8186', '#b59c92', '#cdb8a3', '#dfceb3', '#ecdfc4', '#f4ead3', '#faf4e3', '#fffdf4']),
+  mark: fine(['#430c2a', '#641335', '#851c3c', '#a82840', '#c83c45', '#e0534f', '#f06e5c', '#f78d74', '#fcb095', '#ffd8c0']),
 };
 // Hand-picked ramps. Every other color in the creator is worked out from its swatch.
 export const EXACT = {
-  skin: { '#f6c7a0': RAMPS.skin, '#7fbf5a': ['#1f5a4a', '#2a734b', '#388b4b', '#4aa448', '#61b949', '#79ca4f', '#93d95a', '#afe671', '#caf08d', '#e4f9b0'] },
+  skin: { '#f6c7a0': RAMPS.skin, '#7fbf5a': fine(['#1f5a4a', '#2a734b', '#388b4b', '#4aa448', '#61b949', '#79ca4f', '#93d95a', '#afe671', '#caf08d', '#e4f9b0']) },
   hair: { '#5a3524': RAMPS.hair },
-  eye: { '#2f6fb5': RAMPS.eye, '#8a5cd0': ['#25124a', '#351b69', '#472686', '#5a34a2', '#6f43be', '#8557d4', '#9c70e4', '#b48cf0', '#cbabf9', '#e2ceff'] },
+  eye: { '#2f6fb5': RAMPS.eye, '#8a5cd0': fine(['#25124a', '#351b69', '#472686', '#5a34a2', '#6f43be', '#8557d4', '#9c70e4', '#b48cf0', '#cbabf9', '#e2ceff']) },
   horn: { '#ecdfc4': RAMPS.horn },
   mark: { '#d84648': RAMPS.mark },
 };

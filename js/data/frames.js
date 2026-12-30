@@ -336,7 +336,7 @@ export const ITEM_BOX = {
   'journey-inferno': [316,26,167,437],
   'journey-eternal': [141,0,293,165],
   'journey-trousers': [221,358,134,200],
-  'friend-dragon': [403,382,138,215],
+  'friend-dragon': [401,382,142,215],
   'friend-cape': [159,222,258,363],
   'friend-wings': [38,61,501,425],
   'friend-whale': [386,399,151,193],

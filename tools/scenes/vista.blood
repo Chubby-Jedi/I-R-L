@@ -1,0 +1,252 @@
+namespace finish
+
+const SKY: [u32; 9] = [0x0a0d26, 0x101236, 0x181746, 0x241d5a, 0x37266f, 0x553282, 0x7c4390, 0xaa5a94, 0xd98190]
+const CLOUD: [u32; 8] = [0x1d1a4a, 0x2c235f, 0x432f78, 0x62408c, 0x89569c, 0xb274a8, 0xd99bb4, 0xf6cdc4]
+const PEAK: [u32; 8] = [0x15163c, 0x1f2050, 0x2c2c66, 0x3d3c7e, 0x565496, 0x7a78b2, 0xa9abd2, 0xe0e4f4]
+const HILL: [u32; 7] = [0x0a1428, 0x0f2033, 0x15303d, 0x1d4446, 0x2b5b4c, 0x457a55, 0x739c62]
+const PINE: [u32; 7] = [0x060d1c, 0x0a1728, 0x0f2433, 0x16353e, 0x214b49, 0x35674f, 0x5c8c5c]
+const WALL: [u32; 8] = [0x12122f, 0x1d1c42, 0x2b2957, 0x3e3a6d, 0x565084, 0x756c9c, 0x9b90b4, 0xcbbfce]
+const ROOF: [u32; 7] = [0x12102e, 0x1e1843, 0x30235c, 0x483077, 0x664293, 0x8a5fae, 0xb98ccb]
+const STONE: [u32; 9] = [0x0d0f25, 0x181a36, 0x252748, 0x36385b, 0x4b4c6f, 0x646484, 0x83819a, 0xa8a3b2, 0xd3cac8]
+const MOSS: [u32; 7] = [0x0a1a20, 0x10292a, 0x193d30, 0x285636, 0x43743c, 0x6d9648, 0xa4bb62]
+const WOOD: [u32; 7] = [0x140c1c, 0x26141f, 0x3f2226, 0x5f362e, 0x85503a, 0xad7448, 0xd7a063]
+const MOONX: f32 = 318.0
+const MOONY: f32 = 112.0
+
+fn ridge(x: f32, seed: f32, freq: f32, amp: f32, base: f32) -> f32 { base - amp * (1.0 - std.f32.abs(fbm(x * freq + seed, seed * 1.7, 5)) * 2.4) }
+
+fn sky(mut p: Pic) {
+    let h = p.h.to_f32()
+    for y in 0i32..p.h { for x in 0i32..p.w {
+        let fx = x.to_f32()
+        let fy = y.to_f32()
+        let dm = std.f32.hypot(fx - MOONX, fy - MOONY)
+        let t = fy / (h * 0.62) * 0.86 + 0.34 * std.f32.exp(0.0 - dm / 150.0) + fbm(fx / 260.0, fy / 90.0, 3) * 0.10
+        put(mut p, x, y, tone(SKY[..], t, x, y), 1.0)
+        let s = rnd(x, y)
+        if s > 0.9972 && fy < h * 0.42 { put(mut p, x, y, hex(if s > 0.9992 { 0xfff3d8 } else { 0xa9a8dc }), if s > 0.9985 { 1.0 } else { 0.6 }) }
+    } }
+    glow(mut p, MOONX, MOONY, 230.0, hex(0x8a78d8), 0.40)
+    // the moon, with its seas and craters
+    for y in 0i32..p.h / 2 { for x in 0i32..p.w {
+        let u = (x.to_f32() - MOONX) / 47.0
+        let v = (y.to_f32() - MOONY) / 47.0
+        let d = u * u + v * v
+        if d < 1.0 {
+            let z = std.f32.sqrt(1.0 - d)
+            let sea = sat(fbm(u * 1.5 + 4.0, v * 1.5, 4) * 2.2)
+            let c = N.worley2(u * 3.4 + 9.0, v * 3.4)
+            let rim = if c.f1.value < 0.30 { (c.f1.value - 0.2) * 1.4 } else { 0.0 }
+            let l = 0.62 + z * 0.34 - sea * 0.36 + rim - u * 0.10
+            put(mut p, x, y, tone([0x8d7f9eu32, 0xb3a2ae, 0xd3c2bb, 0xecdcc5, 0xfbf0d6, 0xfffbec][..], l, x, y), sat((1.0 - d) * 24.0))
+        }
+    } }
+    // clouds lit by the moon from behind
+    for y in 0i32..p.h { for x in 0i32..p.w {
+        let fx = x.to_f32()
+        let fy = y.to_f32()
+        let band = std.f32.exp(0.0 - std.f32.pow((fy - 190.0) / 92.0, 2.0)) + 0.55 * std.f32.exp(0.0 - std.f32.pow((fy - 70.0) / 40.0, 2.0))
+        let q = fbm(fx / 150.0 + 3.0, fy / 52.0, 6)
+        let clear = 0.34 * std.f32.exp(0.0 - std.f32.pow(std.f32.hypot(fx - MOONX, fy - MOONY) / 74.0, 2.0))
+        let den = q * 1.15 + band * 0.50 - 0.40 - clear
+        if den > 0.0 {
+            let up = fbm(fx / 150.0 + 3.0 + (MOONX - fx) * 0.0002, (fy - 9.0) / 52.0, 6) * 1.15 + band * 0.50 - 0.40 - clear
+            let near = std.f32.exp(0.0 - std.f32.hypot(fx - MOONX, fy - MOONY) / 230.0)
+            let l = 0.20 + (den - up) * 1.9 + near * 0.40 - den * 0.30 + (fy / h) * 0.34
+            put(mut p, x, y, tone(CLOUD[..], l, x, y), sat(den * 6.0) * 0.94)
+        }
+    } }
+}
+fn peaks(mut p: Pic, seed: f32, base: f32, amp: f32, freq: f32, haze: f32) {
+    for x in 0i32..p.w {
+        let fx = x.to_f32()
+        let top = ridge(fx, seed, freq, amp, base)
+        for y in std.f32.max(0.0, top).to_i32()..p.h {
+            let fy = y.to_f32()
+            let dep = fy - top
+            let s = N.fractal2(fx / 46.0 + seed, fy / 60.0, noise.Fractal { kind: .Ridged, octaves: 5 })
+            let lit = s.gradient.x * 0.10 + s.gradient.y * -0.03
+            let snow = sat((52.0 + s.value * 46.0 - dep) / 26.0)
+            let t = 0.20 + lit * 0.62 + snow * 0.34 - dep / 520.0
+            let c = tone(PEAK[..], t, x, y)
+            put(mut p, x, y, mix(c, hex(0x4a3380), sat(haze + dep / 330.0)), 1.0)
+        }
+    }
+}
+/// A round tower: brick courses, moonlit from the right, a roof of slates and warm windows.
+fn tower(mut p: Pic, cx: f32, top: f32, rad: f32, base: f32, roof: f32) {
+    for y in top.to_i32()..base.to_i32() { for x in (cx - rad).to_i32()..(cx + rad).to_i32() + 1 {
+        let u = (x.to_f32() - cx) / rad
+        if std.f32.abs(u) <= 1.0 {
+            let row = y / 5
+            let brick = if y % 5 == 0 || (x + (row % 2) * 4) % 8 == 0 { -0.11 } else { rnd(x / 8 + (row % 2) * 31, row) * 0.13 - 0.05 }
+            let lip = if y - top.to_i32() < 6 { 0.12 } else if y - top.to_i32() < 9 { -0.16 } else { 0.0 }
+            let t = 0.34 - u * 0.27 - (if u < -0.8 { 0.1 } else { 0.0 }) + brick + lip - (y.to_f32() - top) / (base - top) * 0.12
+            put(mut p, x, y, tone(WALL[..], t, x, y), 1.0)
+        }
+    } }
+    if roof > 0.0 {
+        for y in (top - roof).to_i32()..top.to_i32() + 3 {
+            let k = (y.to_f32() - top + roof) / roof
+            let half = (rad + 4.0) * std.f32.pow(k, 1.12)
+            for x in (cx - half).to_i32()..(cx + half).to_i32() + 1 {
+                let u = (x.to_f32() - cx) / std.f32.max(1.0, half)
+                let slate = if (y + (x / 3) % 2) % 4 == 0 { -0.13 } else { 0.0 }
+                put(mut p, x, y, tone(ROOF[..], 0.36 - u * 0.32 + slate + rnd(x / 3, y / 4) * 0.12, x, y), 1.0)
+            }
+        }
+        for y in (top - roof - 9.0).to_i32()..(top - roof).to_i32() { put(mut p, cx.to_i32(), y, hex(0xe0b060), 1.0) }
+    } else {
+        for x in (cx - rad - 2.0).to_i32()..(cx + rad + 2.0).to_i32() { if (x / 4) % 2 == 0 { for y in (top - 6.0).to_i32()..top.to_i32() + 1 { put(mut p, x, y, tone(WALL[..], 0.4 + (x.to_f32() - cx) / rad * 0.25, x, y), 1.0) } } }
+    }
+    let n = ((base - top) / 26.0).to_i32()
+    for i in 0i32..n {
+        let wx = cx.to_i32() - 2 + (if i % 2 == 0 { -4 } else { 4 })
+        let wy = top.to_i32() + 13 + i * 24
+        if rnd(wx, wy) > 0.22 {
+            for y in wy..wy + 9 { for x in wx..wx + 5 { if !(y == wy && (x == wx || x == wx + 4)) { put(mut p, x, y, hex(if y > wy + 5 { 0xffe9a0 } else { 0xffbe55 }), 1.0) } } }
+            glow(mut p, wx.to_f32() + 2.0, wy.to_f32() + 4.0, 17.0, hex(0xff9a3c), 0.42)
+        }
+    }
+}
+fn hill(mut p: Pic, seed: f32, base: f32, amp: f32, dark: f32) {
+    for x in 0i32..p.w {
+        let fx = x.to_f32()
+        let top = base + fbm(fx / 210.0 + seed, seed, 4) * amp
+        for y in std.f32.max(0.0, top).to_i32()..p.h {
+            let fy = y.to_f32()
+            let t = 0.46 - (fy - top) / 170.0 + fbm(fx / 17.0, fy / 7.0 + seed, 4) * 0.34 + (if fy - top < 3.0 { 0.2 } else { 0.0 }) - dark
+            put(mut p, x, y, tone(HILL[..], t, x, y), 1.0)
+        }
+    }
+}
+/// A pine: tiers of drooping boughs with torn edges, brighter where the moon finds them.
+fn pine(mut p: Pic, cx: f32, foot: f32, tall: f32, dark: f32) {
+    let wide = tall * 0.27
+    for y in (foot - tall).to_i32()..foot.to_i32() {
+        let k = (y.to_f32() - foot + tall) / tall
+        let tier = std.f32.fract(k * (9.0 + tall / 28.0) * (1.25 - k * 0.3) + rnd(cx.to_i32(), 1))
+        let half = wide * (0.10 + k * 0.92) * (0.74 + tier * 0.24 + (rnd(y / 4, cx.to_i32()) - 0.5) * 0.34)
+        for x in (cx - half - 5.0).to_i32()..(cx + half + 5.0).to_i32() {
+            let e = half + (rnd(x / 2, y / 2) - 0.5) * 9.0
+            let u = (x.to_f32() - cx) / std.f32.max(1.0, half)
+            if std.f32.abs(x.to_f32() - cx) < e {
+                let t = 0.30 - u * 0.26 - tier * 0.20 + rnd(x / 2, (y + x.to_f32().to_i32() / 3) / 2) * 0.30 - std.f32.abs(u) * 0.05 - dark
+                put(mut p, x, y, tone(PINE[..], t, x, y), 1.0)
+            }
+        }
+    }
+}
+fn lake(mut p: Pic, top: i32, bottom: i32) {
+    for y in top..bottom { for x in 0i32..p.w {
+        let d = (y - top).to_f32()
+        let wave = std.f32.sin(y.to_f32() * 0.9 + fbm(x.to_f32() / 60.0, y.to_f32() / 8.0, 3) * 7.0)
+        let sx = x + (wave * (1.0 + d * 0.06)).to_i32()
+        let sy = top - 1 - (d * 1.75).to_i32()
+        if inside(p, sx, sy) {
+            let c = get(p, sx, sy)
+            let m = mix(c, hex(0x1b2a66), 0.42)
+            let q = if wave > 0.82 { 1.22 } else { 0.86 }
+            put(mut p, x, y, Rgb { r: m.r * q, g: m.g * q, b: m.b * q + 5.0 }, 1.0)
+        }
+        // the moon's road over the water
+        let road = std.f32.exp(0.0 - std.f32.pow((x.to_f32() - MOONX) / (14.0 + d * 0.8), 2.0))
+        if wave > 0.35 && rnd(x / 5, y) < road { put(mut p, x, y, hex(0xffe6c4), 0.72) }
+    } }
+}
+/// The terrace the hero stands on: worn flagstones in perspective, with moss in the joints.
+fn terrace(mut p: Pic, top: i32) {
+    let h = p.h.to_f32()
+    for y in top..p.h { for x in 0i32..p.w {
+        let v = (y - top).to_f32() / (h - top.to_f32())
+        let depth = 1.0 / (0.20 + v * 0.80)
+        let u = (x.to_f32() - p.w.to_f32() / 2.0) * depth / 74.0
+        let w = depth * 2.9
+        let c = N.worley2(u + 30.0, w * 1.5)
+        let j = c.f2_minus_f1.value
+        let id = N.value2(std.f32.floor((u + c.f1.gradient.x) * 1.3), std.f32.floor(w * 1.6)).value
+        let grain = fbm(x.to_f32() / 9.0, y.to_f32() / 5.0, 4)
+        let light = 0.46 + id * 0.15 + grain * 0.30 + (c.f1.gradient.x * 0.10) - c.f1.gradient.y * 0.10
+        if j < 0.10 {
+            let g = fbm(x.to_f32() / 22.0, y.to_f32() / 12.0, 3)
+            put(mut p, x, y, if g > 0.02 { tone(MOSS[..], 0.36 + g * 0.9 + rnd(x, y) * 0.2, x, y) } else { tone(STONE[..], 0.10, x, y) }, 1.0)
+        } else {
+            put(mut p, x, y, tone(STONE[..], light + (if j < 0.17 { 0.14 } else { 0.0 }), x, y), 1.0)
+        }
+    } }
+}
+fn wall(mut p: Pic, x0: i32, x1: i32, top: i32, bottom: i32) {
+    for y in top..bottom { for x in x0..x1 {
+        let row = (y - top) / 17
+        let off = (row % 2) * 15 + (rnd(row, 3) * 8.0).to_i32()
+        let bx = (x + off) % 31
+        let by = (y - top) % 17
+        let id = rnd((x + off) / 31, row)
+        let edge = if bx == 0 || by == 0 { -0.30 } else if bx == 1 || by == 1 { 0.13 } else if bx > 28 || by > 14 { -0.13 } else { 0.0 }
+        put(mut p, x, y, tone(STONE[..], 0.38 + id * 0.20 + edge + fbm(x.to_f32() / 8.0, y.to_f32() / 8.0, 4) * 0.30, x, y), 1.0)
+    } }
+}
+fn tuft(mut p: Pic, x: f32, y: f32, n: i32, tall: f32, bloom: u32) {
+    for i in 0i32..n {
+        let a = (rnd(i, x.to_i32()) - 0.5) * 1.9
+        let len = tall * (0.5 + rnd(i + 40, x.to_i32()) * 0.6)
+        let sx = x + (rnd(i + 80, x.to_i32()) - 0.5) * tall * 0.9
+        for s in 0i32..len.to_i32() {
+            let k = s.to_f32() / len
+            let px = (sx + a * k * k * len * 0.55).to_i32()
+            let py = (y - s.to_f32() * (1.0 - std.f32.abs(a) * 0.18 * k)).to_i32()
+            put(mut p, px, py, tone(MOSS[..], 0.22 + k * 0.62, px, py), 1.0)
+            if k < 0.6 { put(mut p, px + 1, py, tone(MOSS[..], 0.10 + k * 0.5, px, py), 1.0) }
+        }
+        if bloom != 0 && i % 4 == 0 {
+            let bx = (sx + a * len * 0.55).to_i32()
+            let by = (y - len * (1.0 - std.f32.abs(a) * 0.18)).to_i32()
+            for (dx, dy) in [(0i32, -2i32), (-2, 0), (2, 0), (0, 2), (-1, -1), (1, -1), (-1, 1), (1, 1)] { put(mut p, bx + dx, by + dy, mix(hex(bloom), hex(0xffffff), if dy < 0 { 0.35 } else { 0.0 }), 1.0) }
+            put(mut p, bx, by, hex(0xffe48a), 1.0)
+        }
+    }
+}
+pub fn lantern(mut p: Pic, cx: i32, y: i32) {
+    glow(mut p, cx.to_f32(), y.to_f32() + 18.0, 104.0, hex(0xff8a30), 0.34)
+    for q in y - 8..y { put(mut p, cx, q, hex(0x2a1a24), 1.0); put(mut p, cx + 1, q, hex(0x7b5a3a), 1.0) }
+    for q in 0i32..34 {
+        let half = if q < 7 { 3 + q } else if q > 29 { 11 } else { 9 }
+        for x in 0 - half..half + 1 {
+            let frame = q < 7 || q > 29 || x == 0 - half || x == half || x == 0 && q < 11
+            let d = std.f32.hypot(x.to_f32(), q.to_f32() - 20.0)
+            put(mut p, cx + x, y + q, if frame { tone(WOOD[..], 0.45 + x.to_f32() * 0.03, x, q) } else { tone([0xd9601eu32, 0xf28a2c, 0xffb347, 0xffd67a, 0xfff3c0][..], 1.05 - d / 13.0, x, q) }, 1.0)
+        }
+    }
+    
+}
+pub fn vista() -> Pic {
+    let p = Pic.new(960, 720)
+    sky(mut p)
+    peaks(mut p, 2.3, 372.0, 186.0, 0.0043, 0.44)
+    peaks(mut p, 7.9, 412.0, 128.0, 0.0062, 0.18)
+    hill(mut p, 4.0, 372.0, 60.0, 0.06)
+    // the castle on its rock
+    for (cx, top, rad, roof) in [(520.0f32, 262.0f32, 15.0f32, 44.0f32), (596.0, 270.0, 14.0, 40.0), (468.0, 306.0, 12.0, 34.0), (556.0, 216.0, 20.0, 66.0), (642.0, 312.0, 12.0, 32.0)] { tower(mut p, cx + 116.0, top, rad, 398.0, roof) }
+    for (cx, top, rad) in [(494.0f32, 326.0f32, 22.0f32), (578.0, 312.0, 24.0), (620.0, 336.0, 20.0)] { tower(mut p, cx + 116.0, top, rad, 402.0, 0.0) }
+    hill(mut p, 9.0, 406.0, 34.0, 0.10)
+    for i in 0i32..70 { let x = rnd(i, 5) * 960.0; pine(mut p, x, 432.0 + rnd(i, 6) * 14.0, 34.0 + rnd(i, 8) * 40.0, 0.02) }
+    lake(mut p, 446, 520)
+    for i in 0i32..26 { let e = rnd(i, 15); let x = if i % 2 == 0 { e * 250.0 } else { 960.0 - e * 230.0 }; pine(mut p, x, 512.0 + rnd(i, 16) * 26.0, 110.0 + rnd(i, 18) * 120.0, 0.12) }
+    wall(mut p, 0, 960, 506, 546)
+    for x in 0i32..960 { for y in 499i32..507 { put(mut p, x, y, tone(STONE[..], (if y < 502 { 0.74 } else { 0.42 }) + fbm(x.to_f32() / 14.0, y.to_f32() / 4.0, 3) * 0.24 - (if x % 58 == 0 { 0.4 } else { 0.0 }), x, y), 1.0) } }
+    terrace(mut p, 546)
+    for x in 0i32..960 { for y in 546i32..556 { put(mut p, x, y, hex(0x0a0c20), 0.62 * (1.0 - (y - 546).to_f32() / 10.0)) } }
+    // pillars with lanterns either side of the hero
+    for cx in [262i32, 700] {
+        wall(mut p, cx - 24, cx + 24, 440, 566)
+        for y in 430i32..441 { for x in cx - 30..cx + 30 { put(mut p, x, y, tone(STONE[..], 0.70 - (y - 430).to_f32() * 0.05 + (x - cx).to_f32() * 0.003, x, y), 1.0) } }
+        for y in 440i32..566 { for x in cx - 24..cx - 12 { put(mut p, x, y, hex(0x0a0c20), 0.35) } }
+        lantern(mut p, cx, 396)
+        lamp(mut p, cx.to_f32(), 430.0, 250.0, hex(0xffa14d), 0.62)
+    }
+    for i in 0i32..54 { let x = rnd(i, 25) * 960.0; let side = std.f32.abs(x - 480.0); if side > 130.0 { tuft(mut p, x, 556.0 + rnd(i, 26) * 26.0 + side * 0.05, 11, 18.0 + rnd(i, 28) * 12.0, if i % 3 == 0 { 0xb98cf0 } else if i % 3 == 1 { 0xf3a3c4 } else { 0 }) } }
+    for i in 0i32..18 { let x = rnd(i, 35) * 960.0; let side = std.f32.abs(x - 480.0); if side > 190.0 { tuft(mut p, x, 724.0, 16, 44.0 + rnd(i, 36) * 26.0, if i % 2 == 0 { 0xc79bff } else { 0 }) } }
+    // edges fall into shadow, so the hero is where the eye goes
+    for y in 0i32..p.h { for x in 0i32..p.w { let d = std.f32.hypot((x.to_f32() - 480.0) / 620.0, (y.to_f32() - 400.0) / 520.0); let k = 1.0 - sat((d - 0.55) * 0.75); let c = get(p, x, y); put(mut p, x, y, Rgb { r: c.r * k, g: c.g * k, b: c.b * (0.12 + k * 0.88) }, 1.0) } }
+    p
+}

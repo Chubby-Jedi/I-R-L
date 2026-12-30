@@ -10,11 +10,12 @@ denim:'182040 27365f 3d5485 5b78ab 839ec8 aec4e0 e2edf8',night:'120f24 1e1a36 2f
 ink:'2a1638 2a1638 2a1638 2a1638 2a1638 2a1638 2a1638',white:'fffaf0 fffaf0 fffaf0 fffaf0 fffaf0 fffaf0 fffaf0'};
 const names=Object.keys(R7);
 export const mix7=(a,n=N)=>Array.from({length:n},(_,i)=>{const p=i*(a.length-1)/(n-1),j=Math.min(a.length-2,p|0),k=p-j;return a[j].map((v,c)=>Math.round(v+(a[j+1][c]-v)*k))});
-export const RGB=Object.fromEntries(names.map(n=>[n,mix7(R7[n].split(' ').map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16))))]));
+const fine=r=>r.flatMap((c,i)=>i?[c.map((v,k)=>Math.round((r[i-1][k]+v)/2)),c]:[c]);
+export const RGB=Object.fromEntries(names.map(n=>[n,fine(mix7(R7[n].split(' ').map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)))))]));
 const pack=c=>(255<<24|c[2]<<16|c[1]<<8|c[0])>>>0,PK=names.map(n=>RGB[n].map(pack)),ID=Object.fromEntries(names.map((n,i)=>[n,i+1]));
 let W,H=608,OFF,A,S;
 export function begin(wide){W=wide?512:320;OFF=wide?48:0;A=new Uint8Array(W*H);S=new Float32Array(W*H)}
-export function end(){const o=new Uint32Array(W*H);for(let i=0;i<o.length;i++)if(A[i])o[i]=PK[A[i]-1][Math.max(0,Math.min(N-1,Math.round(S[i])))];return{w:W,h:H,px:o}}
+export function end(){const o=new Uint32Array(W*H);for(let i=0;i<o.length;i++)if(A[i])o[i]=PK[A[i]-1][Math.max(0,Math.min(N*2-2,Math.round(S[i]*2)))];return{w:W,h:H,px:o}}
 // ---- shapes: each is {m(x,y), b:[x0,y0,x1,y1]} in template units
 const box=v=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const[x,y]of v){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}return[a,b,c,d]};
 export const spline=(v,open,n=10)=>{const q=[],L=v.length;for(let i=0;i<(open?L-1:L);i++){const g=j=>open?v[Math.max(0,Math.min(L-1,j))]:v[(j+L)%L],a=g(i-1),b=g(i),c=g(i+1),d=g(i+2);for(let s=0;s<n;s++){const t=s/n,h=j=>.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*t*t+(3*b[j]-a[j]-3*c[j]+d[j])*t*t*t);q.push([h(0),h(1)])}}if(open)q.push(v[L-1]);return q};
@@ -64,15 +65,15 @@ export function draw(s,ramp,{mat='cloth',r=14,lo=.6,hi=8.6,folds=[],tex,ol=2,sh=
   for(const[p,wd,ht]of folds){const q=spline(p,true,6);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(M[y*w+x]){const[d,t]=toLine(q,(x+x0+.5)/2-OFF,(y+y0+.5)/2);if(d<wd*3)z[y*w+x]+=ht*2*Math.exp(-((d/wd)**2))*Math.min(1,4*Math.min(t,1-t)+.15)}}
   const T=new Float32Array(w*h),f=MAT[mat];
   for(let i=2*w+2;i<w*h-2*w-2;i++)if(M[i]){const gx=(z[i+1]+z[i+2]-z[i-1]-z[i-2])/6,gy=(z[i+w]+z[i+2*w]-z[i-w]-z[i-2*w])/6,l=Math.hypot(gx,gy,1),nx=-gx/l,ny=-gy/l,nz=1/l,d=Math.max(0,nx*Lx+ny*Ly+nz*Lz),sp=Math.max(0,(nx*Lx+ny*Ly+nz*(Lz+1))/hl);
-    T[i]=Math.round(lo+(hi-lo)*Math.max(0,Math.min(1.05,f(nx,ny,nz,d,sp)+g)))}
+    {const e=din[i],back=Math.max(0,nx*.62+ny*.5)*(e>2&&e<9?1-Math.abs(e-5)/4:0);T[i]=Math.round(2*(lo+(hi-lo)*Math.max(0,Math.min(1.05,f(nx,ny,nz,d,sp)+g))+back*1.9))/2}}
   for(let k=0;k<clean;k++){const b=T.slice();for(let i=w+1;i<w*h-w-1;i++)if(M[i]){let n=0,c={};for(const j of[-w-1,-w,-w+1,-1,1,w-1,w,w+1])if(M[i+j]){n++;c[b[i+j]]=(c[b[i+j]]||0)+1}for(const v in c)if(c[v]>=5)T[i]=+v}}
   const dout=ol||sh?dt(M,w,h,1):null,id=ID[ramp];
   // shadow and outline go down first, then the shape itself
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,X=x+x0,Y=y+y0;if(M[i]||X<0||Y<0||X>=W||Y>=H)continue;const o=Y*W+X;
     if(A[o]){if(A[o]>=ID.ink)continue;let k=0;if(sh)for(let j=1;j<=sh;j++){const a=x-Math.round(j*.5),b=y-j;if(a>=0&&b>=0&&M[b*w+a]){k=j<=sh*.6?2:1;break}}
       if(ol&&dout[i]<=1.01)S[o]=Math.min(S[o]-4,1);else if(ol>1&&dout[i]<=1.5)S[o]=Math.min(S[o]-2,3);else S[o]=Math.max(0,S[o]-k)}
-    else if(ol&&!on&&dout[i]<=ol+.05){A[o]=ID.ink;S[o]=0}}
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,X=x+x0,Y=y+y0;if(!M[i]||X<0||Y<0||X>=W||Y>=H)continue;const o=Y*W+X;let t=T[i];if(tex)t+=tex(X-OFF*2,Y,t)||0;
+    else if(ol&&!on&&dout[i]<=ol+.05){if(dout[i]<=1.01&&ol>1&&ramp!='white'&&ramp!='linen'){A[o]=id;S[o]=.5}else{A[o]=ID.ink;S[o]=0}}}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,X=x+x0,Y=y+y0;if(!M[i]||X<0||Y<0||X>=W||Y>=H)continue;const o=Y*W+X;let t=T[i];if(tex)t+=tex(X-OFF*2,Y,t)||0;if(mat=='cloth'&&w>26&&ramp!='skin')t+=((X+Y*3)%4<1?.5:0)-((X*3+Y)%4<1?.5:0)+(hash(X>>2,Y>>3)-.5)*.5;if(mat=='leather'&&w>26)t+=(hash(X>>1,Y>>1)>.86?-.6:0)+(hash(X>>3,Y>>2)-.5)*.6;
     if(edge&&din[i]<=1&&ol){const lit=!M[i-1]||!M[i-w];t+=lit&&M[i+1]&&M[i+w]?edge*.6:-edge*1.4}A[o]=id;S[o]=Math.max(0,Math.min(N-1,t))}
   return{M,din,x0,y0,w,h,id};
 }

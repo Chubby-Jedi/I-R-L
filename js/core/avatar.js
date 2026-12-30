@@ -152,7 +152,7 @@ function textured(f, tones) {
   const ramp = RAMPS.skin.map(c => pack(rgb(c))), at = Array.from(f.pal, v => ramp.indexOf(v)), base = f.pal.length, pal = Uint32Array.from([...f.pal, ...ramp]), idx = f.idx.slice();
   for (let r = 0, o = 0; r < f.h; r++) for (let c = 0; c < f.w; c++, o++) {
     const n = at[idx[o]]; if (!(n >= 0) || !idx[o]) continue; let to = n;
-    for (const t of tones) { const x = f.x + c - t.x, y = f.y + r - t.y; if (x >= 0 && y >= 0 && x < t.w && y < t.h) { const v = t.idx[y * t.w + x]; if (v) to += ((t.pal[v] & 255) - 128) / 12; } }
+    for (const t of tones) { const x = f.x + c - t.x, y = f.y + r - t.y; if (x >= 0 && y >= 0 && x < t.w && y < t.h) { const v = t.idx[y * t.w + x]; if (v) to += ((t.pal[v] & 255) - 128) / 6; } }
     if (to !== n) idx[o] = base + Math.max(0, Math.min(ramp.length - 1, to));
   }
   return { ...f, idx, pal };
@@ -164,7 +164,7 @@ function onFace(f, face, wash) {
   for (let r = 0, o = 0; r < f.h; r++) for (let c = 0; c < f.w; c++, o++) {
     if (!idx[o]) continue;
     const x = f.x + c - face.x, y = f.y + r - face.y, s = x >= 0 && y >= 0 && x < face.w && y < face.h ? under[face.idx[y * face.w + x]] : -1;
-    if (s < 0) idx[o] = 0; else if (wash && at[idx[o]] >= 0) idx[o] = base + Math.max(0, Math.min(9, at[idx[o]] + Math.round((s - 7) * .7)));
+    if (s < 0) idx[o] = 0; else if (wash && at[idx[o]] >= 0) idx[o] = base + Math.max(0, Math.min(mark.length - 1, at[idx[o]] + Math.round((s - 14) * .7)));
   }
   return { ...f, idx, pal };
 }
@@ -191,7 +191,7 @@ const dyes = new Map(), light = v => (v & 255) * .3 + (v >> 8 & 255) * .59 + (v 
 // Pure black would swallow every fold and seam, so the darkest colors keep just enough light to show them.
 const lit = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), v = c[0] * .3 + c[1] * .59 + c[2] * .11, up = Math.max(0, 42 - v); return '#' + c.map(x => Math.min(255, Math.round(x + up)).toString(16).padStart(2, '0')).join(''); };
 // Strong colors run out of room at the top, so their lightest tones lean toward white and the highlights stay visible.
-const shine = r => r.map((v, i) => { const want = light(r[3]) + (i - 3) * 9; if (i < 4 || light(v) >= want) return v; const k = Math.min(1, (want - light(v)) / (255 - light(v))), up = x => Math.round(x + (255 - x) * k); return (255 << 24 | up(v >> 16 & 255) << 16 | up(v >> 8 & 255) << 8 | up(v & 255)) >>> 0; });
+const shine = r => r.map((v, i) => { const step = (r.length - 1) / 9, n = i / step, want = light(r[Math.round(3 * step)]) + (n - 3) * 9; if (n < 4 || light(v) >= want) return v; const k = Math.min(1, (want - light(v)) / (255 - light(v))), up = x => Math.round(x + (255 - x) * k); return (255 << 24 | up(v >> 16 & 255) << 16 | up(v >> 8 & 255) << 8 | up(v & 255)) >>> 0; });
 export function dyeRamp(hex) { let r = dyes.get(hex); if (!r) { if (dyes.size > 200) dyes.clear(); dyes.set(hex, r = shine(rampFor('hair', lit(hex), true).map(pack).sort((a, b) => light(a) - light(b)))); } return r; }
 // Swaps whole materials, tone for tone. `from` holds the colors as painted, `pal` the colors so far.
 function repaint(from, pal, [id, ...colors]) {

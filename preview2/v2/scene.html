@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf8><style>body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id=c></canvas><script type=module>
+import * as V from './v2/world.js'; import {DEFAULT_LOOK} from './js/data/character.js';
+const q=new URLSearchParams(location.search), who={...DEFAULT_LOOK,hair:'hair-crop'}, eq=JSON.parse(q.get('eq')||'null')??{shirt:'shirt-linen',pants:'pants-brown',shoes:'shoes-horizon',jacket:'jacket-titan',back:'back-dragon',held:'journey-inferno',hat:'hat-dragon',pet:'journey-dragon'};
+const placed=JSON.parse(q.get('placed')||'null')??{window:'dec-win-stained',mantel:'dec-wall-arms',wall:'dec-wall-map',light:'dec-hang-lantern',light2:'dec-hang-herbs',rug:'dec-rug-royal',left:'dec-shelf-books',right:'dec-armchair',nook:'dec-candles',corner:'dec-globe'};
+const t0=performance.now(), s=await V[q.get('s')](who,eq,placed); window.load=performance.now()-t0; V.run(c,s,{quality:()=>q.get('q')??'high'});
+</script>
