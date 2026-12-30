@@ -29,7 +29,7 @@ const open = async (viewport, extra = {}) => {
 };
 const save = p => p.evaluate(() => JSON.parse(localStorage.getItem('irl.save3')));
 const patch = async (p, o) => { await p.evaluate(o => localStorage.setItem('irl.save3', JSON.stringify({ ...JSON.parse(localStorage.getItem('irl.save3')), ...o })), o); await p.reload(); await drawn(p); };
-const drawn = (p, sel = '.stage canvas.hero, dialog[open] .preview canvas.hero') => p.waitForFunction(s => { const c = document.querySelectorAll(s); return c.length && [...c].every(x => x.dataset.ready === ''); }, sel);
+const drawn = (p, sel = '.stage canvas.hero, dialog[open] .preview canvas.hero') => p.waitForFunction(s => { const c = document.querySelectorAll(s); return c.length && [...c].every(x => x.dataset.ready === '' && !('still' in x.dataset)); }, sel);
 const shot = async (p, n) => { if (shots) { await p.waitForTimeout(150); await p.screenshot({ path: `${shots}/${n}.png` }); } };
 // Every screen is one place in the bar and then, for most, one tab under the heading. The tests take the same two steps as a player.
 const PLACE = { Home: 'Home', Activities: 'Quests', Journal: 'Quests', Paths: 'Quests', Avatar: 'Hero', Shop: 'Hero', 'Dressing Room': 'Hero', Sets: 'Hero', Collections: 'Hero', Progress: 'Hero', Stronghold: 'Realm', Fellowship: 'Realm' };

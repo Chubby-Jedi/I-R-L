@@ -195,11 +195,11 @@ function dress(c) {
   // A new look is shown at once as a plain picture, in the right light. The hero that moves is built behind it, a little in every frame, and then takes its place.
   // A look that is replaced in the meantime, as with Randomize pressed again and again, is dropped halfway.
   if (keyH && !puppets.has(keyH)) {
-    if (c.still !== c.dataset.hero + z) { const flat = Math.min(z, 1); c.width = Math.round(v[2] * flat); c.height = Math.round(v[3] * flat); const g = c.getContext('2d'); g.putImageData(pixels(spec.who, spec.eq, { pick: l => l.slot !== 'aura' && !(l.slot === 'held' && spin > 1), env: lit }, v, flat, spin > 1 && { frame: 0, pick: l => l.slot === 'held' }), 0, 0); g.globalCompositeOperation = 'destination-over'; shadow(g, spec, flat); if (aura && loaded(aura)) strip(g, aura, 0, v, flat); c.still = c.dataset.hero + z; c.dataset.ready = ''; }
+    if (c.still !== c.dataset.hero + z) { const flat = Math.min(z, 1); c.width = Math.round(v[2] * flat); c.height = Math.round(v[3] * flat); const g = c.getContext('2d'); g.putImageData(pixels(spec.who, spec.eq, { pick: l => l.slot !== 'aura' && !(l.slot === 'held' && spin > 1), env: lit }, v, flat, spin > 1 && { frame: 0, pick: l => l.slot === 'held' }), 0, 0); g.globalCompositeOperation = 'destination-over'; shadow(g, spec, flat); if (aura && loaded(aura)) strip(g, aura, 0, v, flat); c.still = c.dataset.hero + z; c.dataset.ready = c.dataset.still = ''; }
     c.zoom = 0; c.dressed = false; c.hero = c.pet = null;
     construct(keyH, c, () => buildHero(compose, read, { who: spec.who, eq: worn }, { env: lit, k, spin, great, colors: GREAT })); return false;
   }
-  c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); c.still = null; c.hero = keyH && puppet(keyH, () => null); c.pet = keyP && puppet(keyP, () => buildPet(compose, read, { who: spec.who, eq: { pet } }, { env: lit, k }));
+  c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); c.still = null; delete c.dataset.still; c.hero = keyH && puppet(keyH, () => null); c.pet = keyP && puppet(keyP, () => buildPet(compose, read, { who: spec.who, eq: { pet } }, { env: lit, k }));
   c.keyH = keyH; c.keyP = keyP; c.lit = lit; c.k = k; c.zoom = z; c.fine = fineness(); c.dressed = true; c.last = ''; c.whose ??= !c.closest('#cast, .hero-card, .wishpic, .setpic') ? 'me' : c.dataset.hero; c.seed ??= c.whose === 'me' ? 0 : hash(c.whose); clearOut(); return true;
 }
 let nth = 0;

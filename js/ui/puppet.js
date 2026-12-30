@@ -167,10 +167,11 @@ export function buildPet(compose, read, { who, eq }, { env, k = 1 } = {}) {
   }
   add('body', body); for (const f of fronts) add(...f);
   const wear = PETS[id] ? gear : null; order.push('gear'); parts.gear = wear;
-  // lids: the color there is most of right around the eye, a little darker along the edge, closed with a line
-  const face = fronts.find(f => f[0] === 'lid')?.[1] ?? body, votes = new Map(), off = ([x, y, a, b], c, r) => ((c - x) / a) ** 2 + ((r - y) / b) ** 2, dim = (v, k) => (0xff000000 | (v >> 16 & 255) * k << 16 | (v >> 8 & 255) * k << 8 | (v & 255) * k) >>> 0;
-  for (const eye of rig.eyes) { const [x, y, a, b] = eye; for (let r = Math.floor(y - b * 1.6); r <= y; r++) for (let c = Math.floor(x - a * 1.5); c <= x + a * 1.5; c++) { const v = face[idx(c, r)], d = off(eye, c, r); if (d > 1.3 && d < 2.3 && v && (v & 255) + (v >> 8 & 255) + (v >> 16 & 255) > 150) votes.set(v, (votes.get(v) ?? 0) + 1); } }
-  const skin = [...votes].sort((p, q) => q[1] - p[1])[0]?.[0] ?? 0xff888888, lids = rig.eyes.map(eye => { const [x, y, a, b] = eye, px = buffer(); for (let r = Math.ceil(y - b); r <= y + b; r++) for (let c = Math.ceil(x - a); c <= x + a; c++) { const d = off(eye, c, r); if (d <= 1 && !gear[idx(c, r)]) px[idx(c, r)] = r > y && d > .7 ? 0xff38162a : r < y && d > .72 ? dim(skin, .92) : skin; } return px; });
+  // lids: they cover the whole eye with its outline, in the ordinary color of the face around it, and close with a curved line of lashes
+  const face = fronts.find(f => f[0] === 'lid')?.[1] ?? body, around = [], off = ([x, y, a, b], c, r) => ((c - x) / a) ** 2 + ((r - y) / b) ** 2, light = v => (v & 255) * .3 + (v >> 8 & 255) * .59 + (v >> 16 & 255) * .11;
+  for (const eye of rig.eyes) { const [x, y, a, b] = eye; for (let r = Math.floor(y - b * 1.7); r <= y + b * .5; r++) for (let c = Math.floor(x - a * 1.7); c <= x + a * 1.7; c++) { const v = face[idx(c, r)], d = off(eye, c, r); if (d > 1.7 && d < 2.8 && v && !rig.eyes.some(e => off(e, c, r) < 1.7)) around.push(v); } }
+  const skin = around.sort((p, q) => light(p) - light(q))[Math.floor(around.length * .62)] ?? 0xff888888;
+  const lids = rig.eyes.map(eye => { const [x, y, a, b] = eye, px = buffer(), far = 1 + 5 / Math.min(a, b), thick = Math.max(1.5, a * .13); for (let r = Math.ceil(y - b * far); r <= y + b * far; r++) for (let c = Math.ceil(x - a * far); c <= x + a * far; c++) { const u = (c - x) / a, n = idx(c, r); if (off(eye, c, r) > far * far * .92 || !face[n] || gear[n]) continue; px[n] = Math.abs(u) <= 1 && Math.abs(r - y - b * (.42 - .55 * u * u)) <= thick ? 0xff38162a : skin; } return px; });
   shone({ ...parts }, order, env, { far: 14 }); lids.forEach(px => env && shone({ px }, ['px'], env, { far: 14 }));
   const p = { id, dx: DX, limbs, order, all: [], floor: 596, k, neck: PETS[id]?.neck[1] ?? 520, x: (PETS[id]?.top[0] ?? 412) + DX, parts: {}, lids: [], split: rig.limbs.find(l => l.is === 'lid')?.at[1] };
   for (const n of order) { const q = parts[n] && cut(parts[n], k); if (q) { p.parts[n] = q; p.all.push(q); } back(parts[n]); }

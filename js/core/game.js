@@ -1,4 +1,5 @@
 // The rules. Pure functions over the save: no page, no storage, time passed in.
+import { GRIPPED, NO_GRIP } from '../data/artwork.js';
 import { EFFORTS, LIMITS, WEEKLY_GOALS, MONTHLY_GOALS, LEVEL_CURVE, STAT_CURVE } from '../data/config.js';
 import { CATEGORIES } from '../data/activities.js';
 import { CATALOG, CATALOG_BY_ID } from '../data/catalog.js';
@@ -279,7 +280,8 @@ export function showOff(eq, c) {
 }
 // What really covers an item that is being worn right now. `all`: nothing of it is left to see. Anything less than most of it is not worth a word.
 export function coveredBy(s, c) {
-  const over = c.pieces ? [] : coversOf(s.equipped, c.id).filter(x => x.tenths >= 7);
+  const grips = c.slot === 'gloves' && GRIPPED.includes(s.equipped.held) && !NO_GRIP.includes(c.id); // the hand that holds something comes in front of the sleeve
+  const over = c.pieces || grips ? [] : coversOf(s.equipped, c.id).filter(x => x.tenths >= 7);
   return { by: over.map(x => x.id), all: over.some(x => x.tenths >= 9) };
 }
 
