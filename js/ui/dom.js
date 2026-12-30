@@ -50,7 +50,17 @@ export function toast(title, detail = '', actions, ms = 6000, meter = '', kind =
   box.append(el);
   // It waits while someone is reading or reaching for it.
   const leave = () => isPressed() || el.matches(':hover, :focus-within') ? setTimeout(leave, 1500) : el.remove();
-  setTimeout(leave, ms);
+  setTimeout(leave, ms); placeToasts();
+}
+// Messages stay off the buttons that matter. Called when one appears and when the page under it changes.
+const MATTERS = '#main :is(a[href],button)', WEIGHT = b => b.dataset.act === 'pet' || b.dataset.act === 'holdsave' ? 20 : b.closest('.stage') ? 8 : b.matches('.do,.btn.gold,.btn.good,.record') ? 2 : 1;
+export function placeToasts() {
+  if (!toasts.childElementCount || toasts.parentElement !== document.body || isPressed()) return;
+  document.documentElement.style.setProperty('--top', `${Math.round($('#top')?.getBoundingClientRect().bottom ?? 64)}px`);
+  const spots = innerWidth < 900 ? ['', 'up'] : ['', 'start', 'end', 'up'], buttons = [...document.querySelectorAll(MATTERS)].map(b => [b.getBoundingClientRect(), WEIGHT(b)]).filter(([r]) => r.width && r.bottom > 0 && r.top < innerHeight);
+  const covers = spot => { toasts.className = spot; const t = toasts.lastElementChild.getBoundingClientRect(); return buttons.reduce((n, [r, w]) => n + (r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top ? w : 0), 0); };
+  // On a phone the strip above the navigation is the usual place and the page scrolls clear of it, so only a button on the picture is worth moving for.
+  const score = spots.map((spot, i) => covers(spot) + (i ? innerWidth < 900 ? 7 : i * .1 : 0)); toasts.className = spots[score.indexOf(Math.min(...score))];
 }
 
 // The one place effects are launched from. Each piece removes itself when its flight ends.

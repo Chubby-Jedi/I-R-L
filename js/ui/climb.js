@@ -21,7 +21,7 @@ const prize = n => `<span class="prize">+${n} ${coin}<span class="sr"> coins</sp
 // Two different rewards, each under its own name: what one check-in brings, and what the finished tier brings.
 function pays(s, x, now, idx) {
   const a = findActivity(s, x.tier.logs), st = a && status(s, a, now, idx), e = a && EFFORTS[a.effort], on = st?.state === 'ready';
-  const step = x.today ? 'Done for today' : on ? `+${st.coins} ${coin}<span class="sr"> coins</span> +${e.xp} XP${st.short ? ' <span class="less">all that is left today</span>' : ''}` : 'Counts as a step';
+  const step = x.today ? 'Done for today' : on ? `+${st.coins} ${coin}<span class="sr"> coins</span> +${st.xp} XP${st.short ? ' <span class="less">all that is left today</span>' : ''}` : 'Counts as a step';
   return `<dl class="pathpay"><div><dt>Each check-in</dt><dd>${step}</dd></div><div><dt>Finishing tier ${x.tier.n}</dt><dd>${prize(x.tier.prize)}</dd></div></dl>`;
 }
 // "2 more days" or "3 more weeks", whatever this tier counts.

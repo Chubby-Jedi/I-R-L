@@ -38,13 +38,20 @@ let downAt = -Infinity, waiting = null; const HELD = 4000;
 export const isPressed = () => performance.now() - downAt < HELD;
 export const afterPress = fn => { waiting = fn; };
 function lift() { downAt = -Infinity; const fn = waiting; waiting = null; fn?.(); }
-addEventListener('pointerdown', e => { if (e.isPrimary !== false) downAt = performance.now(); }, true);
+addEventListener('pointerdown', e => { if (e.isPrimary !== false) { downAt = performance.now(); pressed = { el: e.target.closest?.('[data-act]'), x: e.clientX, y: e.clientY }; } }, true);
+// When the page shifts by a hair between press and release, the browser hands the click to whatever holds both places. It was still meant for the button.
+let pressed = null;
+export function aimedAt(e) {
+  const hit = e.target.closest('[data-act]'), p = pressed; pressed = null; if (hit || !e.detail) return hit;
+  return p?.el?.isConnected && !p.el.disabled && e.target.contains(p.el) && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 12 ? p.el : null;
+}
 addEventListener('pointerup', () => { const mine = downAt; setTimeout(() => { if (downAt === mine) lift(); }, 60); }, true); // a phone sends the click a moment later
 addEventListener('pointercancel', lift, true); addEventListener('blur', lift);
 setInterval(() => { if (waiting && !isPressed()) lift(); }, 1000);
 export const pressDone = () => { downAt = -Infinity; const fn = waiting; waiting = null; return fn; }; // called as the click arrives. Returns what was put off, if anything
 // While developing, IRL_TAPS in the console lists every tap that was ignored, why, and how soon after the page opened.
 const log = ['localhost', '127.0.0.1'].includes(location.hostname) ? globalThis.IRL_TAPS = [] : null;
+const heard = log ? globalThis.IRL_DID = [] : null; export const did = key => { heard?.push(key); }; // and IRL_DID every press that was answered
 const noted = (key, why, ms) => { log?.push({ key, why, ms: Math.round(ms) }); return true; };
 export function stray(e, key, pays, commits, row) {
   if (!e.detail) return false; // the keyboard, which follows focus and not a place on the screen

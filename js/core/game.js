@@ -49,7 +49,8 @@ export function deedsOf(idx, a) {
   return own.length ? [...new Set([...under, ...own])].sort((x, y) => x.t - y.t) : under;
 }
 // ready | unpaid (records only) | cooldown | done.   by: set when a limit from before an edit is what decides
-// coins, on ready: what the deed pays right now. `short` says that is less than usual, because its category is nearly full for today.
+// coins, xp: what the deed pays if it is logged right now. Every screen shows these two and nothing else. `short` says that is less than usual, because its
+// category is nearly full for today. XP is whole for as long as a deed pays any coins, and gone once it pays none.
 const HOLDS = ['repeat', 'daily', 'few', 'weekly', 'monthly', 'seasonal', 'yearly', 'once'];
 export function status(s, a, now, idx = indexToday(s, now)) {
   const id = deedKey(a.id, a.name), twin = id !== a.id && findActivity(s, id);
@@ -59,7 +60,8 @@ export function status(s, a, now, idx = indexToday(s, now)) {
     const by = { ...a, ...r }, was = standing(by, mine, now, idx), long = was.state === 'ready' ? -1 : r.schedule === 'few' && was.week < r.max ? 1 : HOLDS.indexOf(r.schedule);
     if (!st || long > rank) { st = sameRule(r, a) ? was : { ...was, by }; rank = long; }
   }
-  if (st.state === 'ready') { const full = EFFORTS[a.effort].coins; st.room = roomFor(idx, a.cat); st.coins = Math.min(full, st.room); st.short = st.coins < full; }
+  const e = EFFORTS[a.effort]; st.coins = st.xp = 0;
+  if (st.state === 'ready') { st.room = roomFor(idx, a.cat); st.coins = Math.min(e.coins, st.room); st.xp = st.coins ? e.xp : 0; st.short = st.coins < e.coins; }
   return st;
 }
 // Base coins a category can still pay today. Achievements, goals, tiers and Exceptional Effort are not part of this limit.
@@ -184,7 +186,7 @@ export function complete(s, what, now, { shared = false, again = false, on = [],
   if (!again && !pressed && st.state === 'done') return fail('Already completed.');
   if (!again && !pressed && st.state === 'cooldown') return fail(`Rewards for this return in ${duration(st.wait)}.`);
   // The last deed before a category is full pays only the coins that are left. Its XP stays whole: the limit is about coins.
-  const coins = st.state !== 'ready' ? 0 : used ? Math.max(0, Math.min(st.coins, st.room - used)) : st.coins, paid = coins > 0, xp = paid ? EFFORTS[a.effort].xp : 0;
+  const coins = st.state !== 'ready' ? 0 : used ? Math.max(0, Math.min(st.coins, st.room - used)) : st.coins, paid = coins > 0, xp = paid ? st.xp : 0;
   const before = levelOf(s.xp).level, statBefore = statOf(s.catXp[a.cat]).level;
   const entry = { id: newId(), aid: a.id, name: a.name, cat: a.cat, effort: a.effort, t: now, day, week, coins, xp, bonus: 0, ach: [], goals: [], titles: [], steps: [], tiers: [], shared };
   const locked = EARNED.filter(c => !owns(s, c.id)), kept = EARNED_GOODS.filter(c => !owns(s, c.id));

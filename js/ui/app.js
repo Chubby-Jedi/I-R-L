@@ -27,7 +27,7 @@ import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core
 import { PLAN } from './weekly.js';
 import { startAmbience } from './ambience.js';
 import { coinSources, won } from './parts.js';
-import { SPENDS, afterPress, hold, isPressed, pressDone, sameSpot, settled, stray, tookMoves } from './steady.js';
+import { SPENDS, aimedAt, afterPress, did, hold, isPressed, pressDone, sameSpot, settled, stray, tookMoves } from './steady.js';
 import { boughtParty, party, partyLine } from './party.js';
 import { boost, boostState } from '../core/boost.js';
 import { hornsKeep, hornsOf, isHex, partsOf, setColors, setHornColor } from '../core/colors.js';
@@ -43,7 +43,7 @@ import { colorControls, colorName, colorSheet, colorStage, newDye } from './colo
 import { KINDS, deviceType, feedbackSheet, feedbackText, reviewSheet, shrink } from './feedback.js';
 import { inviteLink, inviteText } from './invite.js';
 import { APP_VERSION, FEEDBACK, REFERRAL } from '../data/config.js';
-import { $, esc, openSheet, closeSheet, sheetOpen, scroller, toast, coinBurst, stampCheck, countUp, dropToasts } from './dom.js';
+import { $, esc, openSheet, closeSheet, sheetOpen, scroller, toast, coinBurst, placeToasts, stampCheck, countUp, dropToasts } from './dom.js';
 
 let storage;
 try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storage = { getItem() { throw 0; }, setItem() { throw 0; } }; }
@@ -74,7 +74,7 @@ function render() {
   if (inMain) ((key && $(key, main)) || main).focus({ preventScroll: true });
   const nav = `<div class="brand">I-R-L<small>Level up your real life.</small></div>` + TABS.map(([id, n, i]) => `<a href="#${id}" ${id === parentOf(t) ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span>${id === 'fellowship' && fellows?.incoming.length ? `<i class="dot ${fellows.demo ? 'demo' : ''}">${fellows.incoming.length}${fellows.demo ? ' demo' : ''}<span class="sr"> friend requests</span></i>` : ''}</a>`).join('') + `<button class="btn gold checkin" data-act="log">${icon('plus')}Check In</button>` + view.sideArt;
   if (nav !== navShown) $('#nav').innerHTML = navShown = nav; // left alone when nothing changed, so an open dialog can hand focus back to its button
-  drawTop();
+  drawTop(); placeToasts();
 }
 function drawTop() {
   const s = store.state, old = $('#top .bar i')?.style.width;
@@ -221,7 +221,7 @@ function openEditor(id, start = {}) {
   const a = id ? game.findActivity(store.state, id) : null;
   draft = { ...(a ?? { id: game.newId(), cat: ui.cat in CATEGORIES ? ui.cat : 'home', name: ui.actQ, flavor: '', icon: '', effort: 'easy', schedule: 'daily', cooldown: 60, max: 3, private: false, ...start }), icons: ACTIVITY_ICONS };
   draft.plan = a ? quests.planOf(store.state, a, Date.now()) ?? '' : 'daily';
-  draft.due = a ? dueList(store.state, Date.now()).find(x => x.id === a.id)?.day ?? '' : start.due ?? ''; draft.minDue = dayKey(Date.now()); draft.wasDue = draft.due;
+  draft.due = a ? dueList(store.state, Date.now()).find(x => x.id === a.id)?.day ?? '' : start.due ?? ''; draft.minDue = dayKey(Date.now()); draft.wasDue = a ? draft.due : ''; // a new task has no date yet, so one filled in by the calendar still has to be saved
   draft.isNew = !a; draft.icon ||= CATEGORIES[draft.cat].icon;
   openSheet(view.editor(draft, draft.isNew, store.state));
 }
@@ -252,7 +252,9 @@ function saveDraft() {
     if (same.known && same.activity.id !== clean.id) { err(`You already have "${same.activity.name}". Pick another name.`); $('#ed-name').focus(); return; }
   }
   if (draft.due && draft.due !== draft.wasDue && draft.due < dayKey(Date.now())) return err('Pick a due date from today on.');
-  act(s => { saveActivity(s, clean); if (draft.due !== draft.wasDue) setDue(s, clean.id, draft.due, Date.now()); return quests.setPlan(s, clean.id, quests.plansFor(clean).includes(draft.plan) ? draft.plan : null); });
+  let dated = { ok: true };
+  act(s => { saveActivity(s, clean); if (draft.due !== draft.wasDue) dated = setDue(s, clean.id, draft.due, Date.now()); return quests.setPlan(s, clean.id, quests.plansFor(clean).includes(draft.plan) ? draft.plan : null); });
+  if (!dated.ok) { closeSheet(); return toast(`${clean.name} is saved, without its date`, dated.error); }
   closeSheet(); toast(isNew ? 'Activity created' : 'Changes saved', isNew ? `${clean.name} is in Activities, under My own.` : was && !sameRule(was, clean) && store.state.oldRules[clean.id] ? 'The new limits take over once the ones you already used are up.' : clean.name);
 }
 
@@ -269,7 +271,7 @@ async function acquire(id, then = () => {}) {
   return act(s => { s.bought[id] ??= Date.now(); const ach = game.award(s, Date.now()), titles = game.grantTitles(s); then(s); return { ok: true, item: BY_ID[id] ?? GOODS[id], ach, titles }; });
 }
 // The sheet that plans one task: its pin, its due date and today's focus.
-const planSheet = id => { const s = store.state, a = anyActivity(s, id), now = Date.now(); if (a) openSheet(view.pinSheet(a, quests.planOf(s, a, now), now, a.loose ? '' : view.dateParts(s, a, now))); else toast('That activity no longer exists.'); };
+const planSheet = id => { const s = store.state, a = anyActivity(s, id), now = Date.now(); if (a) openSheet(view.pinSheet(a, quests.planOf(s, a, now), now, a.loose ? '' : view.dateParts(s, a, now), game.status(s, a, now))); else toast('That activity no longer exists.'); };
 const app = { ui, state: () => store.state, act, render, acquire, someone, pinAgain: id => { const y = $('#sheet').scrollTop; planSheet(id); $('#sheet').scrollTop = y; } };
 const actions = {
   ...strongholdActions(app), ...journalActions(app), ...dressingActions(app), ...petActions(app), ...progressActions(app),
@@ -437,12 +439,12 @@ const actions = {
 };
 document.addEventListener('click', e => { const owed = pressDone(); try { press(e); } finally { if (owed) setTimeout(owed); } }, false);
 function press(e) {
-  const el = e.target.closest('[data-act]');
+  const el = aimedAt(e);
   // A double tap that closes a page must not press the link that was under it.
   if (!el) { if (e.detail && e.target.closest('a[href^="#"]') && sameSpot(e)) e.preventDefault(); return; }
   const { act: name, id = '', key = '' } = el.dataset;
   if (stray(e, `${name}|${id}|${key}`, ['complete', 'free', 'step', 'again', 'boost-yes'].includes(name), [...SPENDS, 'equip', 'unequip', 'wearoutfit'].includes(name) && !!e.target.closest('dialog'), el.closest('[data-row]')?.dataset.row)) return;
-  actions[name]?.({ ...el.dataset, rect: el.getBoundingClientRect() });
+  did(`${name}|${id}`); actions[name]?.({ ...el.dataset, rect: el.getBoundingClientRect() });
 }
 // A fold stays open or closed while the page redraws around it.
 document.addEventListener('toggle', e => { if (e.target.dataset?.fold === 'done') ui.doneOpen = e.target.open; if (e.target.dataset?.fold === 'jdone' && ui.journal) ui.journal.done = e.target.open; if (e.target.dataset?.fold === 'jfilters' && ui.journal) ui.journal.filters = e.target.open; }, true);

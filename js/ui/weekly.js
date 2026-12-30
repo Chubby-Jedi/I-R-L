@@ -26,13 +26,20 @@ export const PLAN = {
 };
 // The pin of one activity: pressed while it is on, and it always opens the same choices.
 export const pinButton = (a, plan) => `<button class="iconbtn pin" data-act="pinsheet" data-id="${esc(a.id)}" ${pressed(!!plan)} aria-label="${plan ? `${PLAN[plan].on}. Change the pin of` : 'Pin'} ${esc(a.name)}" title="${plan ? PLAN[plan].on : 'Pin'}">${icon('pin')}</button>`;
-export function pinSheet(a, plan, now, dates = '') {
-  const may = plansFor(a), once = a.schedule === 'once', e = EFFORTS[a.effort];
+export function pinSheet(a, plan, now, dates = '', st = null) {
+  const may = plansFor(a), once = a.schedule === 'once', e = EFFORTS[a.effort], pays = st?.state === 'ready' && !st.short ? `${e.coins} coins and ${e.xp} XP` : st?.state === 'ready' ? `${st.coins} coins and ${st.xp} XP today, all that ${CATEGORIES[a.cat].stat} has left` : st?.why === 'cap' ? `nothing more today, because ${CATEGORIES[a.cat].stat} is full` : `${e.coins} coins and ${e.xp} XP when it is due`;
   return `${sheetHead('Plan this task')}<p class="freename">${esc(a.name)}</p><h3>Pin to Home</h3><div class="list plans">${Object.entries(PLAN).map(([k, p]) => `<button class="btn wide plan" data-act="setpin" data-id="${esc(a.id)}" data-key="${k}" ${pressed(plan === k)} ${may.includes(k) ? '' : 'disabled'}><span><b>${p.name}</b><small>${may.includes(k) ? p.says(now) : `Not for this one. It pays ${SCHEDULES[a.schedule].name.toLowerCase()}.`}</small></span>${plan === k ? icon('check') : ''}</button>`).join('')}
   ${plan ? `<button class="btn wide" data-act="setpin" data-id="${esc(a.id)}" data-key="">${icon('x')}Unpin</button>` : ''}</div>
-  <p class="soft">${once ? 'This is a one-time task. It leaves the list once it is done and does not come back.' : 'It comes back each time until you unpin it. Missing one costs nothing.'} A pin never changes the reward: ${e.coins} coins and ${e.xp} XP. ${SCHEDULES[a.schedule].hint}.</p>${dates}`;
+  <p class="soft">${once ? 'This is a one-time task. It leaves the list once it is done and does not come back.' : 'It comes back each time until you unpin it. Missing one costs nothing.'} A pin never changes the reward: ${pays}. ${SCHEDULES[a.schedule].hint}.</p>${dates}`;
 }
-const prize = q => `<span class="inpay">+${q.st?.short ? q.st.coins : q.coins} ${coin}<span class="sr"> coins</span>${q.xp ? ` +${q.xp} XP` : ''}${q.a?.schedule === 'few' ? ' each time' : ''}</span>${q.st?.short ? ` <span class="less">All that is left of today's ${CATEGORIES[q.a.cat].stat} coins, instead of ${q.coins}</span>` : ''}`;
+// What a card pays if it is done now, by the same status() the rules use. A finished one says what it brought.
+function prize(q) {
+  const pay = (c, x, more = '') => `<span class="inpay">+${c} ${coin}<span class="sr"> coins</span>${x ? ` +${x} XP` : ''}${more}</span>`, { a, st } = q, each = a?.schedule === 'few' ? ' each time' : '';
+  if (!a) return pay(q.coins, 0);
+  if (st.state === 'ready') return pay(st.coins, st.xp, each) + (st.short ? ` <span class="less">All that is left of today's ${CATEGORIES[a.cat].stat} coins, instead of ${q.coins}</span>` : '');
+  if (st.state === 'unpaid') return `<span class="less">0 ${coin}<span class="sr"> coins</span> now. ${st.why === 'limit' ? 'It paid all it can today' : `${CATEGORIES[a.cat].stat} is full for today`}, you can still record it</span>`;
+  return st.last?.coins ? `<span class="inpay">Paid ${st.last.coins} ${coin}<span class="sr"> coins</span>${each}</span>` : 'Written down';
+}
 // One weekly quest or goal: what it pays, how far along it is, how long is left, and its pin.
 export function weekCard(s, q, now, { pinned = false, swap = false, tight = false, plan = 'weekly' } = {}) {
   const color = q.a ? CATEGORIES[q.a.cat].color : 'var(--gold)', ready = q.a && !q.done && q.st.state === 'ready', done = q.done || (q.a && ['done', 'cooldown'].includes(q.st.state));
