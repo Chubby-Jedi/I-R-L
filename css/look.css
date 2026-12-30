@@ -87,7 +87,7 @@ h1{font-size:30px;letter-spacing:-.01em}h2{font-size:22px}h3{font-size:19px;colo
 .searchline{display:flex;gap:7px}.searchline input{flex:1 1 90px}.searchline .chip,.searchline .btn{flex:none;padding:6px 11px}input[type=search],select,input[type=text]{border-radius:0;border:0;background:var(--slab)}
 .shopmenus label{font-size:0;gap:0}.shopmenus select{font-size:17px}
 @media(max-width:899px){
- .row .pay{display:none}.inpay.slim{display:inline}.homegrid .row .note,.homegrid .row .txt b{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1}.homegrid .row .txt b{-webkit-line-clamp:2}.homegrid .row .note .i{display:inline-block;vertical-align:-3px}.homegrid .row{gap:10px}.homegrid .row .tools{margin-right:-8px}
+ .row .pay{display:none}.inpay.slim{display:inline;white-space:normal}.homegrid .row .note,.homegrid .row .txt b{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1}.homegrid .row .txt b{-webkit-line-clamp:2}.homegrid .row .note .i{display:inline-block;vertical-align:-3px}.homegrid .row{gap:10px}.homegrid .row .tools{margin-right:-8px}
  .wideonly{display:none}.searchline .btn{font-size:0;gap:0}.searchline .btn .i{width:22px;height:22px}
  #nav .dot.demo{font-size:0;width:11px;height:11px;min-width:0;padding:0;border:0;border-radius:50%;background:var(--xp);left:calc(50% + 13px);top:6px}
  .hold>.head h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.hold>.head{margin:0;flex-wrap:nowrap}.hold>.head .btn{min-height:44px;font-size:15px}
