@@ -42,11 +42,10 @@ export function hero(who, eq, { view = CROPS.all, cls = '', label = '', rich = f
   return `<canvas class="hero ${cls}" width="${view[2]}" height="${view[3]}" data-hero="${attr(JSON.stringify({ who, eq: worn, view, rich, fx, ...(light ? { light } : {}), ...(solo ? { solo, ...(tuckOf(worn[solo]) ? { tuck: tuckOf(worn[solo]) } : {}) } : {}) }))}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></canvas>`;
 }
 
-// Scenes that ui/even.js draws again at the size of the screen, so that all their pixels are equally large.
-const EVEN = new Set(['scenes/bg-meadow.png']);
 // The hero stands on the ground of every scene. See PIXEL_SCENES in data/artwork.js.
 // now: the picture behind a hero. It is unpacked together with the page, so a redraw never shows an empty stage.
+// The canvas over it is for ui/even.js, which draws the scene again at the size of the screen, so that all its pixels are equally large.
 export function scene(id, cls = '', now = false) {
   const path = `scenes/${PIXEL_SCENES.includes(id) ? id : 'bg-meadow'}.png`;
-  return `<img class="scene pix ${cls}" src="${artUrl(path)}" width="480" height="300" alt="" ${now ? 'decoding="sync"' : 'loading="lazy" decoding="async"'}>${now && EVEN.has(path) ? `<canvas class="scene even" data-even width="1" height="1" aria-hidden="true"></canvas>` : ''}`;
+  return `<img class="scene pix ${cls}" src="${artUrl(path)}" width="480" height="300" alt="" ${now ? 'decoding="sync"' : 'loading="lazy" decoding="async"'}>${now ? `<canvas class="scene even" data-even width="1" height="1" aria-hidden="true"></canvas>` : ''}`;
 }
