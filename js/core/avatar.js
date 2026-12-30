@@ -246,9 +246,9 @@ export function createComposer(limit = 120) {
   };
   // read(path) returns a file, or nothing if it has not arrived. pick(layer) can limit what is drawn. into: a canvas to reuse.
   // room: empty rows above the usual top edge, for tall heroes and tall hats.
-  // rows: only fill in from one height to another, for a close-up.
+  // rows: only fill in from one height to another, for a close-up. It may start above the canvas: a negative start would make fill() count from the end and wipe nothing.
   return function compose(who, eq, read, { frame = 0, pick = () => true, into, room = 0, rows: [top, end] = [0, H + room] } = {}) {
-    const look = { ...DEFAULT_LOOK, ...who }, out = into ? into.fill(0, top * W, end * W) : new Uint32Array(W * (H + room));
+    const look = { ...DEFAULT_LOOK, ...who }, out = into ? into.fill(0, Math.max(0, top) * W, Math.max(0, end) * W) : new Uint32Array(W * (H + room));
     for (const layer of layersOf(look, eq)) {
       const file = pick(layer) && read(layer.path); if (!file) continue;
       const at = placed(layer, look, file, file.w > frameWidth(layer.path) ? frame : 0, (layer.tones ?? []).map(read).filter(Boolean), layer.within && read(layer.within)), { w, h, idx, pal } = at, x = at.x + (layer.dx ?? 0), y = at.y + room + (layer.dy ?? 0), a = Math.max(0, -x), b = Math.min(w, W - x);

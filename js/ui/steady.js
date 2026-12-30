@@ -23,16 +23,15 @@ export function steady(surface, sig, groups, max = Infinity) {
 }
 
 // The second half of a double-click belongs to the button that was aimed at, whatever lies there now.
-const QUICK = 500, NEAR = 32, SETTLED = 400;
-const LOOK = 600; // long enough to see what a page offers before a repeated tap may spend coins or change clothes
-const BLINK = 250;
+const QUICK = 450, NEAR = 32, SETTLED = 400;
+const BLINK = 250; // nobody aims and presses sooner than this, so such a tap was meant for what was there before
 export const SPENDS = ['buy', 'fitpay', 'petbuy', 'holdbuild'];
 let last = null, settledAt = -Infinity, openedAt = -Infinity, went = new Set();
 export const opened = () => { openedAt = performance.now(); };
 // ids: the rows that are somewhere else now. A tap on a row that stayed put is always meant for it.
 export const settled = ids => { settledAt = performance.now(); went = new Set(ids); };
 // True for a tap in the same place as the one just before it.
-export const sameSpot = e => !!last && performance.now() - last.t < LOOK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
+export const sameSpot = e => !!last && performance.now() - last.t < QUICK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
 // A finger or mouse button is down. The page must not redraw until it is up and its click has arrived, or the click is lost:
 // the button that was pressed would no longer be the button that is let go. Nothing holds the page for longer than a few seconds.
 let downAt = -Infinity, waiting = null; const HELD = 4000;
@@ -44,13 +43,16 @@ addEventListener('pointerup', () => { const mine = downAt; setTimeout(() => { if
 addEventListener('pointercancel', lift, true); addEventListener('blur', lift);
 setInterval(() => { if (waiting && !isPressed()) lift(); }, 1000);
 export const pressDone = () => { downAt = -Infinity; const fn = waiting; waiting = null; return fn; }; // called as the click arrives. Returns what was put off, if anything
+// While developing, IRL_TAPS in the console lists every tap that was ignored, why, and how soon after the page opened.
+const log = ['localhost', '127.0.0.1'].includes(location.hostname) ? globalThis.IRL_TAPS = [] : null;
+const noted = (key, why, ms) => { log?.push({ key, why, ms: Math.round(ms) }); return true; };
 export function stray(e, key, pays, commits, row) {
   if (!e.detail) return false; // the keyboard, which follows focus and not a place on the screen
   const t = performance.now(), again = last && t - last.t < QUICK && Math.hypot(e.clientX - last.x, e.clientY - last.y) < NEAR;
-  const near = sameSpot(e); if (again) { last.t = t; if (key !== last.key) return true; }
+  const near = sameSpot(e); if (again) { last.t = t; if (key !== last.key) return noted(key, 'same spot', t - openedAt); }
   else last = { t, key, x: e.clientX, y: e.clientY };
-  // The finger was already on its way when this page appeared under it. Spending waits the full moment wherever the tap lands.
-  // Clothes can be taken off again, so they only wait as long as nobody could have aimed, or for a repeated tap in one place.
-  if (commits && t - openedAt < (near || SPENDS.includes(key.split('|')[0]) ? LOOK : BLINK)) return true;
-  return pays && t - settledAt < SETTLED && went.has(row); // this row moved under the finger an instant before the tap
+  // Something that spends or changes clothes ignores a tap nobody could have aimed, and the rest of a double tap in one place.
+  // A tap aimed somewhere else counts at once: it is how a quick player answers a question.
+  if (commits && (t - openedAt < BLINK || near && t - openedAt < QUICK)) return noted(key, near ? 'double tap' : 'too soon', t - openedAt);
+  return pays && t - settledAt < SETTLED && went.has(row) && noted(key, 'moved', t - settledAt); // this row moved under the finger an instant before the tap
 }

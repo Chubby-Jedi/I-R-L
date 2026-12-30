@@ -3,6 +3,8 @@
 import { LIMITS } from '../data/config.js';
 import { ROOM, HOLD, fits } from '../data/stronghold.js';
 import { GEAR, PETS } from '../data/pets.js';
+import { BY_ID } from '../data/cosmetics.js';
+import { SETS } from '../data/sets.js';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v), okId = v => typeof v === 'string' && /^[\w-]{1,48}$/.test(v);
 export const okDay = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
@@ -12,7 +14,7 @@ export const freshMore = () => ({
   stronghold: { rooms: {}, shared: false }, // what stands where. A place that was never touched shows the room's starting piece
   journal: { due: {}, focus: { day: '', ids: [] } }, // due: { activity: { day, set } }. A deed logged after `set` meets it
   pets: { wear: {} }, // which accessory each pet has on
-  plans: [], // outfits put together in the dressing room, owned or not
+  plans: [], // outfits put together in the dressing room, owned or not. skip: pieces left off the bill. set: the themed set it came from
 });
 export function cleanRooms(raw) {
   const rooms = {};
@@ -28,5 +30,5 @@ export function cleanMore(raw, s, cleanOutfit) {
     const f = raw.journal.focus; if (isObj(f) && okDay(f.day) && Array.isArray(f.ids)) s.journal.focus = { day: f.day, ids: [...new Set(f.ids)].filter(okId).slice(0, LIMITS.focus) };
   }
   if (isObj(raw.pets?.wear)) for (const [pet, gear] of Object.entries(raw.pets.wear)) if (has(PETS, pet) && has(GEAR, gear)) s.pets.wear[pet] = gear;
-  if (Array.isArray(raw.plans)) s.plans = raw.plans.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.plans).map(o => ({ id: o.id, name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, LIMITS.outfitNameLength) : 'Planned outfit', equipped: cleanOutfit(o.equipped, () => true) }));
+  if (Array.isArray(raw.plans)) s.plans = raw.plans.filter(o => isObj(o) && okId(o.id)).slice(0, LIMITS.plans).map(o => ({ id: o.id, name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, LIMITS.outfitNameLength) : 'Planned outfit', equipped: cleanOutfit(o.equipped, () => true), ...(Array.isArray(o.skip) && o.skip.length ? { skip: o.skip.filter(x => typeof x === 'string' && Object.hasOwn(BY_ID, x)).slice(0, 13) } : {}), ...(typeof o.set === 'string' && Object.hasOwn(SETS, o.set) ? { set: o.set } : {}) }));
 }

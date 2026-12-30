@@ -99,7 +99,7 @@ export function summarize(s) {
   }
   const best = (m, f) => Math.max(0, ...[...m.values()].map(f));
   return {
-    deeds: s.history.length, byCat, days, weeks, months, grand, funKinds: kinds.size, live, tiers: Object.keys(s.tiers).length, paths: PATHS.filter(p => p.tiers.every(t => s.tiers[t.key])).length, bought: s.purchased.length, activeDays: days.size,
+    deeds: s.history.length, byCat, days, weeks, months, grand, funKinds: kinds.size, live, tiers: Object.keys(s.tiers).length, paths: PATHS.filter(p => p.tiers.every(t => s.tiers[t.key])).length, bought: s.purchased.filter(id => BY_ID[id]).length, activeDays: days.size,
     bestDay: best(days, d => d.deeds), bestDayCoins: best(days, d => d.coins),
     bestWeek: best(weeks, w => w.deeds), bestWeekDays: best(weeks, w => w.days.size), bestWeekCats: best(weeks, w => w.cats.size),
   };

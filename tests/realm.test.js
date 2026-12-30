@@ -15,8 +15,8 @@ import { CATEGORIES } from '../js/data/activities.js';
 import { ACHIEVEMENTS, TITLES } from '../js/data/progression.js';
 import { LIMITS } from '../js/data/config.js';
 import { choices, furnish, holdings, nextStage, openRooms, stageOf, standing } from '../js/core/stronghold.js';
-import { agenda, calendar, dueList, filtered, FILTERS, focus, focusIds, met, setDue, shift, toggleFocus } from '../js/core/journal.js';
-import { bill, dropPlan, savePlan, setLook, setState } from '../js/core/dressing.js';
+import { agenda, calendar, dueList, dueOf, filtered, FILTERS, focus, focusIds, met, setDue, shift, toggleFocus } from '../js/core/journal.js';
+import { bill, within, dropPlan, savePlan, setLook, setState } from '../js/core/dressing.js';
 import { toggleWish, settleWishes } from '../js/core/wishes.js';
 import { nextUp } from '../js/core/nextup.js';
 import { dayKey } from '../js/core/time.js';
@@ -97,6 +97,20 @@ test('trying things on changes nothing, and the bill is exact', () => {
   assert.equal(b.total, BY_ID['hat-tophat'].price + BY_ID['set-royal-cape'].price); assert.deepEqual(b.earn.map(c => c.id), [SETS.frost.aura]); assert.equal(b.left, 700 - b.now); assert.ok(!wear(s, 'hat-tophat').ok); assert.ok(bill(s, s.equipped).owned);
   const low = bill(hero(9999, 0), { ...s.equipped, back: 'set-royal-cape' }); assert.equal(low.high.length + low.ready.length, 1); if (BY_ID['set-royal-cape'].level > 1) assert.equal(low.now, 0, 'what the level does not allow is not on the bill');
 });
+test('a set costs its six pieces, whatever is owned, and its scene is only ever an extra', () => {
+  for (const [id, set] of Object.entries(SETS)) for (const some of [0, 2, set.pieces.length]) for (const scene of [false, true]) {
+    const s = hero(1e6, 1e6); s.purchased.push(...set.pieces.slice(0, some).filter(p => !owns(s, p)), ...(scene ? [set.background] : []));
+    const look = setLook(s.equipped, id, false), skip = owns(s, set.background) ? [] : [set.background], b = bill(s, look, skip), x = setState(s, id), left = set.pieces.filter(p => !owns(s, p)), price = left.reduce((n, p) => n + BY_ID[p].price, 0);
+    assert.equal(x.left, price, id); assert.equal(b.total, price, `${id} ${some} ${scene}`); assert.ok(!b.ready.some(c => c.id === set.background)); assert.ok(!b.ready.some(c => owns(s, c.id)), 'nothing owned is charged');
+    if (!scene) assert.equal(bill(s, look).total - price, BY_ID[set.background].price, 'the scene costs extra only when it is ticked');
+    for (const c of b.ready) assert.ok(buy(s, c.id, NOW).ok); assert.ok(owns(s, set.aura), `${id}: the aura needs no scene`); assert.equal(s.purchased.includes(set.background), scene);
+  }
+});
+test('part of a look can be bought, cheapest first, and never what is locked', () => {
+  const s = hero(1000, 1e6), look = { ...setLook(s.equipped, 'frost'), hat: 'journey-eternal' }, b = bill(s, look, ['bg-frost']), can = within(b.ready, s.coins), sum = can.reduce((n, c) => n + c.price, 0);
+  assert.ok(can.length && sum <= 1000 && !b.enough); assert.ok(!can.some(c => c.reward || c.id === 'bg-frost')); assert.ok(!b.ready.some(c => c.id === 'journey-eternal')); assert.deepEqual(within(b.ready, 0), []);
+  savePlan(s, 'Cold', look, { skip: ['bg-frost', 'nope'], set: 'frost' }); const back = validate(structuredClone(s)); assert.deepEqual([back.plans[0].skip, back.plans[0].set], [['bg-frost'], 'frost']); s.plans[0].skip = ['constructor', 4]; s.plans[0].set = 'toString'; const odd = validate(structuredClone(s)).plans[0]; assert.deepEqual([odd.skip ?? [], odd.set], [[], undefined]);
+});
 test('plans are kept apart from outfits, count what was bought, and can hold things not yet owned', () => {
   const s = hero(1e4, 1e6), eq = { ...s.equipped, hat: 'hat-tophat', pet: 'hat-tophat' }; assert.match(savePlan(s, '  ', eq).error, /name/); assert.ok(savePlan(s, 'Gala', eq).ok); assert.equal(s.outfits.length, 0); assert.equal(s.plans[0].equipped.pet, null, 'only a pet goes in the pet place'); assert.equal(bill(s, s.plans[0].equipped).owned, false);
   toggleWish(s, 'hat-tophat'); buy(s, 'hat-tophat', NOW); assert.deepEqual(settleWishes(s, NOW), ['hat-tophat']); assert.ok(bill(s, s.plans[0].equipped).owned); while (s.plans.length < LIMITS.plans) assert.ok(savePlan(s, 'x', eq).ok); assert.match(savePlan(s, 'more', eq).error, /Delete one/); dropPlan(s, s.plans[0].id); assert.equal(s.plans.length, LIMITS.plans - 1);
@@ -114,4 +128,17 @@ test('every trail is painted, and every tier has a place on it', () => { assert.
 test('Progress leads with a handful of goals that are really open and really close', () => {
   const s = hero(100, 2500); for (let i = 0; i < 8; i++) complete(s, 'dishes', NOW - i * DAY); s.purchased.push(SETS.wood.pieces[0]); const list = nextUp(s, summarize(s)); assert.ok(list.length >= 3 && list.length <= 6);
   for (const x of list) { assert.ok(x.value < x.target, x.name); if (x.kind === 'achievement') assert.ok(!s.achievements[x.id] && ACHIEVEMENTS.some(a => a.id === x.id)); } for (let i = 1; i < list.length; i++) assert.ok(list[i].part <= list[i - 1].part); assert.ok(nextUp(newSave(NOW), summarize(newSave(NOW))).length, 'also for somebody brand new');
+});
+test('asking for the same day again after the task was done is a new date, with a marker', () => {
+  const s = hero(), day = shift(dayKey(NOW), 1), marks = () => calendar(s, 'month', day, NOW + 9e3).filter(x => x.due).map(x => x.day); setDue(s, 'water', day, NOW); assert.deepEqual(marks(), [day]);
+  const r = complete(s, 'water', NOW + 1e3); assert.deepEqual(marks(), []); assert.equal(dueOf(s, 'water', NOW + 2e3), ''); undo(s, r.entry.id, NOW + 2e3); assert.deepEqual(marks(), [day], 'undo brings it back');
+  complete(s, 'water', NOW + 3e3); setDue(s, 'water', day, NOW + 4e3); assert.deepEqual(marks(), [day], 'and so does asking again'); setDue(s, 'water', shift(day, 40), NOW + 5e3); assert.deepEqual(marks(), []); assert.equal(dueList(s, NOW + 6e3)[0].day, shift(day, 40));
+});
+test('only things from the shop count for Keeper of Treasures, and a player who has it keeps it', () => {
+  const s = hero(1e6, 1e6), a = ACHIEVEMENTS.find(x => x.id === 'collector'); s.purchased.push('hold-garden', 'hold-hearth-2', 'gear-bow', 'dec-books'); assert.equal(a.value(summarize(s)), 0); assert.ok(buy(s, 'hat-tophat', NOW).ok); assert.equal(a.value(summarize(s)), 1);
+  s.achievements.collector = NOW - DAY; const coins = s.coins, back = validate(structuredClone(s)); assert.equal(back.achievements.collector, NOW - DAY); assert.equal(back.coins, coins);
+});
+test('a card on Progress leads to what it promises', () => {
+  const s = hero(0, 1000); let n = 0; for (let xp = 0; xp < 60000; xp += 500) { s.xp = xp; const h = nextUp(s, summarize(s), 20).find(x => x.kind === 'hero'); if (!h) continue; n++; if (h.item) { assert.equal(h.prize, BY_ID[h.item].name); assert.equal(BY_ID[h.item].reward.level, h.target); } else assert.match(h.prize, /title/); } assert.ok(n > 5);
+  const ten = COSMETICS.find(c => c.reward?.level === 10); assert.equal(ten.name, 'Citadel in the Clouds');
 });

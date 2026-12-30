@@ -24,10 +24,13 @@ export function setDue(s, id, day, now) {
   if (!okDay(day)) return { ok: false, error: 'That is not a date.' };
   if (day < dayKey(now)) return { ok: false, error: 'Pick today or a later day.' };
   if (!s.journal.due[id] && Object.keys(s.journal.due).length >= LIMITS.due) { const old = Object.keys(s.journal.due).find(k => met(s, k, indexToday(s, now))); if (!old) return { ok: false, error: `You can keep ${LIMITS.due} due dates at a time.` }; delete s.journal.due[old]; }
-  s.journal.due[id] = { day, set: s.journal.due[id]?.day === day ? s.journal.due[id].set : now }; return { ok: true };
+  // The same day again changes nothing while it waits. Once it was met, asking for that day again is a new date.
+  s.journal.due[id] = { day, set: dueOf(s, id, now) === day ? s.journal.due[id].set : now }; return { ok: true };
 }
 // The deed that met a due date: the first one logged after it was set. Undo that deed and the date is open again.
 export const met = (s, id, idx) => { const d = s.journal.due[id], a = d && findActivity(s, id); return a ? deedsOf(idx, a).find(e => e.t >= d.set) : undefined; };
+// The due date a task still waits for, or nothing. A date that was met is history.
+export const dueOf = (s, id, now, idx = indexToday(s, now)) => s.journal.due[id] && !met(s, id, idx) ? s.journal.due[id].day : '';
 // Every due date that still waits, soonest first. A day that went by is not a failure: the task simply keeps waiting.
 export const dueList = (s, now, idx = indexToday(s, now)) => Object.entries(s.journal.due).map(([id, d]) => ({ id, day: d.day, a: findActivity(s, id) })).filter(x => x.a && !x.a.archived && !met(s, x.id, idx)).sort((x, y) => x.day < y.day ? -1 : 1);
 

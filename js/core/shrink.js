@@ -3,14 +3,14 @@
 // Enlarging copies whole pixels, so art stays crisp. Making it smaller averages by area, clear pixels included.
 export function resize(px, stride, x, y, w, h, dw, dh, out = new Uint32Array(dw * dh)) {
   if (dw >= w && dh >= h) {
-    for (let r = 0; r < dh; r++) { const from = (y + Math.floor(r * h / dh)) * stride + x; for (let c = 0; c < dw; c++) out[r * dw + c] = px[from + Math.floor(c * w / dw)]; }
+    for (let r = 0; r < dh; r++) { const from = (y + Math.floor(r * h / dh)) * stride + x; for (let c = 0; c < dw; c++) { const k = Math.floor(c * w / dw), at = x + k; out[r * dw + c] = at < 0 || at >= stride ? 0 : px[from + k]; } }
     return out;
   }
   const sum = new Float32Array(dw * dh * 4), kx = dw / w, ky = dh / h, line = new Float32Array(dw * 4);
   const cols = Array.from({ length: w }, (_, c) => { const a = c * kx, b = a + kx, n = Math.min(dw - 1, Math.floor(a + 1e-6)), cut = Math.min(b, n + 1); return [n, cut - a, n + 1 < dw ? Math.max(0, b - cut) : 0]; });
   for (let r = 0; r < h; r++) {
     const from = (y + r) * stride + x; let any = false; line.fill(0);
-    for (let c = 0; c < w; c++) {
+    for (let c = Math.max(0, -x), end = Math.min(w, stride - x); c < end; c++) { // past the edge there is nothing, not the next row
       const v = px[from + c]; if (!v) continue; any = true;
       const [n, one, two] = cols[c], R = v & 255, G = v >> 8 & 255, B = v >> 16 & 255; let i = n * 4;
       line[i] += R * one; line[i + 1] += G * one; line[i + 2] += B * one; line[i + 3] += one;

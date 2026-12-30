@@ -1,7 +1,7 @@
 // The Quest Journal screen, today's focus on Home, and the due date part of the pin sheet. View state lives in ui.journal.
 import { CATEGORIES } from '../data/activities.js';
 import { LIMITS } from '../data/config.js';
-import { FILTERS, SPANS, agenda, at, calendar, dueList, filtered, focus, focusChoices, focusIds, setDue, shift, step, toggleFocus, within } from '../core/journal.js';
+import { FILTERS, SPANS, agenda, at, calendar, dueList, dueOf, filtered, focus, focusChoices, focusIds, setDue, shift, step, toggleFocus, within } from '../core/journal.js';
 import { coinsOf, findActivity } from '../core/game.js';
 import { planOf } from '../core/quests.js';
 import { dayKey, daysBetween, weekKey } from '../core/time.js';
@@ -17,8 +17,8 @@ export function dueWords(day, now) {
   const n = daysBetween(dayKey(now), day); if (n < 0) return `From ${say(day, { month: 'short', day: 'numeric' })}, no rush`;
   return n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : n < 7 ? `Due ${say(day, { weekday: 'long' })}` : `Due ${say(day, { month: 'short', day: 'numeric' })}`;
 }
-const marks = (s, now, tight) => { const f = tight ? [] : focusIds(s, now); return x => { const d = x.due ?? s.journal.due[x.a.id]?.day; return `${f.includes(x.a.id) ? `<span class="mark focus">${icon('star')}Focus</span>` : ''}${d ? `<span class="mark">${icon('clock')}${dueWords(d, now)}</span>` : ''}`; }; };
-const taskList = (s, list, now, tight) => { const m = marks(s, now, tight); return `<ul class="list">${list.map(x => row(x, { plans: tight ? null : a => planOf(s, a, now), marks: m(x) })).join('')}</ul>`; };
+const marks = (s, now, tight) => { const f = tight ? [] : focusIds(s, now); return x => { const d = x.due ?? dueOf(s, x.a.id, now); return `${f.includes(x.a.id) ? `<span class="mark focus">${icon('star')}Focus</span>` : ''}${d ? `<span class="mark">${icon('clock')}${dueWords(d, now)}</span>` : ''}`; }; };
+const taskList = (s, list, now, tight) => { const m = marks(s, now, tight); return `<ul class="list">${list.map(x => row(x, { plans: tight ? null : a => planOf(s, a, now), marks: m(x), focusDone: !!x.done })).join('')}</ul>`; };
 
 function days(s, j, day, now) {
   const today = dayKey(now), list = calendar(s, j.span, day, now), narrow = list.slice(0, 7).map(x => `<span aria-hidden="true">${say(x.day, { weekday: 'narrow' })}</span>`).join('');
@@ -54,10 +54,16 @@ export function focusSheet(s, now) {
   const on = focusIds(s, now), list = [...on.map(id => ({ a: findActivity(s, id) })), ...focusChoices(s, now).filter(x => !on.includes(x.a.id))].slice(0, 40);
   return `${sheetHead("Today's focus")}<p>Pick up to ${LIMITS.focus}. They sit at the top of Home and the Journal until midnight, and pay what they always pay.</p><p class="soft" role="status">${on.length} of ${LIMITS.focus} chosen</p><ul class="list">${list.map(({ a }) => `<li><button class="btn wide plan" data-act="focuson" data-id="${esc(a.id)}" data-key="list" ${pressed(on.includes(a.id))} ${on.length >= LIMITS.focus && !on.includes(a.id) ? 'disabled' : ''}><span><b>${esc(a.name)}</b><small>${CATEGORIES[a.cat].name}</small></span>${icon(on.includes(a.id) ? 'check' : 'plus')}</button></li>`).join('')}</ul><button class="btn gold wide" data-act="close">Done</button>`;
 }
+// A task can have a pin and a date at once. When they point at different weeks or months, that is said in words.
+function both(plan, due, now) {
+  const span = { daily: 'day', weekly: 'week', monthly: 'month' }[plan]; if (within(span, due, dayKey(now))) return '';
+  const where = span === 'month' ? `in ${say(due, { month: 'long' })}` : span === 'week' ? `in the week of ${say(weekKey(at(due)), { month: 'short', day: 'numeric' })}` : `on ${say(due, { month: 'short', day: 'numeric' })}`;
+  return `<p class="note">${icon('pin')}<span>The pin keeps this on your ${{ day: 'Daily', week: 'Weekly', month: 'Monthly' }[span]} tab now. The date shows up ${where}. Doing it once settles both.</span></p>`;
+}
 // The second half of the pin sheet: a due date and today's focus.
 export function dateParts(s, a, now) {
-  const today = dayKey(now), due = s.journal.due[a.id]?.day ?? '', on = focusIds(s, now).includes(a.id), sat = shift(weekKey(now), 5), quick = [[today, 'Today'], [shift(today, 1), 'Tomorrow'], [sat > shift(today, 1) ? sat : shift(sat, 7), sat > shift(today, 1) ? 'Saturday' : 'Next Saturday']];
-  return `<section class="list dates"><h3>Due date</h3><div class="opts">${quick.map(([d, n]) => `<button class="opt" data-act="setdue" data-id="${esc(a.id)}" data-key="${d}" ${pressed(due === d)}>${n}</button>`).join('')}${due ? `<button class="opt" data-act="setdue" data-id="${esc(a.id)}" data-key="">${icon('x')}No date</button>` : ''}</div><label class="f">Or pick a day<input type="date" id="due-day" data-id="${esc(a.id)}" min="${today}" value="${due}"></label><p class="soft">${due ? `${dueWords(due, now)}. ` : ''}A date is a reminder to yourself. Nothing is taken away if it passes.</p>
+  const today = dayKey(now), due = dueOf(s, a.id, now), plan = planOf(s, a, now), on = focusIds(s, now).includes(a.id), sat = shift(weekKey(now), 5), quick = [[today, 'Today'], [shift(today, 1), 'Tomorrow'], [sat > shift(today, 1) ? sat : shift(sat, 7), sat > shift(today, 1) ? 'Saturday' : 'Next Saturday']];
+  return `<section class="list dates"><h3>${icon('clock')}Due date</h3><p class="soft">One day you choose. It has nothing to do with the pin above.</p><div class="opts">${quick.map(([d, n]) => `<button class="opt" data-act="setdue" data-id="${esc(a.id)}" data-key="${d}" ${pressed(due === d)}>${n}</button>`).join('')}${due ? `<button class="opt" data-act="setdue" data-id="${esc(a.id)}" data-key="">${icon('x')}No date</button>` : ''}</div><label class="f">Or pick a day<input type="date" id="due-day" data-id="${esc(a.id)}" min="${today}" value="${due}"></label><p class="soft">${due ? `${dueWords(due, now)}. ` : ''}A date is a reminder to yourself. Nothing is taken away if it passes.</p>${plan && due ? both(plan, due, now) : ''}
   <button class="btn wide plan" data-act="focuson" data-id="${esc(a.id)}" data-key="pin" ${pressed(on)}><span><b>${on ? "In today's focus" : "Add to today's focus"}</b><small>Three at most, until midnight</small></span>${icon(on ? 'check' : 'star')}</button></section>`;
 }
 export function journalActions({ ui, state, act, render, pinAgain }) {

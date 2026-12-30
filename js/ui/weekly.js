@@ -20,9 +20,9 @@ const lastDay = now => { const d = new Date(now); return new Date(d.getFullYear(
 export const monthEnd = now => lastDay(now).toLocaleDateString([], { month: 'long', day: 'numeric' });
 export function monthLeft(now) { const n = lastDay(now).getDate() - new Date(now).getDate(); return n ? `${plural(n + 1, 'day')} left` : dayLeft(now); }
 export const PLAN = {
-  daily: { name: 'Daily', left: dayLeft, done: 'Done today', on: 'Pinned to today', says: () => 'On the Daily tab every day. Due by midnight.' },
-  weekly: { name: 'Weekly', left: weekLeft, done: 'Done this week', on: 'Pinned to this week', says: () => 'On the Weekly tab every week. Due by Sunday night.' },
-  monthly: { name: 'By the end of the month', left: monthLeft, done: 'Done this month', on: 'Pinned to this month', says: now => `On the Monthly tab. Due by ${monthEnd(now)}.` },
+  daily: { name: 'Daily', left: dayLeft, done: 'Done today', on: 'Pinned daily', says: () => 'On the Daily tab, fresh every morning.' },
+  weekly: { name: 'Weekly', left: weekLeft, done: 'Done this week', on: 'Pinned weekly', says: () => 'On the Weekly tab, fresh every Monday.' },
+  monthly: { name: 'Monthly', left: monthLeft, done: 'Done this month', on: 'Pinned monthly', says: now => `On the Monthly tab. This round runs until ${monthEnd(now)}.` },
 };
 // The pin of one activity: pressed while it is on, and it always opens the same choices.
 export const pinButton = (a, plan) => `<button class="iconbtn pin" data-act="pinsheet" data-id="${esc(a.id)}" ${pressed(!!plan)} aria-label="${plan ? `${PLAN[plan].on}. Change the pin of` : 'Pin'} ${esc(a.name)}" title="${plan ? PLAN[plan].on : 'Pin'}">${icon('pin')}</button>`;
