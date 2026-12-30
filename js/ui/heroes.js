@@ -59,7 +59,7 @@ function read(path, canvas) {
   if (!set) {
     waiting.set(path, set = new Set());
     const done = file => { if (file) file.used = performance.now(); files.set(path, file); waiting.delete(path); tidy(performance.now()); for (const c of set) if (c.isConnected) queue(c); };
-    fetchArt(path).then(done, async () => { console.warn('Missing artwork', path); await standin(path); done(null); later(path); });
+    fetchArt(path, canvas?.large).then(done, async () => { console.warn('Missing artwork', path); await standin(path); done(null); later(path); });
   }
   if (canvas) set.add(canvas);
   return null;
@@ -68,9 +68,9 @@ const loaded = path => files.has(path);
 // A dropped connection or a full memory is no reason to leave an item off the hero, so a picture gets several tries.
 const PAUSES = [250, 800, 2000], PATIENCE = 8000, wait = ms => new Promise(ok => setTimeout(ok, ms));
 const inTime = job => { let t; return Promise.race([job, new Promise((_, no) => { t = setTimeout(() => no(new Error('slow')), PATIENCE); })]).finally(() => clearTimeout(t)); };
-async function fetchArt(path) {
+async function fetchArt(path, first) {
   for (let n = 0; ; n++) try {
-    const img = new Image(); img.src = source(path); // unpacked away from the main thread, so scrolling stays smooth
+    const img = new Image(); if (first) img.fetchPriority = 'high'; img.src = source(path); // unpacked away from the main thread, so scrolling stays smooth
     await inTime(img.decode()); const file = open(img, path, readsTrue() ? null : await inTime(unpack(source(path))));
     // A browser short of memory can call a picture ready and then draw nothing. Every hero file has something in its first frame.
     return /^(look|items\/(?!aura))/.test(path) && !file.at(0).w ? open(img, path, await inTime(unpack(source(path)))) : file;
@@ -102,8 +102,11 @@ function pixels(who, eq, options, v, z, over) {
   if (options.tuck) closer(px, options.tuck, v);
   const image = new ImageData(Math.round(v[2] * z), Math.round(v[3] * z));
   resize(px, W, v[0], v[1] + HEADROOM, v[2], v[3], image.width, image.height, new Uint32Array(image.data.buffer));
+  if (options.env) tinted(image.data, options.env);
   return image;
 }
+// The color of the place without the modelling of it: quick, for a hero whose lit parts are still being made.
+function tinted(d, { amb, key }) { const by = [0, 1, 2].map(i => Uint8ClampedArray.from({ length: 256 }, (_, v) => v * (amb[i] + key.power * .8 * key.color[i]))); for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { d[i] = by[0][d[i]]; d[i + 1] = by[1][d[i + 1]]; d[i + 2] = by[2][d[i + 2]]; } }
 // Moves the left half right and the right half left, so a pair of gloves shown alone sits together.
 function closer(px, by, v) {
   for (let y = Math.max(0, v[1] + HEADROOM); y < Math.min(H + HEADROOM, v[1] + v[3] + HEADROOM); y++) {
@@ -179,7 +182,7 @@ function dress(c) {
   if (aura && !loaded(aura)) read(aura, c); if (spec.fx) for (const p of FX) read(p, c);
   const held = spec.eq.held && files.get(`items/held/${spec.eq.held}.png`), spin = held ? Math.max(1, Math.floor(held.w / WIDE)) : 1, part = paths.some(p => files.get(p) === null); c.toggleAttribute('data-missing', part);
   if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
-  c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); delete c.dataset.stale;
+  if (!spec.rich) { c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); } delete c.dataset.stale;
   const frame = frameOf(c, spec); if (frame && !c.closest('[data-item]')) finished.set(frame, spec); // trying something on is not what the hero looks like
   if (!spec.rich) { // small pictures never move, and a full shop holds hundreds, so they keep nothing but their own pixels
     const g = pen(c, z), weapon = l => alone(l) && l.slot === 'held', still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && spin > 1), draw = () => pixels(spec.who, spec.eq, { pick: still, tuck: spec.tuck }, v, z, spin > 1 && { frame: 0, pick: weapon });
@@ -189,10 +192,33 @@ function dress(c) {
   }
   const k = fit > 1 ? 2 : 1, { pet, aura: _, ...worn } = spec.eq, same = `${k}|${lit ? spec.light : ''}|${part ? c.dataset.hero + (c.nth ??= ++nth) : ''}`, { petGear, dye, ...look } = spec.who;
   const keyH = spec.solo ? null : `${same}|${JSON.stringify([look, worn, dye])}`, keyP = pet && (!spec.solo || spec.solo === 'pet') ? `${same}|pet|${JSON.stringify([pet, petGear, look.build, look.frame])}` : null, great = v[3] > 500 && graphics() !== 'low' ? greatIn(spec.eq) : [];
-  c.hero = keyH && puppet(keyH, () => buildHero(compose, read, { who: spec.who, eq: worn }, { env: lit, k, spin, great, colors: GREAT })); c.pet = keyP && puppet(keyP, () => buildPet(compose, read, { who: spec.who, eq: { pet } }, { env: lit, k }));
+  // A new look is shown at once as a plain picture, in the right light. The hero that moves is built behind it, a little in every frame, and then takes its place.
+  // A look that is replaced in the meantime, as with Randomize pressed again and again, is dropped halfway.
+  if (keyH && !puppets.has(keyH)) {
+    if (c.still !== c.dataset.hero + z) { const flat = Math.min(z, 1); c.width = Math.round(v[2] * flat); c.height = Math.round(v[3] * flat); const g = c.getContext('2d'); g.putImageData(pixels(spec.who, spec.eq, { pick: l => l.slot !== 'aura' && !(l.slot === 'held' && spin > 1), env: lit }, v, flat, spin > 1 && { frame: 0, pick: l => l.slot === 'held' }), 0, 0); g.globalCompositeOperation = 'destination-over'; shadow(g, spec, flat); if (aura && loaded(aura)) strip(g, aura, 0, v, flat); c.still = c.dataset.hero + z; c.dataset.ready = ''; }
+    c.zoom = 0; c.dressed = false; c.hero = c.pet = null;
+    construct(keyH, c, () => buildHero(compose, read, { who: spec.who, eq: worn }, { env: lit, k, spin, great, colors: GREAT })); return false;
+  }
+  c.width = Math.round(v[2] * z); c.height = Math.round(v[3] * z); c.still = null; c.hero = keyH && puppet(keyH, () => null); c.pet = keyP && puppet(keyP, () => buildPet(compose, read, { who: spec.who, eq: { pet } }, { env: lit, k }));
   c.keyH = keyH; c.keyP = keyP; c.lit = lit; c.k = k; c.zoom = z; c.fine = fineness(); c.dressed = true; c.last = ''; c.whose ??= !c.closest('#cast, .hero-card, .wishpic, .setpic') ? 'me' : c.dataset.hero; c.seed ??= c.whose === 'me' ? 0 : hash(c.whose); clearOut(); return true;
 }
 let nth = 0;
+// Heroes under construction. One step a frame, or as many as fit into a few milliseconds.
+const sites = new Map(); let digging = false, lastSite = -1e9;
+// When looks follow each other quickly, building waits until the pressing stops.
+const rushed = () => { const now = performance.now(), quick = now - lastSite < 900; lastSite = now; return quick ? now + 350 : now; };
+function construct(key, c, start) {
+  const s = sites.get(key); if (s) { s.for.add(c); return; } sites.set(key, { for: new Set([c]), start, job: null, slow: 0, from: rushed() }); if (digging) return; digging = true;
+  requestAnimationFrame(function dig() {
+    const stop = performance.now() + 5;
+    do {
+      const [key, s] = sites.entries().next().value ?? []; if (!key) break; const wanted = [...s.for].filter(x => x.isConnected); if (!wanted.length) { sites.delete(key); continue; } if (performance.now() < s.from) break;
+      try { s.job ??= s.start(); const { done, value } = s.job.next(); if (!done) continue; sites.delete(key); puppets.set(key, value); for (const x of wanted) attempt(x); }
+      catch (e) { sites.delete(key); if ((s.slow = (wanted[0].fails = (wanted[0].fails ?? 0) + 1)) < 6) { clearOut(true); setTimeout(() => { for (const x of wanted) if (x.isConnected) queue(x); }, 150 * s.slow); } else console.warn('Could not build a hero', e.message); }
+    } while (performance.now() < stop);
+    if (sites.size) requestAnimationFrame(dig); else digging = false;
+  });
+}
 // Eyelids are made when the first blink is due, and only if the closed eyes are there. Until then the hero simply does not blink.
 function lids(c, p, spec) { const who = { ...spec.who, eyes: 'closed' }, paths = filesOf(layersOf(who, spec.eq)); for (const q of paths) read(q); if (!paths.every(loaded)) return; p.lids = buildLids(compose, q => read(q), spec, { env: c.lit, k: c.k }); if (p.lids) p.all.push(p.lids); }
 // One picture of a hero at one moment. Everything in it follows from the time.
@@ -258,7 +284,8 @@ function queue(c) {
   todo.add(c); if (booked) return; booked = true;
   requestAnimationFrame(function run() {
     const stop = performance.now() + 10;
-    for (const x of todo) { todo.delete(x); if (x.isConnected) attempt(x); if (performance.now() > stop) break; }
+    // The hero comes before any thumbnail, and what is no longer on the page is not painted at all.
+    for (const x of [...todo].sort((a, b) => b.large - a.large)) { todo.delete(x); if (x.isConnected) attempt(x); if (performance.now() > stop) break; }
     if (todo.size) requestAnimationFrame(run); else booked = false;
   });
 }
@@ -269,16 +296,20 @@ function attempt(c) {
     c.tries = (c.tries ?? 0) + 1; if (c.tries < 6) setTimeout(() => c.isConnected && queue(c), 150 * c.tries); else console.warn('Could not paint a hero', e.message);
   }
 }
-const drop = c => { live.delete(c); todo.delete(c); resized.unobserve(c); seen.unobserve(c); near.unobserve(c); c.hero = c.pet = c.keyH = c.keyP = null; c.dressed = false; free(c); };
+const drop = c => { live.delete(c); todo.delete(c); for (const set of waiting.values()) set.delete(c); resized.unobserve(c); seen.unobserve(c); near.unobserve(c); c.hero = c.pet = c.keyH = c.keyP = null; c.dressed = false; free(c); };
 function adopt(changes = []) {
   for (const m of changes) for (const n of m.removedNodes) if (n.nodeType === 1) for (const c of n.matches('canvas[data-hero]') ? [n] : n.querySelectorAll('canvas[data-hero]')) if (!c.isConnected) drop(c);
   // Plain pictures say that they are loading in the same way. One that is ready already, because it was shown before, never does.
   for (const m of document.images) if (!m.complete && !('loading' in m.dataset)) { m.dataset.loading = ''; const done = () => { delete m.dataset.loading; }; m.addEventListener('load', done, { once: true }); m.addEventListener('error', done, { once: true }); }
+  // Loading panels all shine in step, so a list that is drawn again does not start its waiting over and look empty.
+  document.documentElement.style.setProperty('--beat', `${-(performance.now() % 1400) | 0}ms`);
+  const heroes = [], small = [], stop = performance.now() + 24;
   for (const c of document.querySelectorAll('canvas[data-hero]:not([data-seen])')) {
-    c.dataset.seen = ''; const b = c.getBoundingClientRect(), rich = c.dataset.hero.includes('"rich":true');
+    c.dataset.seen = ''; const b = c.getBoundingClientRect(), rich = c.large = c.dataset.hero.includes('"rich":true');
     if (rich) { live.add(c); c.box = b.width ? b : null; resized.observe(c); seen.observe(c); }
-    if (rich || (b.bottom > 0 && b.top < innerHeight && b.height)) attempt(c); else near.observe(c);
+    if (rich) heroes.push(c); else if (b.bottom > 0 && b.top < innerHeight && b.height) small.push(c); else near.observe(c);
   }
+  for (const c of heroes) attempt(c); for (const c of small) performance.now() < stop ? attempt(c) : queue(c);
 }
 // Fetches the artwork of things the player is likely to put on next, a piece at a time while nothing else is going on.
 export function warm(items) {

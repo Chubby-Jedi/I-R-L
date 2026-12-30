@@ -38,7 +38,8 @@ function reachOf(p, c, d) { let a = p.w, b = 0; for (let n = Math.floor(c / BAND
 function shone(parts, order, env, options) {
   if (!env) return; const names = order.filter(n => parts[n]); let x0 = W, x1 = -1, y0 = ROWS, y1 = -1;
   for (const n of names) { const px = parts[n]; for (let y = 0; y < ROWS; y++) { let a = y * W, b = a + W - 1; const s = a, end = b; while (a <= end && px[a] === 0) a++; if (a > end) continue; while (px[b] === 0) b--; if (a - s < x0) x0 = a - s; if (b - s > x1) x1 = b - s; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-  if (x1 < 0) return; x0 = Math.max(0, x0 - 3); x1 = Math.min(W, x1 + 4); y0 = Math.max(0, y0 - 3); y1 = Math.min(ROWS, y1 + 4);
+  // The corner sits on a grid of four, as the grain of the light does. Otherwise wider gloves would move the grain on a shirt.
+  if (x1 < 0) return; x0 = Math.max(0, x0 - 3) & -4; x1 = Math.min(W, x1 + 4); y0 = Math.max(0, y0 - 3) & -4; y1 = Math.min(ROWS, y1 + 4);
   const w = x1 - x0, h = y1 - y0, whole = new Uint32Array(w * h), seen = new Uint8Array(w * h); for (const n of names) { const px = parts[n]; for (let y = 0, o = 0; y < h; y++) for (let i = (y + y0) * W + x0, end = i + w; i < end; i++, o++) if (px[i]) whole[o] = px[i]; }
   const lit = relight(whole, w, h, env, options), { amb, key } = env, m = key.power * .55, [r, g, b] = [0, 1, 2].map(i => amb[i] + m * key.color[i]);
   for (const n of names.reverse()) { const px = parts[n]; for (let y = 0, o = 0; y < h; y++) for (let i = (y + y0) * W + x0, end = i + w; i < end; i++, o++) { const v = px[i]; if (!v) continue; if (!seen[o] && lit[o]) { seen[o] = 1; px[i] = lit[o]; } else px[i] = (0xff000000 | Math.min(255, (v >> 16 & 255) * b) << 16 | Math.min(255, (v >> 8 & 255) * g) << 8 | Math.min(255, (v & 255) * r)) >>> 0; } }
@@ -50,15 +51,16 @@ export const bytesOf = p => p ? p.all.reduce((n, x) => n + x.s.width * x.s.heigh
 const pool = []; const buffer = () => (pool.pop() ?? new Uint32Array(W * ROWS)).fill(0), back = b => { if (b && pool.length < 14) pool.push(b); };
 const SLOTS = ['hat', 'face', 'neck', 'shirt', 'jacket', 'gloves', 'pants', 'shoes', 'back', 'held'];
 // spec: who and eq. env: the light, or nothing. k: how many pixels for each pixel of the artwork. spin: how many frames the weapon has.
-export function buildHero(compose, read, { who, eq }, { env, k = 1, spin = 1, great = [], colors } = {}) {
+// Takes several small steps, one per `yield`, so that no single frame waits for all of it. Throwing it away halfway costs nothing.
+export function* buildHero(compose, read, { who, eq }, { env, k = 1, spin = 1, great = [], colors } = {}) {
   const parts = {}, tags = great.length ? {} : null; for (const n of PUPPET) { parts[n] = buffer(); if (tags) tags[n] = new Uint8Array(W * ROWS); }
-  compose.split(who, eq, read, HEADROOM, parts, tags, SLOTS);
-  const held = eq.held ? Array.from({ length: spin }, (_, frame) => compose(who, eq, read, { frame, pick: l => l.slot === 'held', room: HEADROOM, into: buffer() })) : [], sheens = tags && Object.fromEntries(PUPPET.map(n => [n, great.map(([slot, rarity]) => [tags[n], SLOTS.indexOf(slot) + 1, rarity])]));
+  compose.split(who, eq, read, HEADROOM, parts, tags, SLOTS); yield;
+  const held = eq.held ? Array.from({ length: spin }, (_, frame) => compose(who, eq, read, { frame, pick: l => l.slot === 'held', room: HEADROOM, into: buffer() })) : [], sheens = tags && Object.fromEntries(PUPPET.map(n => [n, great.map(([slot, rarity]) => [tags[n], SLOTS.indexOf(slot) + 1, rarity])])); if (eq.held) yield;
   shone({ ...parts, held0: held[0] }, [...PUPPET, 'held0'], env, { far: 14, through: SOFT.test(eq.back ?? '') || WINGS.test(eq.back ?? '') ? .12 : 0 });
-  for (const h of held.slice(1)) shone({ h }, ['h'], env, { far: 14 });
+  for (const h of held.slice(1)) { yield; shone({ h }, ['h'], env, { far: 14 }); } yield;
   const p = { joints: jointsOf(who), back: backOf(eq.back), free: armsFree(eq), all: [], sheen: null, blinks: !UNBLINKING.includes(who.eyes), head: null, lids: undefined, k };
   const add = x => { if (x) p.all.push(x); return x; };
-  for (const n of PUPPET) p[n] = add(cut(parts[n], k)); p.held = held.map(h => add(cut(h, k)));
+  for (const n of PUPPET) { p[n] = add(cut(parts[n], k)); if (p[n]) yield; } p.held = []; for (const h of held) { p.held.push(add(cut(h, k))); yield; }
   if (p.held.length && !p.held[0]) p.held = [];
   if (tags) { // which pixels catch the light, part by part. The pictures of it are made in quiet moments, see polish()
     p.dull = []; const lists = Object.entries(sheens); if (great.some(([slot]) => slot === 'held') && held[0]) lists.push(['held', [[null, 0, great.find(([slot]) => slot === 'held')[1]]]]);
