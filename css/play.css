@@ -19,7 +19,7 @@ img.scene{background:#18214f}
 /* Stronghold */
 .roomview{position:relative;aspect-ratio:480/300;overflow:hidden;border-radius:16px;border:2px solid var(--hair);background:#141636;isolation:isolate;width:100%}
 .roomart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block}.placed{position:absolute;image-rendering:pixelated}.placed.trying{filter:drop-shadow(0 0 2px #ffd873) drop-shadow(0 0 5px #ffd873)}
-.dweller{position:absolute;height:57%;transform:translate(-50%,-100%);z-index:88;pointer-events:none}.dweller .hero{height:100%;width:auto;display:block}
+.dweller{position:absolute;height:52%;transform:translate(-50%,-100%);z-index:88;pointer-events:none}.dweller .hero{height:100%;width:auto;display:block}
 .glowing{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--g) 46%,#0000),#0000 68%);mix-blend-mode:screen;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){:root:not(.calm) .glowing{animation:flicker 3.4s ease-in-out infinite alternate}:root:not(.calm) .roomview.grand{animation:grand .9s ease-out}}
 @keyframes flicker{0%,100%{opacity:.82}35%{opacity:1}60%{opacity:.88}80%{opacity:.98}}@keyframes grand{0%{filter:brightness(2.4) saturate(.4)}100%{filter:none}}
@@ -95,9 +95,27 @@ input[type=date],select{color-scheme:dark}
 @media(min-width:900px){body>#toasts{background:none;border:0;align-items:end}}
 /* What gets the focus must not end up under the pinned hero, the top bar or the messages. */
 @media(max-width:899px){.two.wide .doll button,.two.wide .wardrobe button{scroll-margin:calc(80px + var(--st) + clamp(250px,45svh,440px)) 0 200px}.fitgrid .fits button,.fitgrid .chips button{scroll-margin:calc(90px + var(--st) + 45svh) 0 110px}}
+@media(max-width:899px){.fitleft .bill[style]{order:1}}
 /* A bill where every piece can be ticked or left out */
 .tried li{align-items:center}.tried .tick{flex:none;width:44px;height:44px;display:grid;place-items:center;background:none;border:0}.tried .tick::before{content:"";grid-area:1/1;width:26px;height:26px;border-radius:8px;border:2px solid var(--gold);background:#0c0f2b}.tried .tick[aria-checked=true]::before{background:var(--gold)}.tried .tick .i{grid-area:1/1;width:18px;height:18px;color:#2a1a3d}.tried .tick.shut::before{border-color:#4b4f86}.tried .tick.shut .i{color:var(--soft)}.tried .out .linkrow{opacity:.78}.bill h3{margin:6px 0 0}.bill p{margin:0}.ownline .i{width:16px;height:16px;color:var(--good);margin-right:6px;vertical-align:-3px}.sums .now{border-top:1px solid var(--hair);padding-top:6px}
 .sceneline{display:flex;gap:12px;align-items:center;text-align:left;width:100%;padding:8px}.sceneline .pic{width:92px;height:58px;border-radius:9px;overflow:hidden;flex:none}.sceneline .pic img{width:100%;height:100%;object-fit:cover}
 /* A stat card says two things: how close the next level is, and how far along the whole road */
 .stat .split{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.tomax{display:inline-flex;align-items:center;gap:7px}.tomax i{display:inline-block;width:52px;height:4px;border-radius:3px;background:linear-gradient(90deg,var(--c) var(--m),#ffffff24 var(--m))}
 .medal.found{box-shadow:0 0 0 3px var(--gold)}.row.met:not(.is-done) .note{color:var(--good)}.dates h3 .i{width:18px;height:18px;margin-right:7px;vertical-align:-3px;color:var(--gold)}.dates .note{display:flex;gap:8px;margin:0;padding:9px 11px;border-radius:11px;background:#0c0f2b;border:1px solid var(--hair)}.dates .note .i{flex:none;width:18px;height:18px;color:var(--gold)}
+/* Rooms that live a little. Every movement here stops with reduced motion */
+.moving{position:absolute;pointer-events:none;background-size:calc(var(--n)*100%) 100%;background-repeat:no-repeat;image-rendering:pixelated}
+.fly{position:absolute;z-index:86;width:4px;height:4px;border-radius:50%;background:#f6ffb0;box-shadow:0 0 7px 3px #d8ff8a8c;pointer-events:none}.leaf{display:none}
+.napper{position:absolute;width:15.4%;transform:translate(-50%,-99%);pointer-events:none}.napper .hero{width:100%;height:auto;display:block}
+@media(prefers-reduced-motion:no-preference){:root:not(.calm) .moving{animation:frames .56s steps(4) infinite}:root:not(.calm) .glowing.slow{animation-duration:6s}
+:root:not(.calm) .fly{animation:drift var(--t) ease-in-out var(--d) infinite alternate,blink 3.1s ease-in-out var(--d) infinite}
+:root:not(.calm) .leaf{display:block;position:absolute;top:-4%;z-index:87;width:2.3%;aspect-ratio:1;background-size:400% 100%;image-rendering:pixelated;pointer-events:none;animation:fall var(--t) linear var(--d) infinite,frames 1.5s steps(4) infinite}}
+@keyframes frames{to{background-position-x:calc(100%*var(--n,4)/(var(--n,4) - 1))}}
+@keyframes drift{0%{transform:translate(0,0)}30%{transform:translate(22px,-15px)}60%{transform:translate(-13px,-25px)}100%{transform:translate(17px,8px)}}@keyframes blink{0%,100%{opacity:.25}45%{opacity:1}}
+@keyframes fall{0%{transform:translate(0,0);opacity:0}8%{opacity:.95}50%{transform:translate(520%,1500%)}92%{opacity:.95}100%{transform:translate(180%,3600%);opacity:0}}
+/* A picture on its way says so. The hero's stage keeps the last outfit, with a small sign that the next one is coming */
+:is(.preview,.stage):has(canvas.hero[data-hero*='"solo"']:not([data-ready]))::after{content:"Fetching the picture\2026"}
+.stage:has(canvas.hero[data-stale])::before{content:"";position:absolute;z-index:5;right:12px;top:12px;width:26px;height:26px;border-radius:50%;border:4px solid #ffffff40;border-top-color:var(--gold);animation:turn .8s linear infinite}@keyframes turn{to{rotate:1turn}}.calm .stage:has(canvas.hero[data-stale])::before{animation:none}@media(prefers-reduced-motion:reduce){.stage:has(canvas.hero[data-stale])::before{animation:none}}
+.closer{position:relative}.closer:has(canvas.hero:not([data-ready]))::after{content:"Fetching the picture\2026";position:absolute;inset:50% 0 auto;text-align:center;font:700 20px/1.2 var(--serif);color:var(--cream);text-shadow:0 2px 4px #0b0e20;pointer-events:none}
+/* One message at a time. An older one with a button on it comes back when the newer one leaves */
+#toasts .toast:not(:last-child){display:none}
+@media(max-width:899px){body:has(>#toasts .toast) #main{padding-bottom:calc(var(--nav) + 190px)}}

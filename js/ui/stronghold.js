@@ -1,12 +1,12 @@
 // The Stronghold screen: rooms, their upgrades, and decorating. What is being tried lives in ui.hold and is written to the save only by Save.
-import { ROOMS, ROOM, HOLD, KINDS, fits, stageId } from '../data/stronghold.js';
+import { ROOMS, ROOM, HOLD, KINDS, fits, slotsAt, stageId } from '../data/stronghold.js';
 import { RARITIES } from '../data/cosmetics.js';
 import { choices, furnish, holdings, nextStage, stageOf, standing } from '../core/stronghold.js';
 import { levelOf, owns, priceOf } from '../core/game.js';
 import { icon, coin } from '../core/icons.js';
 import { esc, plural, sheetHead, openSheet, closeSheet, toast, $ } from './dom.js';
 import { bar, need, pressed } from './parts.js';
-import { decorPicture, roomPicture, roomView } from './room.js';
+import { decorPicture, emptyRoom, roomView } from './room.js';
 
 export const freshHold = () => ({ room: 'hearth', edit: false, plan: null, slot: '', max: 24 });
 const cost = c => `${c.price.toLocaleString()} ${coin}<span class="sr"> coins</span>`;
@@ -15,15 +15,17 @@ const lines = c => c.reward ? need(c.reward) : c.price ? cost(c) : 'Yours from t
 const missing = (s, c) => c.needs && !owns(s, c.needs) ? `${HOLD[c.needs].name} comes first` : levelOf(s.xp).level < c.level ? `Opens at level ${c.level}` : s.coins < priceOf(s, c) ? `${plural(priceOf(s, c) - s.coins, 'more coin', 'more coins')} to go` : '';
 
 function roomTabs(s, h) {
-  return `<div class="roomtabs" role="group" aria-label="Rooms">${ROOMS.map(r => { const n = stageOf(s, r.id); return `<button data-act="holdroom" data-id="${r.id}" ${pressed(h.room === r.id)}><span class="roomthumb ${n ? '' : 'shut'}">${roomPicture(r.id, n || 1)}${n ? '' : icon('lock')}</span><b>${r.name}</b><small>${n ? r.stages[n - 1][0] : `Level ${HOLD[stageId(r.id, 1)].level}`}</small></button>`; }).join('')}</div>`;
+  return `<div class="roomtabs" role="group" aria-label="Rooms">${ROOMS.map(r => { const n = stageOf(s, r.id); return `<button data-act="holdroom" data-id="${r.id}" ${pressed(h.room === r.id)}><span class="roomthumb ${n ? '' : 'shut'}">${emptyRoom(r.id, n || 1)}${n ? '' : icon('lock')}</span><b>${r.name}</b><small>${n ? r.stages[n - 1][0] : `Level ${HOLD[stageId(r.id, 1)].level}`}</small></button>`; }).join('')}</div>`;
 }
 function upgrade(s, h) {
   const c = nextStage(s, h.room), n = stageOf(s, h.room), stop = c && missing(s, c);
   if (!c) return `<section class="panel upgrade done"><p class="goldtext">${icon('crown')}${ROOM[h.room].stages.at(-1)[0]}. This room is as grand as rooms get.</p></section>`;
-  return `<section class="panel upgrade"><button class="roomthumb big" data-act="holdpeek" data-id="${c.id}" aria-label="See ${esc(c.name)}">${roomPicture(c.room, c.stage)}</button><div class="grow"><small class="soft">${n ? 'Next upgrade' : 'Open this room'}</small><h3>${c.name}</h3><small class="soft">${stop ? `${stop}. ` : ''}${n ? 'Everything you placed stays where it is.' : ROOM[h.room].says}</small></div>
+  return `<section class="panel upgrade"><button class="roomthumb big" data-act="holdpeek" data-id="${c.id}" aria-label="See ${esc(c.name)}">${emptyRoom(c.room, c.stage)}</button><div class="grow"><small class="soft">${n ? 'Next upgrade' : 'Open this room'}</small><h3>${c.name}</h3><small class="soft">${stop ? `${stop}. ` : ''}${c.says}${n && extra(c) ? ` ${extra(c)}` : ''}</small></div>
   <button class="btn ${stop ? '' : 'gold'}" data-act="holdpeek" data-id="${c.id}">${stop ? icon('lock') : ''}${cost(c)}</button></section>`;
 }
-const spots = (r, h) => r.slots.map(x => `<button class="spot ${h.plan[x.id] ? 'full' : ''}" data-act="holdslot" data-id="${x.id}" ${pressed(h.slot === x.id)} aria-label="${x.name}: ${h.plan[x.id] ? esc(HOLD[h.plan[x.id]].name) : 'empty'}" style="left:${x.x / 4.8}%;top:${Math.min(90, Math.max(9, (x.y - (['rug', 'wall', 'window'].includes(x.kind) ? 0 : x.kind === 'hang' ? -26 : 26)) / 3))}%">${icon(h.plan[x.id] ? 'edit' : 'plus')}</button>`).join('');
+// How many more places an upgrade opens, in words.
+const extra = c => { const n = slotsAt(c.room, c.stage).length - slotsAt(c.room, c.stage - 1).length; return n ? `Opens ${plural(n, 'more place', 'more places')} to decorate.` : ''; };
+const spots = (r, h, n) => slotsAt(r.id, n).map(x => `<button class="spot ${h.plan[x.id] ? 'full' : ''}" data-act="holdslot" data-id="${x.id}" ${pressed(h.slot === x.id)} aria-label="${x.name}: ${h.plan[x.id] ? esc(HOLD[h.plan[x.id]].name) : 'empty'}" style="left:${(x.tap?.[0] ?? x.x) / 4.8}%;top:${x.tap ? x.tap[1] / 3 : Math.min(90, Math.max(9, (x.y - (['rug', 'wall', 'window', 'petbed', 'toy'].includes(x.kind) ? 0 : x.kind === 'hang' ? -26 : 24 * (x.scale ?? 1))) / 3))}%">${icon(h.plan[x.id] ? 'edit' : 'plus')}</button>`).join('');
 // The piece in the chosen place, with what can be done about it. It stays under the picture, so Buy is never scrolled away.
 function chosen(s, h) {
   const now = h.plan[h.slot], c = now && HOLD[now], own = c && owns(s, now), stop = c && !own && !c.reward ? missing(s, c) : ''; if (!c) return '';
@@ -31,7 +33,7 @@ function chosen(s, h) {
 }
 function tray(s, h) {
   const r = ROOM[h.room], slot = r.slots.find(x => x.id === h.slot), now = h.plan[h.slot];
-  if (!slot) return `<section class="panel tray"><p>Pick a place in the room, or from this list.</p><div class="opts">${r.slots.map(x => `<button class="opt" data-act="holdslot" data-id="${x.id}" data-key="list">${x.name}</button>`).join('')}</div></section>`;
+  if (!slot) return `<section class="panel tray"><p>Pick a place in the room, or from this list.</p><div class="opts">${slotsAt(r.id, stageOf(s, r.id)).map(x => `<button class="opt" data-act="holdslot" data-id="${x.id}" data-key="list">${x.name}</button>`).join('')}</div></section>`;
   const all = choices(s, h.room, h.slot), shown = all.slice(0, h.max);
   return `<section class="panel tray"><div class="head"><div><h2>${slot.name}</h2><small class="soft">${KINDS[slot.kind]}</small></div><button class="chip small" data-act="holdslot" data-id="">All places</button></div>
   <ul class="decors">${shown.map(({ c, own }) => `<li><button class="decor k-${c.rarity} ${own ? '' : 'miss'}" data-act="holdput" data-id="${c.id}" ${pressed(now === c.id)} aria-label="${esc(c.name)}, ${own ? 'yours' : 'not owned, try it on'}"><span class="pic">${decorPicture(c)}${own || !(c.reward || missing(s, c)) ? '' : icon('lock')}</span><b>${esc(c.name)}</b><small>${own ? 'Yours' : lines(c)}</small></button></li>`).join('')}</ul>${all.length > h.max ? `<button class="btn" data-act="holdmore">Show more (${all.length - h.max})</button>` : ''}</section>`;
@@ -39,21 +41,28 @@ function tray(s, h) {
 export function stronghold(s, ui) {
   const h = ui.hold ??= freshHold(), r = ROOM[h.room], n = stageOf(s, h.room), all = holdings(s), edit = h.edit && n > 0;
   if (edit) h.plan ??= standing(s, h.room); const placed = edit ? h.plan : standing(s, h.room), tried = edit ? r.slots.filter(x => placed[x.id] && !owns(s, placed[x.id])) : [];
-  return `<div class="page hold"><div class="head"><div><h1>Stronghold</h1><small class="soft">${all.have} of ${all.all} decorations yours</small></div><span class="headbtns">${edit ? '' : `<button class="btn" data-act="holdshare">${icon(s.stronghold.shared ? 'eye' : 'eyeoff')}${s.stronghold.shared ? 'Friends can visit' : 'Private'}</button>`}<a class="btn" href="#home">Home</a></span></div>
+  return `<div class="page hold"><div class="head"><div><h1>Stronghold</h1><small class="soft">${all.have} of ${all.all} decorations collected</small></div><span class="headbtns">${edit ? '' : `<button class="btn" data-act="holdshare">${icon(s.stronghold.shared ? 'eye' : 'eyeoff')}${s.stronghold.shared ? 'Friends can visit' : 'Private'}</button>`}<a class="btn" href="#home">Home</a></span></div>
   ${edit ? '' : roomTabs(s, h)}
-  <div class="holdgrid ${edit ? 'editing' : ''}"><div class="roomwrap">${n ? roomView(h.room, n, placed, { who: edit ? null : s, label: `Your ${r.name}`, trying: tried.some(x => x.id === h.slot) ? h.slot : '', over: edit ? spots(r, h) : '' }) : roomView(h.room, 1, {}, { cls: 'shut', label: `${r.name}, not open yet`, over: `<span class="shutsign">${icon('lock')}<b>${r.name}</b><small>${missing(s, HOLD[stageId(r.id, 1)]) || 'Ready to open'}</small></span>` })}
+  <div class="holdgrid ${edit ? 'editing' : ''}"><div class="roomwrap">${n ? roomView(h.room, n, placed, { who: edit ? null : s, label: `Your ${r.name}`, trying: tried.some(x => x.id === h.slot) ? h.slot : '', over: edit ? spots(r, h, n) : '' }) : roomView(h.room, 1, {}, { cls: 'shut', label: `${r.name}, not open yet`, over: `<span class="shutsign">${icon('lock')}<b>${r.name}</b><small>${missing(s, HOLD[stageId(r.id, 1)]) || 'Ready to open'}</small></span>` })}
   ${edit ? `<div class="acts holdacts"><button class="btn" data-act="holdcancel">Cancel</button><button class="btn gold" data-act="holdsave">${icon('check')}Save room</button></div>${chosen(s, h)}${tried.length ? `<small class="soft" role="status">${plural(tried.length, 'piece')} on trial. Saving keeps only what you own.</small>` : ''}`
-    : n ? `<div class="underpic"><span><b>${r.stages[n - 1][0]}</b> <small class="soft">${r.says}</small></span><button class="btn gold" data-act="holdedit">${icon('hammer')}Decorate</button></div>` : ''}</div>
+    : n ? `<div class="underpic"><span><b>${r.stages[n - 1][0]}</b> <small class="soft">${r.stages[n - 1][3]}</small></span><button class="btn gold" data-act="holdedit">${icon('hammer')}Decorate</button></div>` : ''}</div>
   ${edit ? tray(s, h) : `<div class="list">${upgrade(s, h)}${reaching(s)}</div>`}</div></div>`;
 }
-// The next few decorations that are close, so there is always something in sight.
+// The next few decorations, best first: what can be bought this minute, then what is closest in coins, then what a level or two brings.
+export function nearest(s, max = 5) {
+  const lv = levelOf(s.xp).level, places = ROOMS.flatMap(r => { const n = stageOf(s, r.id); return n ? slotsAt(r.id, n) : []; });
+  return Object.values(HOLD).filter(c => c.kind !== 'room' && places.some(x => fits(x, c)) && !owns(s, c.id)).map(c => {
+    const up = c.reward ? (c.reward.level && !c.reward.stat ? c.reward.level - lv : null) : Math.max(0, c.level - lv); if (up === null || up > 6) return null;
+    const short = c.reward ? 0 : Math.max(0, c.price - s.coins); return { c, rank: c.reward || up ? 2 : short ? 1 : 0, way: c.reward || up ? up * 1000 + short : short || c.price };
+  }).filter(Boolean).sort((a, b) => a.rank - b.rank || a.way - b.way).slice(0, max);
+}
 function reaching(s) {
-  const lv = levelOf(s.xp).level, room = ROOMS.filter(r => stageOf(s, r.id)).flatMap(r => r.slots), near = Object.values(HOLD).filter(c => c.kind !== 'room' && room.some(x => fits(x, c)) && !owns(s, c.id) && (c.reward ? c.reward.level && !c.reward.stat && c.reward.level - lv <= 6 : c.level <= lv + 1)).sort((a, b) => (missing(s, a) ? 1 : 0) - (missing(s, b) ? 1 : 0) || a.price - b.price).slice(0, 4);
-  return near.length ? `<section class="panel"><h2>Within reach</h2><ul class="hist nearby">${near.map(c => `<li class="k-${c.rarity}"><span class="decorthumb">${decorPicture(c)}</span><span class="grow"><b>${esc(c.name)}</b><small>${KINDS[c.kind]} · ${lines(c)}</small></span></li>`).join('')}</ul>${bar(holdings(s).have, holdings(s).all, 'var(--gold)', 'Decorations')}</section>` : '';
+  const near = nearest(s), all = holdings(s);
+  return near.length ? `<section class="panel"><h2>Within reach</h2><ul class="hist nearby">${near.map(({ c, rank }) => `<li class="k-${c.rarity}"><button class="linkrow" data-act="holdnear" data-id="${c.id}" aria-label="Try ${esc(c.name)} in your Stronghold"><span class="decorthumb">${decorPicture(c)}</span><span class="grow"><b>${esc(c.name)}</b><small>${KINDS[c.kind]} · ${lines(c)}</small><small class="${rank ? 'soft' : 'goldtext'}">${c.reward ? 'Earned, not sold' : rank ? missing(s, c) : 'You can get this now'}</small></span></button></li>`).join('')}</ul>${bar(all.have, all.all, 'var(--gold)', 'Decorations collected')}<small class="soft">The ${all.starters} pieces your home came with are not counted.</small></section>` : '';
 }
 const peekSheet = (s, id) => {
   const c = HOLD[id], stop = missing(s, c), had = stageOf(s, c.room), placed = standing(s, c.room);
-  return `${sheetHead(c.name)}${roomView(c.room, c.stage, placed, { label: `${c.name}, a look ahead` })}<p class="soft">${had ? `Your ${ROOM[c.room].name} becomes the ${c.name}. Everything you placed stays where it is.` : `${ROOM[c.room].says} It opens with ${plural(ROOM[c.room].slots.length, 'place')} to decorate.`} It changes nothing about your rewards.</p>
+  return `${sheetHead(c.name)}${roomView(c.room, c.stage, placed, { label: `${c.name}, a look ahead` })}<p class="soft">${c.says} ${had ? `Everything you placed stays where it is. ${extra(c)}` : `It opens with ${plural(slotsAt(c.room, 1).length, 'place')} to decorate.`} It changes nothing about your rewards.</p>
   ${owns(s, id) ? '<p class="goldtext">This is yours.</p>' : stop ? `<button class="btn wide" disabled>${icon('lock')}${cost(c)}. ${stop}</button>` : `<button class="btn gold wide" data-act="holdbuild" data-id="${id}">${had ? 'Upgrade' : 'Open'} for ${cost(c)}</button>`}<button class="btn wide" data-act="close">Not now</button>`;
 };
 const shareSheet = s => `${sheetHead('Who can visit?')}<p>Friends in your Fellowship can look at your rooms when this is on. They see the rooms and what stands in them, and nothing about your coins or your tasks. Some pieces are rewards, so a visitor can tell you earned them.</p><label class="switch"><input type="checkbox" id="hold-share" ${s.stronghold.shared ? 'checked' : ''}>Friends can visit my Stronghold</label><button class="btn wide" data-act="close">Done</button>`;
@@ -73,6 +82,11 @@ export function strongholdActions({ ui, state, act, render, acquire, someone }) 
     holdcancel: () => { ui.hold = { ...freshHold(), room: h().room }; render(); $('[data-act=holdedit]')?.focus({ preventScroll: true }); },
     holdslot: d => { h().slot = d.id; h().max = 24; again(d.id ? `.spot[data-id="${d.id}"]` : '.tray [data-act=holdslot]'); if (d.id && d.key) $('.roomview')?.scrollIntoView({ block: 'center' }); },
     holdput: d => { const x = h(); x.plan = { ...x.plan, [x.slot]: x.plan[x.slot] === d.id ? null : d.id || null }; again(d.id ? `.decor[data-id="${d.id}"]` : '.decor'); },
+    // From a piece in Within reach to the place where it could stand, with the piece on trial.
+    holdnear: d => {
+      const s = state(), c = HOLD[d.id], open = ROOMS.filter(r => stageOf(s, r.id)), here = [...open.filter(r => r.id === h().room), ...open], r = here.find(r => slotsAt(r.id, stageOf(s, r.id)).some(x => fits(x, c))); if (!r) return;
+      const plan = standing(s, r.id), can = slotsAt(r.id, stageOf(s, r.id)).filter(x => fits(x, c)).sort((a, b) => (b.kind === c.kind) - (a.kind === c.kind)), slot = can.find(x => !plan[x.id]) ?? can[0]; ui.hold = { ...freshHold(), room: r.id, edit: true, plan: { ...plan, [slot.id]: c.id }, slot: slot.id }; render(); scrollTo(0, 0); $('.chosen .btn')?.focus({ preventScroll: true });
+    },
     holdmore: () => { h().max += 24; again('.decor'); },
     holdsave: () => {
       const x = h(), s = state(), plan = Object.fromEntries(Object.entries(x.plan).map(([k, v]) => [k, v && owns(s, v) ? v : null])), was = standing(s, x.room);

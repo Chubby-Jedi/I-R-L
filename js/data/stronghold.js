@@ -3,21 +3,37 @@
 // Coordinates are pixels of a 480 x 300 room. Things on the floor and on posts stand on their point, wall things are centered on it, hanging things start there.
 export const ROOM_SIZE = { w: 480, h: 300 };
 export const KINDS = {
-  rug: 'Rug', window: 'Window', wall: 'Wall', hang: 'Hanging light', big: 'Furniture', small: 'Small things', trophy: 'Trophy', tree: 'Tree', bed: 'Flower bed', feature: 'Garden feature', post: 'Garden light',
+  rug: 'Rug', window: 'Window', wall: 'Wall', hang: 'Hanging light', big: 'Furniture', small: 'Small things', trophy: 'Trophy', tree: 'Tree', bed: 'Flower bed', feature: 'Garden feature', post: 'Garden light', petbed: 'Pet bed', toy: 'Pet toy',
 };
-const at = (id, kind, x, y, name) => ({ id, kind, x, y, name });
-// stages: what the room looks like as it grows. The first stage of the Hearth is where everybody starts.
+// A place. from: the stage of the room that opens it. stand: what the room itself puts under it, a shelf, a side table or a plinth.
+// tap: where its button sits while decorating, if not on the thing itself. scale: how much larger or smaller things are here. bare: the room's own picture for this place while nothing stands in it.
+const at = (id, kind, x, y, name, more) => ({ id, kind, x, y, name, ...more });
+const shelf = (id, x, y, name, from) => at(id, 'trophy', x, y, name, { from, stand: 'shelf', scale: .78 }), den = (x = 178) => [at('den', 'petbed', x, 292, 'Pet corner', { tap: [x - 18, 284] }), at('toy', 'toy', x + 48, 296, 'Beside the pet corner', { tap: [x + 50, 284] })];
+const floor = at('rug', 'rug', 240, 272, 'Floor', { tap: [300, 270] });
+// stages: name, price, level, and what the room is like by then. The first stage of the Hearth is where everybody starts.
 export const ROOMS = [
-  { id: 'hearth', name: 'Hearth Room', hero: [240, 292], says: 'Four walls, a fire and a door that mostly shuts.', stages: [['Woodcutter\'s Cabin'], ['Timber Hall', 250, 4], ['Great Hall', 900, 10]],
-    slots: [at('window', 'window', 78, 82, 'Left window'), at('mantel', 'wall', 240, 48, 'Above the mantel'), at('wall', 'wall', 402, 84, 'Right wall'), at('light', 'hang', 146, 8, 'Left beam'), at('light2', 'hang', 334, 8, 'Right beam'), at('rug', 'rug', 240, 272, 'Floor'), at('left', 'big', 78, 264, 'Left side'), at('right', 'big', 402, 264, 'Right side'), at('nook', 'small', 164, 252, 'Left of the fire'), at('corner', 'small', 316, 252, 'Right of the fire')] },
-  { id: 'garden', name: 'Garden', hero: [240, 292], says: 'It grows whether or not you talk to it. Talking helps.', stages: [['Wild Patch', 120, 2], ['Cottage Garden', 350, 6], ['Moonlit Terrace', 1000, 12]],
-    slots: [at('tree', 'tree', 78, 254, 'Left tree'), at('tree2', 'tree', 408, 250, 'Right tree'), at('feature', 'feature', 330, 262, 'Centerpiece'), at('post', 'post', 160, 256, 'By the path'), at('bed', 'bed', 104, 290, 'Left bed'), at('bed2', 'bed', 386, 292, 'Right bed'), at('corner', 'small', 172, 288, 'Doorstep')] },
-  { id: 'study', name: 'Study', hero: [240, 292], says: 'Quiet enough to hear yourself think, which takes some getting used to.', stages: [['Attic Study', 300, 5], ['Scholar\'s Study', 550, 9], ['Archmage\'s Library', 1200, 15]],
-    slots: [at('window', 'window', 240, 86, 'Middle window'), at('wall', 'wall', 128, 88, 'Left wall'), at('wall2', 'wall', 352, 88, 'Right wall'), at('light', 'hang', 184, 8, 'Beam'), at('rug', 'rug', 240, 272, 'Floor'), at('left', 'big', 74, 262, 'Left side'), at('right', 'big', 406, 262, 'Right side'), at('nook', 'small', 158, 250, 'Left nook'), at('corner', 'small', 322, 250, 'Right nook')] },
-  { id: 'trophies', name: 'Trophy Hall', hero: [240, 292], says: 'Proof, on pedestals.', stages: [['Trophy Shed', 450, 8], ['Hall of Deeds', 800, 13], ['Hall of Legends', 1600, 20]],
-    slots: [at('one', 'trophy', 62, 204, 'First pedestal'), at('two', 'trophy', 134, 196, 'Second pedestal'), at('three', 'trophy', 346, 196, 'Third pedestal'), at('four', 'trophy', 418, 204, 'Fourth pedestal'), at('wall', 'wall', 98, 82, 'Left wall'), at('middle', 'wall', 240, 80, 'Place of honor'), at('wall2', 'wall', 382, 82, 'Right wall'), at('light', 'hang', 168, 8, 'Left beam'), at('light2', 'hang', 312, 8, 'Right beam'), at('rug', 'rug', 240, 272, 'Floor')] },
-  { id: 'tower', name: 'Stargazer Tower', hero: [240, 292], says: 'As close to the moon as the stairs allow.', stages: [['Watchtower Roof', 700, 12], ['Observatory', 1200, 18], ['Celestial Spire', 2400, 26]],
-    slots: [at('left', 'big', 82, 262, 'Left side'), at('right', 'big', 400, 262, 'Right side'), at('rug', 'rug', 240, 272, 'Floor'), at('nook', 'small', 160, 256, 'Left of the stairs'), at('corner', 'small', 322, 256, 'Right of the stairs'), at('light', 'hang', 120, 30, 'Left arch'), at('light2', 'hang', 360, 30, 'Right arch'), at('honor', 'trophy', 240, 206, 'On the ledge')] },
+  { id: 'hearth', name: 'Hearth Room', hero: [300, 294], stages: [
+    ['Woodcutter\'s Cabin', 0, 1, 'Four walls, a fire and a door that mostly shuts.'], ['Timber Hall', 250, 4, 'Plastered walls, a wide mantel with candles, and a shelf for something you are proud of.'], ['Great Hall', 900, 10, 'Dressed stone, columns and a fire you could roast a bad week over.']],
+    fx: [[['fire-1', 240, 204]], [['fire-2', 240, 202]], [['fire-3', 240, 200]]],
+    slots: [at('window', 'window', 78, 82, 'Left window'), at('mantel', 'wall', 240, 48, 'Above the mantel'), at('wall', 'wall', 402, 84, 'Right wall'), at('light', 'hang', 146, 8, 'Left beam'), at('light2', 'hang', 334, 8, 'Right beam'), floor, at('left', 'big', 80, 264, 'Left side'), at('right', 'big', 416, 264, 'Right side'), at('nook', 'small', 170, 246, 'Left of the fire'), at('corner', 'small', 344, 242, 'Right of the fire'),
+      shelf('ledge', 146, 168, 'Shelf by the window', 2), shelf('ledge2', 338, 168, 'Shelf by the fire', 3), ...den()] },
+  { id: 'garden', name: 'Garden', hero: [240, 294], stages: [
+    ['Wild Patch', 120, 2, 'It grows whether or not you talk to it. Talking helps.'], ['Cottage Garden', 350, 6, 'A picket fence, a stone path, a glasshouse that glows at night, and lights strung up on purpose.'], ['Moonlit Terrace', 1000, 12, 'Marble, wisteria, a pavilion with a golden roof and a castle for a neighbor.']],
+    fx: [[['lamp', 19, 101]], [['lamp', 19, 101], ['lamp', 336, 160]], [['lamp', 19, 101], ['lamp', 340, 168]]], flies: [5, 8, 11], leaves: [2, 3, 4],
+    slots: [at('tree', 'tree', 78, 254, 'Left tree', { tap: [78, 176] }), at('tree2', 'tree', 412, 250, 'Right tree', { tap: [412, 176] }), at('feature', 'feature', 336, 262, 'Centerpiece', { tap: [336, 226] }), at('post', 'post', 172, 244, 'By the path', { tap: [172, 190] }), at('bed', 'bed', 92, 290, 'Left bed', { tap: [78, 276] }), at('bed2', 'bed', 418, 292, 'Right bed', { tap: [430, 272] }), at('corner', 'small', 176, 288, 'Doorstep', { tap: [180, 276] }),
+      at('post2', 'post', 286, 238, 'Across the path', { from: 2, scale: .9 }), at('feature2', 'feature', 134, 262, 'By the left tree', { from: 3, scale: .85, tap: [128, 232] }), at('den', 'petbed', 318, 295, 'Pet corner', { tap: [306, 284] }), at('toy', 'toy', 364, 296, 'Beside the pet corner', { tap: [362, 284] })] },
+  { id: 'study', name: 'Study', hero: [304, 294], stages: [
+    ['Attic Study', 300, 5, 'Quiet enough to hear yourself think, which takes some getting used to.'], ['Scholar\'s Study', 550, 9, 'Green wallpaper, two tall bookcases, and a shelf for the things that matter.'], ['Archmage\'s Library', 1200, 15, 'Books to the ceiling. Some of them have opinions about being borrowed.']],
+    slots: [at('window', 'window', 240, 88, 'Middle window', { scale: 1.5, bare: 'arch' }), at('wall', 'wall', 134, 84, 'Left wall'), at('wall2', 'wall', 348, 84, 'Right wall'), at('light', 'hang', 184, 8, 'Beam'), floor, at('left', 'big', 80, 262, 'Left side'), at('right', 'big', 412, 262, 'Right side'), at('nook', 'small', 172, 246, 'Left nook'), at('corner', 'small', 344, 242, 'Right nook'),
+      shelf('ledge', 134, 174, 'Left shelf', 2), shelf('ledge2', 348, 174, 'Right shelf', 3), ...den(184)] },
+  { id: 'trophies', name: 'Trophy Hall', hero: [240, 294], stages: [
+    ['Trophy Shed', 450, 8, 'Proof, on tree stumps. It is a start.'], ['Hall of Deeds', 800, 13, 'Stone pedestals, a place of honor behind them, and two more plinths up front.'], ['Hall of Legends', 1600, 20, 'Marble and gold. People lower their voices in here without knowing why.']],
+    slots: [at('one', 'trophy', 62, 204, 'First pedestal'), at('two', 'trophy', 134, 196, 'Second pedestal'), at('three', 'trophy', 346, 196, 'Third pedestal'), at('four', 'trophy', 418, 204, 'Fourth pedestal'), at('wall', 'wall', 98, 82, 'Left wall'), at('middle', 'wall', 240, 80, 'Place of honor'), at('wall2', 'wall', 382, 82, 'Right wall'), at('light', 'hang', 168, 8, 'Left beam'), at('light2', 'hang', 312, 8, 'Right beam'), at('rug', 'rug', 240, 272, 'Floor'),
+      at('five', 'trophy', 98, 270, 'Front left plinth', { from: 2, stand: 'plinth', scale: .9 }), at('six', 'trophy', 382, 270, 'Front right plinth', { from: 2, stand: 'plinth', scale: .9 }), at('wall3', 'wall', 42, 84, 'Far left wall', { from: 3, scale: .7 }), at('wall4', 'wall', 438, 84, 'Far right wall', { from: 3, scale: .7 })] },
+  { id: 'tower', name: 'Stargazer Tower', hero: [300, 294], stages: [
+    ['Watchtower Roof', 700, 12, 'As close to the moon as the stairs allow.'], ['Observatory', 1200, 18, 'Proper columns, banners, and more of the ledge to put things on.'], ['Celestial Spire', 2400, 26, 'The sky has noticed you. It sent lights, and a few islands.']],
+    slots: [at('left', 'big', 86, 262, 'Left side'), at('right', 'big', 408, 262, 'Right side'), floor, at('nook', 'small', 172, 250, 'Left of the stairs'), at('corner', 'small', 346, 246, 'Right of the stairs'), at('light', 'hang', 120, 30, 'Left arch'), at('light2', 'hang', 360, 30, 'Right arch'), at('honor', 'trophy', 224, 206, 'On the ledge'),
+      at('honor2', 'trophy', 366, 206, 'On the ledge, right', { from: 2, scale: .9, tap: [384, 168] }), at('honor3', 'trophy', 132, 206, 'On the ledge, left', { from: 3, scale: .9, tap: [126, 170] }), ...den(182)] },
 ];
 
 const d = (id, kind, name, rarity, price, x = {}) => ({ id: 'dec-' + id, kind, name, rarity, price, level: 1, ...x });
@@ -40,14 +56,30 @@ export const DECOR = [
   free('bed-daisy', 'bed', 'Daisy Patch'), d('bed-herbs', 'bed', 'Kitchen Herbs', 'common', 50), d('bed-pumpkin', 'bed', 'Pumpkin Patch', 'uncommon', 110), d('bed-rose', 'bed', 'Rose Bed', 'uncommon', 160), d('bed-moon', 'bed', 'Moonflowers', 'rare', 300, { level: 7, ...lit('#b8c8ff', 60, -14) }),
   d('gnome', 'feature', 'Garden Gnome', 'common', 55, { desc: 'He has seen things. Mostly slugs.' }), d('bench', 'feature', 'Garden Bench', 'common', 85), d('bath', 'feature', 'Bird Bath', 'uncommon', 130), d('well', 'feature', 'Wishing Well', 'rare', 290), d('fountain', 'feature', 'Tiered Fountain', 'epic', 620, { level: 9 }), won('hive', 'feature', 'Honey Hives', 'uncommon', { stat: 'community', level: 8 }),
   d('post-torch', 'post', 'Garden Torch', 'common', 45, lit('#ff9a3c', 60, -72)), d('post-lamp', 'post', 'Lamp Post', 'uncommon', 125, lit('#ffc24d', 80, -92)), d('post-fire', 'post', 'Firefly Jar on a Stump', 'uncommon', 140, lit('#d8ff8a', 56, -34)),
+  // Framed memories, and the gear you own on a plaque. own: hangs here once that item is yours.
+  won('frame-first', 'wall', 'Framed First Step', 'common', { achievement: 'first' }, { desc: 'One boot print. The rest of the road came after.' }), won('frame-dawns', 'wall', 'Thirty Sunrises, Framed', 'epic', { achievement: 'days30' }), won('frame-stone', 'wall', 'Carved in Stone', 'epic', { achievement: 'twofifty' }),
+  ...[['acc-sword', 'Sword on a Plaque', 'uncommon'], ['acc-bow', 'Bow on a Plaque', 'uncommon'], ['set-royal-rapier', 'Rapier on a Plaque', 'rare'], ['set-shadow-lantern', 'Lantern of Small Hours, Displayed', 'rare'], ['set-star-staff', 'Staff of the Small World, Displayed', 'epic'], ['journey-inferno', "Inferno's Edge, Displayed", 'legendary']].map(([own, name, rarity]) => won('arms-' + own, 'wall', name, rarity, { own }, { desc: 'A copy for the wall. You can still carry yours.', ...(own === 'journey-inferno' ? lit('#ff9a3c', 56) : {}) })),
+  d('statue-knight', 'small', 'Little Stone Knight', 'uncommon', 135, { desc: 'Guards the snacks.' }), d('statue-owl', 'small', 'Marble Owl', 'rare', 240, { level: 4 }), d('statue-dragon', 'small', 'Jade Dragon', 'epic', 480, { level: 9 }),
+  d('plant-bell', 'small', 'Moonbell in a Pot', 'uncommon', 115, lit('#a9c6ff', 50, -34)), d('plant-snap', 'small', 'Polite Flytrap', 'uncommon', 125, { desc: 'Chews with its mouth closed.' }), d('plant-bonsai', 'small', 'Hundred Year Bonsai', 'rare', 260, { level: 4 }), d('bed-ring', 'bed', 'Fairy Ring', 'rare', 270, { level: 6, ...lit('#8ff0d0', 64, -12) }), d('tree-willow', 'tree', 'Lantern Willow', 'epic', 560, { level: 10, ...lit('#ffd98a', 90, -80) }),
+  d('hang-flies', 'hang', 'Jars of Fireflies', 'uncommon', 145, lit('#d8ff8a', 74, 36)), d('lamp-paper', 'small', 'Paper Floor Lantern', 'common', 55, lit('#ffb86a', 54, -22)), d('post-rune', 'post', 'Rune Stone Light', 'rare', 280, { level: 7, ...lit('#8fd3ff', 70, -40) }),
+  d('fountain-shell', 'feature', 'Shell Fountain', 'uncommon', 185), d('fountain-dragon', 'feature', 'Dragon Fountain', 'legendary', 980, { level: 14, ...lit('#8fe6ff', 70, -40) }),
+  // Named for a season, and here all year.
+  d('season-spring', 'wall', 'Blossom Wreath', 'uncommon', 105), d('season-summer', 'small', 'Sunflowers in a Jug', 'common', 60), d('season-harvest', 'small', 'Harvest Lantern', 'uncommon', 120, { desc: 'Grins all year. Nobody has asked it to stop.', ...lit('#ff9a3c', 54, -18) }), d('season-winter', 'tree', 'Candlelit Pine', 'rare', 330, { level: 5, ...lit('#ffd98a', 84, -64) }),
+  // For the pet corner. sit: how far above the floor a pet rests.
+  d('petbed-basket', 'petbed', 'Wicker Basket', 'common', 50, { sit: 7 }), d('petbed-cushion', 'petbed', 'Velvet Cushion', 'uncommon', 120, { sit: 11 }), d('petbed-nest', 'petbed', 'Nest of Good Sticks', 'rare', 230, { sit: 10 }), d('petbed-cloud', 'petbed', 'Borrowed Cloud', 'epic', 480, { level: 8, sit: 13, ...lit('#cfe6ff', 60, -12) }),
+  d('toy-yarn', 'toy', 'Ball of Yarn', 'common', 30), d('toy-ball', 'toy', 'Bouncy Ball', 'common', 35), d('toy-bone', 'toy', 'Bone of Legend', 'uncommon', 80), d('toy-mouse', 'toy', 'Clockwork Mouse', 'uncommon', 110), d('toy-orb', 'toy', 'Chasing Star', 'rare', 220, { level: 4, ...lit('#ffe58a', 34, -12) }),
 ];
 // Where a kind may stand. A trophy also fits among the small things, and small things among the trophies' neighbors.
 export const FITS = { small: ['small', 'trophy'], trophy: ['trophy', 'small'] };
+// How large a piece is next to a hero. Beds are for lying in.
+const SIZE = { 'bed-straw': 1.36, 'bed-oak': 1.32, 'bed-canopy': 1.18, 'shelf-books': 1.14, desk: 1.12, table: 1.12, armchair: 1.04, loom: 1.06, gnome: .8, duck: .82, 'tro-rock': .74, 'tro-fun': .86, 'tro-ten': 1.1 };
+export const sizeOf = (slot, c) => (SIZE[c.id.slice(4)] ?? 1) * (slot.scale ?? 1);
+export const slotsAt = (room, stage) => ROOM[room].slots.filter(x => (x.from ?? 1) <= stage);
 export const fits = (slot, c) => (FITS[slot.kind] ?? [slot.kind]).includes(c.kind);
 
 // Rooms and their larger stages are bought once, like any item. Their ids go through the same till: 'hold-garden', 'hold-garden-2'.
 export const stageId = (room, n) => n === 1 ? `hold-${room}` : `hold-${room}-${n}`;
-export const STAGES = ROOMS.flatMap(r => r.stages.map(([name, price = 0, level = 1], i) => ({ id: stageId(r.id, i + 1), kind: 'room', room: r.id, stage: i + 1, name, price, level, ...(i ? { needs: stageId(r.id, i) } : {}), rarity: ['uncommon', 'rare', 'epic'][i] })));
+export const STAGES = ROOMS.flatMap(r => r.stages.map(([name, price, level, says], i) => ({ says, id: stageId(r.id, i + 1), kind: 'room', room: r.id, stage: i + 1, name, price, level, ...(i ? { needs: stageId(r.id, i) } : {}), rarity: ['uncommon', 'rare', 'epic'][i] })));
 export const HOLD = Object.fromEntries([...DECOR, ...STAGES].map(c => [c.id, c]));
 export const ROOM = Object.fromEntries(ROOMS.map(r => [r.id, r]));
 // What a new player finds already standing.

@@ -1,4 +1,5 @@
 // Pieces shared by every screen: progress bars, category emblems, hero figures and item pictures.
+import { BY_ID } from '../data/cosmetics.js';
 import { CATEGORIES } from '../data/activities.js';
 import { ACHIEVEMENTS } from '../data/progression.js';
 import { TIER } from '../data/paths.js';
@@ -30,7 +31,7 @@ export const figure = (p, label = `${esc(p.name)}'s hero`, more = {}) => scene(p
 export const rarityTag = r => `<span class="rtag k-${r}">${RARITIES[r].name}</span>`;
 
 // One sentence for every way something can be unlocked.
-export const need = r => r.tiers ? `Finish ${plural(r.tiers, 'tier')} on any Paths` : r.set ? `Collect the whole ${SETS[r.set].name} set` : r.referral ? `Invite ${plural(r.referral, 'friend')} who start${r.referral === 1 ? 's' : ''} playing` : r.together ? `Finish ${plural(r.together, 'Fellowship challenge')}` : r.collect ? `Collect ${r.collect}% of all items` : r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
+export const need = r => r.own ? `Own ${BY_ID[r.own].name}` : r.tiers ? `Finish ${plural(r.tiers, 'tier')} on any Paths` : r.set ? `Collect the whole ${SETS[r.set].name} set` : r.referral ? `Invite ${plural(r.referral, 'friend')} who start${r.referral === 1 ? 's' : ''} playing` : r.together ? `Finish ${plural(r.together, 'Fellowship challenge')}` : r.collect ? `Collect ${r.collect}% of all items` : r.journey ? `Claim it on day ${r.day} of the ${JOURNEY[r.journey].name}` : r.achievement ? `Earn "${ACH[r.achievement].name}"` : r.stat ? `Reach ${CATEGORIES[r.stat].stat} ${r.level}` : `Reach hero level ${r.level}`;
 export const more = (act, left) => left > 0 ? `<button class="btn" data-act="${act}">Show more (${left})</button>` : '';
 
 // Where a deed's coins came from: "5 for the deed, 10 for The First Step".

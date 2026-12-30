@@ -136,8 +136,9 @@ function shutEyes(c, spec, still) {
 }
 
 // The last finished picture of the player's own hero for each kind of frame. While new artwork is on its way, the new canvas shows
-// that one, so the hero never vanishes between two outfits. It steps aside only when the new picture is complete.
-const finished = new Map(), frameOf = (c, spec) => spec.rich && !spec.solo && !c.closest('.hero-card, #cast') ? (spec.view[3] > 500 ? 'whole' : spec.view.join()) : null;
+// that one, so the hero never vanishes between two outfits. It steps aside only when the new picture is complete. Pictures that show
+// something by name never borrow: an old item under a new name would be a lie, so they say that they are loading.
+const finished = new Map(), frameOf = (c, spec) => spec.rich && !spec.solo && !c.closest('.hero-card, #cast, .preview, .setpic, .roomview, [data-item]') ? (spec.view[3] > 500 ? 'whole' : spec.view.join()) : null;
 function borrow(c, spec, z) {
   const old = c.stale === undefined && finished.get(frameOf(c, spec)); if (!old) return; c.stale = false;
   const pick = l => l.slot !== 'aura', paths = filesOf(layersOf(old.who, old.eq).filter(pick)); if (!paths.every(loaded)) return;
