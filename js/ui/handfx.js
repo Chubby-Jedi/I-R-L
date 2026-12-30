@@ -39,7 +39,7 @@ export function sparks(g, base, fx, t, long, tones, at, spots, hand) {
   } else if (fx === 'clang') {
     const k = (t - 335) / 330; if (k > 0 && k < 1) for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + .3, r = 44 + 34 * (1 - (1 - k) ** 2); dot(g, x + Math.cos(a) * r, y + 40 + Math.sin(a) * r, i % 2 ? 5 : 4, tone(i), 1.5 * (1 - k)); }
   } else if (fx === 'paint') {
-    if (t > 320) for (let ago = 0; ago < 620; ago += 22) { if (t - ago < 320 || t - ago > 1420) continue; const [a, b] = spots(ago), k = 1 - ago / 620, s = 13 * Math.sqrt(k); dot(g, a, b + Math.sin((t - ago) / 75) * 12, s, tones[Math.floor((t - ago) / 270) % tones.length], Math.min(1, k * 2)); }
+    if (t > 320) for (let ago = 0; ago < 620; ago += 12) { if (t - ago < 320 || t - ago > 1420) continue; const [a, b] = spots(ago), k = 1 - ago / 620, s = 13 * Math.sqrt(k), Y = b + Math.sin((t - ago) / 75) * 12, color = tones[Math.floor((t - ago) / 270) % tones.length], solid = Math.min(1, k * 2); dot(g, a, Y, s * .72, color, solid); g.fillRect(a - s / 2, Y - s * .22, s, s * .44); g.fillRect(a - s * .22, Y - s / 2, s * .44, s); }
   } else if (fx === 'shot') {
     const k = (t - 805) / 330; if (k > 0 && k < 1) { const a = -.42, r = 40 + k * 230, c = Math.cos(a), s = Math.sin(a), [gx, gy] = hand; for (let i = 0; i < 12; i++) dot(g, gx + c * (r - i * 9), gy + s * (r - i * 9), i ? 5 - i * .28 : 8, tones[i < 3 ? 0 : 1], (1 - i / 12) * 2 * (1 - k)); }
   }
