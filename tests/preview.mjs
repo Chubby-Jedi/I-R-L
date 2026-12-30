@@ -13,7 +13,7 @@ async function hero(race,extra={},init){const c=await b.newContext({...D});c.set
  await p.goto(url+'#shop');await p.reload();await p.locator('#shop-list').waitFor();return p}
 const save=p=>p.evaluate(()=>(localStorage.getItem('irl.save3')??localStorage.getItem('irl.save')));const pic=p=>p.evaluate(()=>document.querySelector('dialog .preview canvas.hero, dialog canvas.hero')?.toDataURL());
 const ready=p=>p.waitForFunction(()=>document.querySelector('dialog[open] canvas.hero')?.dataset.ready==='');
-const shut=p=>p.evaluate(()=>document.querySelector('dialog[open]')?.close());const find=async(p,id)=>{await p.fill('#shop-q',BY_ID[id].name);const t=p.locator(`#shop-list [data-act=try][data-id=${id}]`).first();await t.waitFor();await t.dispatchEvent('click');const l=p.locator(`.fitting [data-act=view][data-id=${id}]`);await l.waitFor();return l};
+const shut=p=>p.evaluate(()=>document.querySelector('dialog[open]')?.close());const find=async(p,id)=>{await p.fill('#shop-q',BY_ID[id].name);const t=p.locator(`#shop-list [data-act=try][data-id=${id}]`).first();await t.waitFor();if(await t.getAttribute('aria-pressed')!=='true')await t.dispatchEvent('click');const l=p.locator(`.fitting [data-act=view][data-id=${id}]`);await l.waitFor();return l};
 const see=async(p,id)=>{const l=await find(p,id);await l.tap();await ready(p);await p.waitForTimeout(120);const r=await pic(p);await shut(p);await p.waitForTimeout(520);return r};
 // How much of the item's own drawing is on screen, by comparing with a hero wearing neither: read from the finished picture.
 const mask=async low=>low.map(([r,id,got,full])=>[r,id,got/full]);

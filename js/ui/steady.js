@@ -27,7 +27,8 @@ const QUICK = 450, NEAR = 32, SETTLED = 400;
 const BLINK = 250; // nobody aims and presses sooner than this, so such a tap was meant for what was there before
 export const SPENDS = ['buy', 'fitpay', 'petbuy', 'holdbuild'];
 let last = null, settledAt = -Infinity, openedAt = -Infinity, went = new Set();
-export const opened = () => { openedAt = performance.now(); };
+// A page counts as open from the moment it can be seen, which on a slow phone is well after it was asked for.
+export const opened = () => { const now = openedAt = performance.now(); requestAnimationFrame(() => requestAnimationFrame(() => { if (openedAt === now) openedAt = performance.now(); })); };
 // ids: the rows that are somewhere else now. A tap on a row that stayed put is always meant for it.
 export const settled = ids => { settledAt = performance.now(); went = new Set(ids); };
 // True for a tap in the same place as the one just before it.
@@ -38,9 +39,9 @@ let downAt = -Infinity, waiting = null; const HELD = 4000;
 export const isPressed = () => performance.now() - downAt < HELD;
 export const afterPress = fn => { waiting = fn; };
 function lift() { downAt = -Infinity; const fn = waiting; waiting = null; fn?.(); }
-addEventListener('pointerdown', e => { if (e.isPrimary !== false) { downAt = performance.now(); pressed = { el: e.target.closest?.('[data-act]'), x: e.clientX, y: e.clientY }; } }, true);
+addEventListener('pointerdown', e => { if (e.isPrimary !== false) { downAt = performance.now(); fingerAt = e.timeStamp || downAt; pressed = { el: e.target.closest?.('[data-act]'), x: e.clientX, y: e.clientY }; } }, true);
 // When the page shifts by a hair between press and release, the browser hands the click to whatever holds both places. It was still meant for the button.
-let pressed = null;
+let pressed = null, fingerAt = -Infinity;
 export function aimedAt(e) {
   const hit = e.target.closest('[data-act]'), p = pressed; pressed = null; if (hit || !e.detail) return hit;
   return p?.el?.isConnected && !p.el.disabled && e.target.contains(p.el) && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 12 ? p.el : null;
@@ -60,6 +61,7 @@ export function stray(e, key, pays, commits, row) {
   else last = { t, key, x: e.clientX, y: e.clientY };
   // Something that spends or changes clothes ignores a tap nobody could have aimed, and the rest of a double tap in one place.
   // A tap aimed somewhere else counts at once: it is how a quick player answers a question.
-  if (commits && (t - openedAt < BLINK || near && t - openedAt < QUICK)) return noted(key, near ? 'double tap' : 'too soon', t - openedAt);
+  const aimed = t - fingerAt < HELD ? Math.min(t, fingerAt) : t; // when the finger went down, not when the page got around to it
+  if (commits && (aimed - openedAt < BLINK || near && t - openedAt < QUICK)) return noted(key, near ? 'double tap' : 'too soon', t - openedAt);
   return pays && t - settledAt < SETTLED && went.has(row) && noted(key, 'moved', t - settledAt); // this row moved under the finger an instant before the tap
 }

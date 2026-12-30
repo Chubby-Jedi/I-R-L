@@ -131,18 +131,24 @@ function sheenMask(c, spec, still) {
   const great = greatIn(spec.eq), out = [], z = Math.min(c.zoom, 1), all = l => still(l) || l.slot === 'held', whole = new Uint32Array(pixels(spec.who, spec.eq, { pick: all }, spec.view, z).data.buffer);
   for (const [slot, id] of great) {
     const image = pixels(spec.who, spec.eq, { pick: l => l.slot === slot }, spec.view, z), px = new Uint32Array(image.data.buffer); let any = 0; for (let i = 0; i < px.length; i++) if (px[i] && px[i] === whole[i]) any++; else px[i] = 0;
-    if (any) { const s = surface(image.width, image.height); s.getContext('2d').putImageData(image, 0, 0); out.push([s, GREAT[BY_ID[id].rarity]]); }
+    if (any) out.push(bands(px, image.width, image.height, GREAT[BY_ID[id].rarity]));
   }
   return out;
 }
-let glass = null;
+// Every step of the light is one small picture, cut to what it covers, made once. Showing a step is then a single copy.
+function bands(px, w, h, colors) {
+  const u = Math.max(2, Math.round(h / 150)), wide = Math.max(1, Math.round(h * .05 / u)) * u, tone = colors.map(c => (255 << 24 | parseInt(c.slice(5, 7), 16) << 16 | parseInt(c.slice(3, 5), 16) << 8 | parseInt(c.slice(1, 3), 16)) >>> 0);
+  return Array.from({ length: SHEEN_STEPS }, (_, step) => {
+    const at = (step + .5) / SHEEN_STEPS * (w + h), hits = []; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (let y = 0; y < h; y++) { const row = Math.floor(y / u) * u; for (let i = 0; i < colors.length; i++) { const from = Math.round((at - row - i * h * .05) / u) * u; for (let x = Math.max(0, from); x < Math.min(w, from + wide); x++) if (px[y * w + x]) { hits.push(x, y, tone[i]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } }
+    if (!hits.length) return null; const s = surface(x1 - x0 + 1, y1 - y0 + 1), g = s.getContext('2d'), image = g.createImageData(s.width, s.height), out = new Uint32Array(image.data.buffer);
+    for (let i = 0; i < hits.length; i += 3) out[(hits[i + 1] - y0) * s.width + hits[i] - x0] = hits[i + 2]; g.putImageData(image, 0, 0); return [s, x0, y0];
+  });
+}
 function sheen(g, c, step, k) {
-  for (const [mask, colors] of c.great) {
-    const w = mask.width, h = mask.height, u = Math.max(2, Math.round(h / 150)); glass ??= surface(1, 1); if (glass.width !== w || glass.height !== h) { glass.width = w; glass.height = h; }
-    const s = glass.getContext('2d'); s.globalCompositeOperation = 'source-over'; s.clearRect(0, 0, w, h); const at = (step + .5) / SHEEN_STEPS * (w + h);
-    for (let y = 0; y < h; y += u) colors.forEach((color, i) => { s.fillStyle = color; s.fillRect(Math.round((at - y - i * h * .05) / u) * u, y, Math.round(h * .05 / u) * u, u); });
-    s.globalCompositeOperation = 'destination-in'; s.drawImage(mask, 0, 0); g.globalAlpha = .42; g.globalCompositeOperation = 'lighter'; g.drawImage(glass, 0, 0, w, h, 0, 0, w * k, h * k); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-  }
+  g.globalAlpha = .42; g.globalCompositeOperation = 'lighter';
+  for (const steps of c.great) if (steps[step]) { const [s, x, y] = steps[step]; g.drawImage(s, 0, 0, s.width, s.height, x * k, y * k, s.width * k, s.height * k); }
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
 }
 // A tap on the hero swings what they hold. The fast part leaves smear frames behind the weapon, and nothing else blurs.
 const SWING = 480, GRIP = [401, 402], ANGLES = [0, -.12, -.24, -.3, -.32, 0, .34, .5, .52, .44, .3, .18, .08, .02, 0];
