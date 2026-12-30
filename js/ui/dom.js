@@ -75,6 +75,22 @@ export function stampCheck(from, color) {
   fly(ring, [{ transform: `${at} scale(.5)`, opacity: 1 }, { transform: `${at} scale(1.5)`, opacity: 0 }], { duration: 420, easing: 'ease-out' });
   fly(mark, [{ transform: `${at} scale(1.9) rotate(-16deg)`, opacity: 0 }, { transform: `${at} scale(.92) rotate(3deg)`, opacity: 1, offset: .35 }, { transform: `${at} scale(1)`, opacity: 1, offset: .7 }, { transform: `${at} scale(.8)`, opacity: 0 }], { duration: 620, easing: 'ease-out' });
 }
+// Every category answers a finished deed in its own way: hearts for friends, leaves on the road, embers at home. [shape, how many, how far sideways, how far up, turns]
+const FLOURISH = { home: ['ember', 9, 34, 74, 0], health: ['bolt', 7, 62, 34, 0], growth: ['page', 6, 48, 62, 1], work: ['cog', 5, 52, 46, 2], self: ['ray', 8, 58, 58, 0], social: ['heart', 6, 44, 70, 0], creative: ['drop', 9, 60, 48, 0], finance: ['clover', 6, 46, 54, 1], explore: ['leaf', 7, 78, 40, 2], community: ['star', 7, 56, 56, 1], fun: ['note', 6, 40, 78, 0] };
+export function flourish(from, cat, color) {
+  if (still() || !from) return; const [name, n, wide, up, spin] = FLOURISH[cat] ?? FLOURISH.community, [x, y] = middle(from);
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement('i'), a = Math.PI * (i + .5) / n, dx = Math.cos(a) * wide * (.7 + Math.random() * .5), dy = -Math.sin(a) * up * (.6 + Math.random() * .6), to = (k, more = '') => `translate(${inside(x + dx * k - 6, 0, innerWidth - 14)}px,${y + dy * k - 6}px) ${more}`;
+    el.className = `fl fl-${name}`; el.style.color = i % 3 === 2 ? '#fff6dc' : color;
+    fly(el, [{ transform: to(0, 'scale(.2)'), opacity: 0 }, { transform: to(.7, `scale(1) rotate(${spin * 120}deg)`), opacity: 1, offset: .35, easing: 'ease-out' }, { transform: to(1.1, `scale(.5) rotate(${spin * 300}deg)`), opacity: 0 }], { duration: 640 + Math.random() * 320 });
+  }
+}
+// The XP goes where XP goes: a few motes of light run from the button to the level bar, which flashes when they arrive.
+export function xpTrail(from) {
+  const bar = $('#top .bar'); if (still() || !from || !bar) return; const r = bar.getBoundingClientRect(), i = bar.querySelector('i'), [x, y] = middle(from), tx = i ? i.getBoundingClientRect().right : r.left, ty = r.top + r.height / 2;
+  for (let k = 0; k < 5; k++) { const el = document.createElement('i'), side = (k - 2) * 26; el.className = 'xpmote'; fly(el, [{ transform: `translate(${x}px,${y}px) scale(.3)`, opacity: 0 }, { transform: `translate(${inside(x + side, 4, innerWidth - 10)}px,${y - 34}px) scale(1.2)`, opacity: 1, offset: .3, easing: 'cubic-bezier(.5,0,.8,.4)' }, { transform: `translate(${tx}px,${ty}px) scale(.6)`, opacity: .9 }], { duration: 560 + k * 60 }); }
+  setTimeout(() => $('#top .bar')?.animate([{ filter: 'brightness(2.2)' }, { filter: 'none' }], { duration: 420 }), 580);
+}
 // A few small coins hop out of the button and land in the purse, and one short line beside the button says what it paid.
 // Everything stays inside the screen, under the top bar, and off the button itself, so the next tap is never aimed at a moving number.
 export function coinBurst(from, amount, gains) {

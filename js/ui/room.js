@@ -24,6 +24,9 @@ function piece(slot, id, extra = '') {
 const fixed = (name, slot, z) => `<img class="placed" src="${holdArt(name)}" alt="" style="${put(slot.x, slot.y, FIXED_BOX[name], z)}">`;
 // What belongs to the room itself: its shelves and plinths, and what a place shows while nothing stands there.
 const built = (slot, stage, full) => (slot.stand ? fixed(`stand-${slot.stand}-${stage < 3 ? 'a' : 'b'}`, slot, slot.stand === 'shelf' ? 2 : depth(slot)) : '') + (slot.bare && !full ? fixed(`bare-${slot.bare}-${stage}`, slot, 2) : '');
+// Light falls through a window onto the floor, and polished floors show who stands on them, unless a rug lies there.
+const SHAFT = { hearth: '#ffd9a0', study: '#a9c4ff', trophies: '#c9b6ff' }, POLISHED = { hearth: [3], study: [3], trophies: [3], tower: [2, 3] };
+const shaft = (r, places, placed) => places.filter(x => x.kind === 'window' && placed[x.id]).map(x => `<i class="shaft" style="--g:${SHAFT[r.id] ?? '#a9c4ff'};left:${pc(x.x - 26, W)};top:${pc(x.y - 24, H)};height:${pc(H - x.y + 18, H)}"></i>`).join('');
 const some = (n, f) => Array.from({ length: n ?? 0 }, (_, i) => f(i, (i * 61 + 17) % 100, (i * 37 + 9) % 100)).join('');
 function life(r, stage) {
   const lights = (r.fx?.[stage - 1] ?? []).map(([id, x, y]) => id === 'lamp' ? shine(x, y, '#ffc24d', 30, 4, 'slow') : moving(id, x, y, 2) + shine(x, y - 26, '#ff8a2c', 74, 4)).join('');
@@ -39,6 +42,7 @@ export const emptyRoom = (room, stage) => { const r = ROOM[room]; return `${room
 // who: whose hero stands in the room, or null. trying: the place whose piece is only being tried on.
 export function roomView(room, stage, placed, { who = null, label = '', trying = '', over = '', cls = '' } = {}) {
   const r = ROOM[room], places = slotsAt(room, stage), things = places.filter(x => HOLD[placed[x.id]]), names = things.map(x => HOLD[placed[x.id]].name), pet = atRest(r, stage, placed, who);
-  return `<div class="roomview ${cls}" role="group" aria-label="${esc(label || r.name)}${names.length ? `. ${esc(names.join(', '))}` : ''}">${roomPicture(room, stage)}${life(r, stage)}${places.map(x => built(x, stage, !!placed[x.id])).join('')}${things.map(x => piece(x, placed[x.id], trying === x.id ? 'trying' : '')).join('')}
+  const mirror = POLISHED[room]?.includes(stage) && !places.some(x => x.kind === 'rug' && placed[x.id]);
+  return `<div class="roomview g-${room} ${mirror ? 'polished' : ''} ${cls}" role="group" aria-label="${esc(label || r.name)}${names.length ? `. ${esc(names.join(', '))}` : ''}">${roomPicture(room, stage)}${life(r, stage)}${places.map(x => built(x, stage, !!placed[x.id])).join('')}${things.map(x => piece(x, placed[x.id], trying === x.id ? 'trying' : '')).join('')}${shaft(r, places, placed)}
   ${who ? `<div class="dweller" style="left:${pc(r.hero[0], W)};top:${pc(r.hero[1], H)}">${hero(lookOf(who), { ...who.equipped, background: null, ...(pet ? { pet: null } : {}) }, { label: `${esc(who.name)}'s hero`, rich: true, light: r.id })}</div>${pet}` : ''}${over}</div>`;
 }

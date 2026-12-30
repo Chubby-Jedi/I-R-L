@@ -144,6 +144,14 @@ function sheen(g, c, step, k) {
     s.globalCompositeOperation = 'destination-in'; s.drawImage(mask, 0, 0); g.globalAlpha = .42; g.globalCompositeOperation = 'lighter'; g.drawImage(glass, 0, 0, w, h, 0, 0, w * k, h * k); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
 }
+// A tap on the hero swings what they hold. The fast part leaves smear frames behind the weapon, and nothing else blurs.
+const SWING = 480, GRIP = [401, 402], ANGLES = [0, -.12, -.24, -.3, -.32, 0, .34, .5, .52, .44, .3, .18, .08, .02, 0];
+function swung(g, s, step, v, small, k) {
+  const at = ANGLES[Math.min(step, ANGLES.length - 1)], was = ANGLES[Math.max(0, step - 1)], fast = Math.abs(at - was) > .2, x = (GRIP[0] - v[0]) * small * k, y = (GRIP[1] - v[1]) * small * k;
+  const turn = (a, alpha) => { g.save(); g.globalAlpha = alpha; g.translate(x, y); g.rotate(a); g.translate(-x, -y); g.drawImage(s, 0, 0, s.width, s.height, 0, 0, s.width * k, s.height * k); g.restore(); };
+  if (fast) for (let i = 0; i < 5; i++) turn(was + (at - was) * i / 5, .1 + i * .09); turn(at, 1);
+}
+export function swingHeld(c) { if (c?.held && !(performance.now() - c.swungAt < SWING)) c.swungAt = performance.now(); }
 function strip(g, path, frame, v, z) {
   const f = read(path); if (!f?.img) return;
   const fw = frameWidth(path); g.drawImage(f.img, fw * frame, 0, fw, f.h, (CANVAS.center - fw / 2 - v[0]) * z, -v[1] * z, fw * z, f.h * z);
@@ -180,7 +188,8 @@ function paint(c) {
   if (aura && !loaded(aura)) read(aura, c); if (spec.fx) for (const p of FX) read(p, c);
   const now = performance.now(), arm = held && files.get(held); if (arm) c.spin = Math.max(1, Math.floor(arm.w / WIDE)); const spin = held ? c.spin ?? 1 : 1;
   const pet = spec.rich && (!spec.solo || spec.solo === 'pet') && spec.eq.pet; // a pet moves by itself, so it and the weapon in front of it are kept apart from the hero
-  const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && (spin > 1 || pet)) && !(l.slot === 'pet' && pet);
+  const apart = spec.rich && !spec.solo && held && v[3] > 500; // a weapon that can be swung is kept apart too
+  const still = l => alone(l) && l.slot !== 'aura' && !(l.slot === 'held' && (spin > 1 || pet || apart)) && !(l.slot === 'pet' && pet);
   if (fresh) {
     release(c); const part = filesOf(layersOf(spec.who, spec.eq).filter(alone)).some(p => files.get(p) === null); c.toggleAttribute('data-missing', part);
     if (!spec.solo && !filesOf(layersOf(spec.who, spec.eq)).filter(p => ['body', 'head'].includes(standinFor(p))).every(p => read(p))) throw new Error('no body yet'); // never a hero without a head
@@ -195,7 +204,7 @@ function paint(c) {
     }
     c.body = stamp(spec.who, spec.eq, { pick: still }, v, z, spec.light); c.shut = null; c.great = null; c.shines = v[3] > 500 && greatIn(spec.eq).length > 0; c.pet = pet ? [] : null; if (pet) petFrame(c, spec, 0);
     // An animated weapon is painted over the finished hero, so it works with every body and outfit.
-    c.held = spin > 1 || pet && held ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z, spec.light)) : null;
+    c.held = spin > 1 || held && (pet || apart) ? Array.from({ length: spin }, (_, frame) => stamp(spec.who, spec.eq, { frame, pick: weapon }, v, z, spec.light)) : null;
     c.born ??= now; c.last = '';
   }
   const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -205,14 +214,16 @@ function paint(c) {
   const glow = aura && files.get(aura), count = glow ? Math.max(1, Math.floor(glow.w / WIDE)) : 1;
   const felt = c.pet && mood && now - mood.at < MOOD_FOR && (!mood.pet || mood.pet === pet) ? mood : null, { pose, puff } = c.pet && !calm ? petPose(pet, now - c.born, felt?.kind, felt && now - felt.at) : { pose: [0, 0, 0, 0, 0, 0], puff: 0 }, limb = c.pet && !calm ? petLimb(pet, now - c.born, felt?.kind, felt && now - felt.at) : 0, air = c.pet && !calm && hasAir(pet) ? Math.floor((now - c.born) / 90) : 0, sign = felt ? calm ? 3 : Math.floor((now - felt.at) / 90) : -1;
   const gleam = c.shines && !calm && graphics() !== 'low' ? sheenAt(now - c.born) : -1; if (gleam >= 0) c.great ??= sheenMask(c, spec, still);
-  const key = `${gleam}|${pose}|${limb}|${air}|${puff}|${sign}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
+  const swing = c.swungAt && !calm && now - c.swungAt < SWING ? Math.floor((now - c.swungAt) / 34) : -1;
+  const key = `${swing}|${gleam}|${pose}|${limb}|${air}|${puff}|${sign}|${beat % count}|${beat % spin}|${breath}|${wink}|${Math.min(fx, FX_FRAMES)}|${!!glow}`; if (c.last === key) return; c.last = key;
   const g = pen(c, z); g.clearRect(0, 0, c.width, c.height);
   if (aura) strip(g, aura, beat % count, v, z);
   if (fx < FX_FRAMES) strip(g, FX[0], fx, v, z);
   shadow(g, spec, z);
   const small = Math.min(z, 1), k = z / small, split = Math.round((WAIST - v[1]) * small), dip = Math.max(1, Math.round(2 * z));
   for (const s of [wink ? c.shut : c.body, c.pet && petFrame(c, spec, limb), c.held?.[beat % c.held.length]]) if (s) {
-    if (c.pet?.includes(s)) movePet(g, s, pet, pose, puff, sign, felt?.kind, v, small, k, dip, air && petAir(pet, air * 90));
+    if (swing >= 0 && c.held?.includes(s)) swung(g, s, swing, v, small, k);
+    else if (c.pet?.includes(s)) movePet(g, s, pet, pose, puff, sign, felt?.kind, v, small, k, dip, air && petAir(pet, air * 90));
     else if (breath && split > 0 && split < s.height) { g.drawImage(s, 0, split, s.width, s.height - split, 0, split * k, s.width * k, (s.height - split) * k); g.drawImage(s, 0, 0, s.width, split, 0, dip, s.width * k, split * k); } // breathing in moves the chest a touch
     else g.drawImage(s, 0, 0, s.width, s.height, 0, breath ? dip : 0, s.width * k, s.height * k);
   }

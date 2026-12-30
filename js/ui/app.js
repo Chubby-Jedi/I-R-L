@@ -23,7 +23,7 @@ import * as fel from './fellowship.js';
 import { createDemoSocial } from '../social/demo.js';
 import { shares } from '../social/privacy.js';
 import { praise } from '../data/praise.js';
-import { petFeels, startHeroes, warm } from './heroes.js';
+import { petFeels, startHeroes, swingHeld, warm } from './heroes.js';
 import { setGraphics } from './graphics.js';
 import { archiveActivity, deleteActivity, sameRule, saveActivity } from '../core/custom.js';
 import { PLAN } from './weekly.js';
@@ -46,7 +46,7 @@ import { colorControls, colorName, colorSheet, colorStage, newDye } from './colo
 import { KINDS, deviceType, feedbackSheet, feedbackText, reviewSheet, shrink } from './feedback.js';
 import { inviteLink, inviteText } from './invite.js';
 import { APP_VERSION, FEEDBACK, REFERRAL } from '../data/config.js';
-import { $, esc, openSheet, closeSheet, sheetOpen, scroller, toast, coinBurst, placeToasts, stampCheck, countUp, dropToasts } from './dom.js';
+import { $, esc, openSheet, closeSheet, sheetOpen, scroller, toast, coinBurst, flourish, xpTrail, placeToasts, stampCheck, countUp, dropToasts } from './dom.js';
 
 let storage;
 try { storage = window.localStorage; storage.getItem(SAVE_KEY); } catch { storage = { getItem() { throw 0; }, setItem() { throw 0; } }; }
@@ -69,6 +69,7 @@ const landing = () => !account && !store.state.onboarded && !ui.local && !lastAc
 let navShown = '';
 // Everything that redraws on its own, such as the clock, the cloud or another tab, waits until no button is being pressed.
 function catchUp() { if (tab() === 'fellowship' || !typing()) render(); if (sheetOpen()) refreshLog(); }
+let shownTab = '';
 function render() {
   if (isPressed()) return afterPress(catchUp);
   const s = store.state, now = Date.now(), t = tab(), f = document.activeElement, main = $('#main');
@@ -77,6 +78,7 @@ function render() {
   document.documentElement.classList.toggle('calm', s.settings.calm);
   if (landing()) { if (!$('.landing', main)) main.innerHTML = view.landing(cloudReady(), !!invitedBy()); $('#nav').innerHTML = $('#top').innerHTML = navShown = ''; return; }
   const slid = $('.subnav')?.scrollLeft ?? 0;
+  if (shownTab !== t) { shownTab = t; main.classList.remove('fresh'); requestAnimationFrame(() => main.classList.add('fresh')); setTimeout(() => main.classList.remove('fresh'), 260); } // a new screen comes in softly, a redraw does not
   main.innerHTML = t === 'fellowship' ? fel.fellowship(s, ui, now, fellows, account?.username, { guest: !account, error: ui.inviteError, button: view.googleButton }) : view[t](...(t === 'home' ? [s, now, !!account, ui] : ['avatar', 'shop', 'collections', 'stronghold', 'dressing', 'sets'].includes(t) ? [s, ui] : [s, ui, now]));
   if (inMain) ((key && $(key, main)) || main).focus({ preventScroll: true });
   const here = placeOf(t), kids = here[3]; if (kids.length) lastIn[here[0]] = t;
@@ -117,7 +119,7 @@ function finish(what, from, again = false, on = []) {
   if (!r.ok) { if (inSheet) refreshLog(); return false; }
   if (inSheet) refreshLog();
   const { entry } = r, total = entry.coins + entry.bonus, climbed = cat => r.tiers.reduce((n, t) => n + (!cat || t.path.cat === cat ? t.prize : 0), 0), gained = entry.xp + climbed(), trained = entry.xp + climbed(entry.cat), c = CATEGORIES[entry.cat], stat = game.statOf(store.state.catXp[entry.cat]);
-  stampCheck(from, c.color);
+  stampCheck(from, c.color); flourish(from, entry.cat, c.color); if (gained) xpTrail(from);
   if (gained) coinBurst(from, total, r.tiers.length ? [] : [[`+${trained} ${c.stat}`, c.color], [`+${gained} XP`, '#9fd0ff']]);
   $('.stage .hero')?.classList.add('cheer');
   for (const el of document.querySelectorAll(`[data-row="${CSS.escape(entry.aid)}"]`)) el.classList.add('just');
@@ -465,6 +467,7 @@ const actions = {
     if (tab() !== 'home') history.replaceState(null, '', location.pathname); adopt(newSave(), 'A new story begins'); sync();
   },
 };
+document.addEventListener('click', e => { const c = e.target.closest?.('.stage canvas.hero'); if (c) swingHeld(c); });
 document.addEventListener('click', e => { const owed = pressDone(); try { press(e); } finally { if (owed) setTimeout(owed); } }, false);
 function press(e) {
   const el = aimedAt(e);

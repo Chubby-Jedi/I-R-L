@@ -2,19 +2,20 @@
 // Everything is worked out from the clock, so nothing is stored, and any number of canvases stay in step.
 import { AMBIENCE } from '../data/ambience.js';
 import { still } from './dom.js';
+import { density, frameGap, graphics } from './graphics.js';
 const W = 480, H = 300, TAU = Math.PI * 2;
 const dice = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); }; // the same number for the same input
 const flicker = (t, i) => .72 + .16 * Math.sin(t * 7.3 + i * 5) + .12 * Math.sin(t * 13.7 + i * 9);
 const wrap = (v, m) => ((v % m) + m) % m;
-const dot = (g, x, y, c, w = 1, h = w) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+const FINE = 2, half = v => Math.round(v * FINE) / FINE; // two real pixels for every place, like the paintings
+const dot = (g, x, y, c, w = 1, h = w) => { g.fillStyle = c; g.fillRect(half(x), half(y), w, h); };
 
 // Each kind of drifting thing: how it moves and how it looks. p runs from 0 to 1 over one trip.
-import { frameGap } from './graphics.js';
 const DRIFT = {
   firefly(g, p, i, t, c) { const on = Math.sin(t * (1.1 + dice(i) * .9) + i * 3); if (on < -.1) return; const x = p.x + Math.sin(t * .5 + i) * 14, y = p.y + Math.cos(t * .37 + i * 2) * 9; g.globalAlpha = .22 * Math.max(0, on); dot(g, x - 2, y - 2, c, 6); g.globalAlpha = Math.min(1, on + .3); dot(g, x, y, c, 2); },
   mote(g, p, i, t, c) { g.globalAlpha = .25 + .4 * Math.abs(Math.sin(t * .8 + i * 2)); dot(g, p.x + Math.sin(t * .4 + i) * 12, p.y - wrap(t * (2 + dice(i) * 4), 40) + 20, c, dice(i + 9) > .7 ? 2 : 1); },
-  leaf(g, p, i, t, c) { const x = wrap(p.x + t * (9 + dice(i) * 9), p.w), y = wrap(p.y + t * (10 + dice(i + 4) * 10), p.h), turn = Math.sin(t * 3 + i); dot(g, p.ox + x + Math.sin(t * 1.4 + i) * 9, p.oy + y, c, turn > 0 ? 4 : 2, turn > 0 ? 2 : 3); },
-  petal(g, p, i, t, c) { const x = wrap(p.x + t * (5 + dice(i) * 7), p.w), y = wrap(p.y + t * (7 + dice(i + 4) * 7), p.h); dot(g, p.ox + x + Math.sin(t * 1.2 + i) * 8, p.oy + y, c, Math.sin(t * 2 + i) > 0 ? 3 : 2, 2); },
+  leaf(g, p, i, t, c) { const x = wrap(p.x + t * (9 + dice(i) * 9), p.w), y = wrap(p.y + t * (10 + dice(i + 4) * 10), p.h), turn = Math.sin(t * 3 + i); const a = p.ox + x + Math.sin(t * 1.4 + i) * 9, b = p.oy + y; if (turn > 0) { dot(g, a, b + .5, c, 4, 1); dot(g, a + .5, b, c, 2.5, 2); } else { dot(g, a + .5, b, c, 1, 3); dot(g, a, b + .5, c, 2, 2); } g.globalAlpha = .35; dot(g, a + .5, b + 1, '#1a1024', turn > 0 ? 3 : 1, .5); },
+  petal(g, p, i, t, c) { const x = wrap(p.x + t * (5 + dice(i) * 7), p.w), y = wrap(p.y + t * (7 + dice(i + 4) * 7), p.h); const a = p.ox + x + Math.sin(t * 1.2 + i) * 8, b = p.oy + y; if (Math.sin(t * 2 + i) > 0) { dot(g, a + .5, b, c, 2, 2); dot(g, a, b + .5, c, 3, 1); } else dot(g, a, b, c, 1.5, 2); g.globalAlpha = .6; dot(g, a + .5, b, '#ffffff', .5); },
   snow(g, p, i, t, c) { const near = dice(i + 7), y = wrap(p.y + t * (12 + near * 22), p.h); g.globalAlpha = .55 + near * .45; dot(g, p.ox + wrap(p.x + Math.sin(t * .6 + i) * 12 + t * 4, p.w), p.oy + y, c, near > .75 ? 3 : near > .4 ? 2 : 1); },
   ember(g, p, i, t, c) { const life = wrap(t * (.1 + dice(i) * .14) + dice(i + 5), 1); g.globalAlpha = 1 - life; dot(g, p.x + Math.sin(t * 1.8 + i) * 6, p.oy + p.h * (1 - life), c, life < .4 ? 2 : 1); },
   bubble(g, p, i, t, c) { const y = p.oy + p.h - wrap(p.y + t * (14 + dice(i) * 16), p.h), x = Math.round(p.x + Math.sin(t * 1.5 + i) * 4), r = dice(i + 3) > .6 ? 4 : 3; g.globalAlpha = .75; dot(g, x + 1, y, c, r - 2, 1); dot(g, x + 1, y + r - 1, c, r - 2, 1); dot(g, x, y + 1, c, 1, r - 2); dot(g, x + r - 1, y + 1, c, 1, r - 2); },
@@ -27,7 +28,12 @@ const EFFECT = {
     at.forEach(([x, y, r], i) => { const f = slow ? .7 + .3 * Math.sin(t * 1.3 + i * 1.7) : flicker(t, i); for (const [k, a] of [[1, .05], [.68, .07], [.4, .1]]) { g.fillStyle = `rgba(${color},${(a * f * deep).toFixed(3)})`; disc(g, x, y, Math.round(r * k * (.9 + .1 * f))); } });
   },
   drift(g, t, { kind, n, colors, area: [ox, oy, w, h] }) {
-    for (let i = 0; i < n; i++) { const x = dice(i + 1) * w, y = dice(i + 51) * h, own = kind === 'leaf' || kind === 'petal' || kind === 'snow'; g.globalAlpha = 1; DRIFT[kind](g, { x: own ? x : ox + x, y: own || kind === 'bubble' ? y : oy + y, ox, oy, w, h }, i, t, colors[i % colors.length]); }
+    n = Math.ceil(n * density()); for (let i = 0; i < n; i++) { const x = dice(i + 1) * w, y = dice(i + 51) * h, own = kind === 'leaf' || kind === 'petal' || kind === 'snow'; g.globalAlpha = 1; DRIFT[kind](g, { x: own ? x : ox + x, y: own || kind === 'bubble' ? y : oy + y, ox, oy, w, h }, i, t, colors[i % colors.length]); }
+  },
+  // Water carries its reflections along: every line of the painting slides a little to and fro, more so toward the front.
+  water(g, t, { areas }, img) {
+    if (graphics() === 'low' || !img?.complete || !img.naturalWidth) return; const k = img.naturalWidth / W; g.globalAlpha = 1;
+    for (const [x, y, w, h, power = 1] of areas) for (let j = 0; j < h; j += 1) { const d = j / h, dx = half(Math.sin(t * 2.1 + (y + j) * .9) * (.5 + d * 1.7) * power); if (dx) g.drawImage(img, (x + 3) * k, (y + j) * k, (w - 6) * k, k, x + 3 + dx, y + j, w - 6, 1); }
   },
   twinkle(g, t, { n, area: [x, y, w, h], colors }) {
     for (let i = 0; i < n; i++) { const a = Math.sin(t * (.7 + dice(i) * 1.6) + i * 2.4); if (a < .35) continue; const px = x + dice(i + 21) * w, py = y + dice(i + 71) * h, c = colors[i % colors.length]; g.globalAlpha = a; dot(g, px, py, c); if (a > .88) { g.globalAlpha = .7; dot(g, px - 1, py, c, 3, 1); dot(g, px, py - 1, c, 1, 3); } }
@@ -68,10 +74,10 @@ const EFFECT = {
 };
 function disc(g, x, y, r) { for (let j = -r; j <= r; j += 2) { const half = Math.round(Math.sqrt(r * r - j * j)); g.fillRect(x - half, y + j, half * 2, 2); } }
 
-export const air = id => AMBIENCE[id] ? `<canvas class="scene pix air" data-air="${id}" width="${W}" height="${H}" aria-hidden="true"></canvas>` : '';
+export const air = id => AMBIENCE[id] ? `<canvas class="scene pix air" data-air="${id}" width="${W * FINE}" height="${H * FINE}" aria-hidden="true"></canvas>` : '';
 export function paintAir(c, t) {
-  const g = c.getContext('2d'); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
-  for (const [name, options] of AMBIENCE[c.dataset.air] ?? []) { g.globalAlpha = 1; EFFECT[name](g, t, options); }
+  const g = c.getContext('2d'); g.setTransform(FINE, 0, 0, FINE, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.clearRect(0, 0, W, H); const img = c.previousElementSibling;
+  for (const [name, options] of AMBIENCE[c.dataset.air] ?? []) { g.globalAlpha = 1; EFFECT[name](g, t, options, img); }
 }
 // Six, twelve or thirty frames a second by the Graphics setting, only for what is on screen. With reduced motion, one calm frame and then nothing.
 export function startAmbience() {
