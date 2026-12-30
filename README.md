@@ -69,6 +69,10 @@ Then open http://localhost:8080.
 | `js/cloud/` | Google sign-in, syncing, joining two devices' progress |
 | `supabase/` | Database rules and the setup guide |
 | `css/look.css` | The 2.0 look: colors, shapes, navigation and the layout of every screen. Loaded last |
+| `tools/build-boot.mjs`, `js/data/artversion.js` | **Run it after any change to `js/`, `css/` or `assets/`.** It writes the version of every file into `index.html`, so players get new files at once and keep the rest. A unit test fails if it was forgotten |
+| `sw.js`, `js/ui/keepfiles.js` | Keeps the game's files on the player's device, which makes coming back quick. Without it the game loads the ordinary way |
+| `js/ui/patch.js` | Changes only the parts of a screen that are different, so buttons stay put under the finger |
+| `js/data/handling.js`, `js/ui/motion.js`, `js/ui/handfx.js` | How each held item is used, how the arm moves, and the small effects that go with it |
 | `js/ui/graphics.js` | Low, Medium and High graphics, kept per device |
 | `js/data/light.js`, `js/ui/relight.js` | The light in each scene and room, and what puts it on the hero. The picture files stay unlit |
 | `tools/paint-backgrounds.mjs`, `tools/backgrounds/` | Paints the 960 x 600 backgrounds from code. Painters think in 480 x 300 places of two by two pixels |
