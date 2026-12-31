@@ -140,6 +140,13 @@ export function painter(seed, q = 2, { over = 0, under = 0 } = {}) {
   // A thin stem that swings a little, with a leaf left and right in turn and now and then a blossom.
   const trail = (x, y, L, ramp, blooms) => { const at = j => x + Math.sin(j / 9 + x) * 2.2; for (let j = 0; j < L; j += st) px(at(j), y + j, ramp[1]); for (let j = 2, k = 0; j < L - 2; j += 4.5, k++) { shape(at(j) + (k % 2 ? .5 : -3), y + j, LEAVES[k % 2 ? 2 : 1], ramp, .72 - j / L * .25); if (blooms && k % 4 === 2) { disc(at(j), y + j + 3, 1.6, 1.6, blooms[0]); disc(at(j), y + j + 3, 1, 1, (u, v) => u + v < 0 ? blooms[2] : blooms[1]); } } };
   const barrel = (x, base, w, h, ramp) => { for (let j = 0; j < h; j += st) { const half = w / 2 * (1 - ((j / h * 2 - 1) ** 2) * .16); for (let i = -Math.round(half * q) / q; i <= half + 1 - st; i += st) { const u = i / half, hoop = [.14, .8].some(q => Math.abs(j / h - q) < .06); px(x + i, base - j + 1 - st, hoop ? tone(['#2d2b3a', '#5c5a70', '#a3a2b5'], .6 - u * .5) : tone(ramp, .66 - u * .42 + (hash((i + 40) / 4 | 0, 2) - .5) * .3 - ((i + 40) % 4 < st ? .25 : 0) + (q > 1 ? (noise(i * 1.6, j / 6) - .5) * .3 : 0), i, j, .2)); } } };
+  // tide(inside): the water is painted (inside: where, if it is a pool) and everything after this stands in front of it. open() then tells, for each line of the scene, which stretches are still
+  // open water: [x, width, x, width, ...]. The ripples in js/ui/ambience.js move only those, so a palm in front of the sea stays straight.
+  let sea = null, basin = null; const tide = (inside = () => true) => { sea = buf.slice(); basin = inside; };
+  const open = ([x0, y0, w, h], least = 9) => Array.from({ length: h }, (_, j) => {
+    const row = [], wet = x => { if (!basin(x, y0 + j)) return false; for (let b = 0; b < q; b++) for (let a = 0; a < q; a++) { const i = (((y0 + j - T) * q + b) * WW + x * q + a) * 3; if (Math.abs(buf[i] - sea[i]) + Math.abs(buf[i + 1] - sea[i + 1]) + Math.abs(buf[i + 2] - sea[i + 2]) > 24) return false; } return true; };
+    for (let x = x0, from = -1; x <= x0 + w; x++) { const on = x < x0 + w && wet(x); if (on && from < 0) from = x; if (!on && from >= 0) { if (x - from >= least) row.push(from, x - from); from = -1; } } return row;
+  });
   // Reduces the picture to a small shared palette, which keeps it crisp and the file small.
   const finish = (colors = 224) => {
     const px = new Uint8Array(WW * HH * 3); for (let i = 0; i < px.length; i++) px[i] = clamp(Math.round(buf[i]), 0, 255);
@@ -153,5 +160,5 @@ export function painter(seed, q = 2, { over = 0, under = 0 } = {}) {
     const cache = new Map(), index = new Uint8Array(WW * HH); for (let i = 0; i < WW * HH; i++) { const k = (px[i * 3] >> 2) << 12 | (px[i * 3 + 1] >> 2) << 6 | px[i * 3 + 2] >> 2; let v = cache.get(k); if (v === undefined) cache.set(k, v = near(px[i * 3], px[i * 3 + 1], px[i * 3 + 2])); index[i] = v; }
     return { index, palette: pal.map(p => p.map(Math.round)) };
   };
-  return { q, st, T, B, WW, HH, px, put, clear, R, pick, hash, noise, fbm, dot, tone, rect, line, poly, disc, ball, sky, glow, add, mist, veil, ray, cloud, stars, moon, ridge, leaves, canopy, limb, trunk, pine, blade, tuft, field, rock, mushroom, flower, fern, wall, planks, roof, pane, lantern, tower, house, cobbles, water, fall, shelves, flames, crystal, vines, wisteria, crisp, shape, foliage, frond, kelp, ivy, raceme, trail, barrel, finish, buf, mask };
+  return { q, st, T, B, WW, HH, px, put, clear, R, pick, hash, noise, fbm, dot, tone, rect, line, poly, disc, ball, sky, glow, add, mist, veil, ray, cloud, stars, moon, ridge, leaves, canopy, limb, trunk, pine, blade, tuft, field, rock, mushroom, flower, fern, wall, planks, roof, pane, lantern, tower, house, cobbles, water, fall, shelves, flames, crystal, vines, wisteria, crisp, tide, open, shape, foliage, frond, kelp, ivy, raceme, trail, barrel, finish, buf, mask };
 }

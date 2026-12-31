@@ -4,20 +4,20 @@
 // If it is not, the scene is enlarged by that whole number and brought to the exact size after that: only the outermost edge of a pixel is mixed.
 // The plain picture stays underneath for as long as this one is not there. Its size and that of the air follow through --even, so they stay in place.
 const SIZE = 'devicePixelContentBoxSize', NEAR = 1.06;
-// Which part of a w x h picture covers a W x H stage, as object-fit: cover with object-position: 50% 100% shows it. grow: how much larger than cover needs.
-export function cover(w, h, W, H) {
-  const need = Math.max(W / w, H / h), times = Math.max(1, Math.ceil(need - 1e-3)), whole = times / need <= NEAR, k = whole ? times : need, x = (w - W / k) / 2;
-  return { k, times, whole, grow: k / need, x: whole ? Math.round(x * k) / k : x, y: h - H / k, w: W / k, h: H / k };
+// Which part of a w x h picture covers a W x H stage, as object-fit: cover shows it with this object-position (as shares). grow: how much larger than cover needs.
+export function cover(w, h, W, H, [px, py] = [.5, 1]) {
+  const need = Math.max(W / w, H / h), times = Math.max(1, Math.ceil(need - 1e-3)), whole = times / need <= NEAR, k = whole ? times : need, x = (w - W / k) * px, y = (h - H / k) * py;
+  return { k, times, whole, grow: k / need, x: whole ? Math.round(x * k) / k : x, y: whole ? Math.round(y * k) / k : y, w: W / k, h: H / k };
 }
 // The size of a stage in screen pixels. Browsers that imitate a phone tell the exact size in page pixels, so it only counts if it fits the density.
 export function room(w, h, density, exact) { const near = [w * density, h * density]; return near.map((v, i) => exact && Math.abs(exact[i] - v) < 1.5 ? exact[i] : Math.round(v)); }
 let work = null;
 function paint(c) {
-  const img = c.parentElement?.querySelector(':scope > img.scene'), [W, H] = c.room ?? []; if (!img || !W || !H) return;
+  const img = c.parentElement?.querySelector(':scope > :is(img.scene, img.vista)'), [W, H] = c.room ?? []; if (!img || !W || !H) return;
   c.parentElement.style.setProperty('--even', cover(img.naturalWidth || 960, img.naturalHeight || 600, W, H).grow.toFixed(5));
   if (!img.complete || !img.naturalWidth) { img.addEventListener('load', () => c.isConnected && paint(c), { once: true }); return; }
-  const key = `${img.currentSrc.slice(-200)}|${W}|${H}`; if (c.key === key) return;
-  const v = cover(img.naturalWidth, img.naturalHeight, W, H), x = Math.max(0, Math.floor(v.x)), y = Math.max(0, Math.floor(v.y)), w = Math.min(img.naturalWidth, Math.ceil(v.x + v.w)) - x, h = Math.min(img.naturalHeight, Math.ceil(v.y + v.h)) - y;
+  const at = getComputedStyle(img).objectPosition.split(' ').map(v => v.endsWith('%') ? parseFloat(v) / 100 : NaN), spot = at.length === 2 && at.every(Number.isFinite) ? at : [.5, 1], key = `${img.currentSrc.slice(-200)}|${W}|${H}|${spot}`; if (c.key === key) return;
+  const v = cover(img.naturalWidth, img.naturalHeight, W, H, spot), x = Math.max(0, Math.floor(v.x)), y = Math.max(0, Math.floor(v.y)), w = Math.min(img.naturalWidth, Math.ceil(v.x + v.w)) - x, h = Math.min(img.naturalHeight, Math.ceil(v.y + v.h)) - y;
   try {
     work ??= document.createElement('canvas'); work.width = w * v.times; work.height = h * v.times; const big = work.getContext('2d'); big.imageSmoothingEnabled = false; big.drawImage(img, x, y, w, h, 0, 0, work.width, work.height);
     c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = !v.whole; g.imageSmoothingQuality = 'low'; g.drawImage(work, (v.x - x) * v.times, (v.y - y) * v.times, v.w * v.times, v.h * v.times, 0, 0, W, H); c.key = key;

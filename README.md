@@ -75,7 +75,7 @@ Then open http://localhost:8080.
 | `js/data/handling.js`, `js/ui/motion.js`, `js/ui/handfx.js` | How each held item is used, how the arm moves, and the small effects that go with it |
 | `js/ui/graphics.js` | Low, Medium and High graphics, kept per device |
 | `js/data/light.js`, `js/ui/relight.js` | The light in each scene and room, and what puts it on the hero. The picture files stay unlit |
-| `tools/paint-backgrounds.mjs`, `tools/backgrounds/` | Paints the 960 x 600 backgrounds from code. Painters think in 480 x 300 places of two by two pixels |
+| `tools/paint-backgrounds.mjs`, `tools/backgrounds/` | Paints the 960 x 600 backgrounds from code. Also notes where moving water is open, in `js/data/water.js`. Painters think in 480 x 300 places of two by two pixels |
 | `tools/scenes/*.blood` | Scene studies written in Blood, made while the look was decided. The game does not load them |
 | `js/data/stronghold.js` | Rooms, their stages and slots, and every decoration. To add one: a row here, its drawing in `tools/stronghold/decor.mjs`, then `node tools/build-stronghold.mjs` and `node tools/build-catalog-sql.mjs`. Rules are in `js/core/stronghold.js`, screens in `js/ui/stronghold.js` and `room.js` |
 | `js/core/journal.js`, `js/ui/journal.js` | The Quest Journal: due dates, today's focus, calendar and filters. It never pays anything itself |

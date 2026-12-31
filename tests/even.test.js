@@ -9,3 +9,9 @@ test('a scene covers its stage, stands on its bottom edge and grows by 6% at mos
 test('the exact size of a stage only counts if it fits the density of the screen', () => {
   assert.deepEqual(room(390, 354.47, 3, [390, 354]), [1170, 1063]); assert.deepEqual(room(390, 354.47, 3, [1170, 1064]), [1170, 1064]); assert.deepEqual(room(412.2, 300, 2.625, undefined), [1082, 788]);
 });
+test('a picture that stands elsewhere, like the one on the welcome page, keeps its spot', () => {
+  for (const [W, H] of [[1170, 1500], [2880, 1800], [1082, 1400]]) for (const at of [[.52, .88], [.5, .8]]) {
+    const v = cover(960, 600, W, H, at), plain = Math.max(W / 960, H / 600); assert.ok(v.x >= -1e-6 && v.y >= -1e-6 && v.x + v.w <= 960 + 1 && v.y + v.h <= 600 + 1, `${W}x${H}`);
+    if (!v.whole) { assert.ok(Math.abs(v.x - (960 - W / plain) * at[0]) < 1e-6); assert.ok(Math.abs(v.y - (600 - H / plain) * at[1]) < 1e-6); }
+  }
+});
